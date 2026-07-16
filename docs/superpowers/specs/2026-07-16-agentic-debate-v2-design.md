@@ -77,7 +77,9 @@ interface LlmPort {
 
 Two implementations: `PiLlm` (raw `pi-ai` completion) and `CannedLlm` (fixtures keyed by role and turn index).
 
-`usage` is token counts only. Cost estimation needs a pricing table, which is out of scope — no `approximate_cost_usd` field exists in the core, rather than existing and being permanently `null` as it was in the predecessor (gap #7). The deadline is enforced by the engine, not the port, so `CompletionRequest` carries no timeout.
+`usage` is token counts only. The deadline is enforced by the engine, not the port, so `CompletionRequest` carries no timeout.
+
+**Correction (2026-07-16).** An earlier draft justified omitting cost by saying it "needs a pricing table, which is out of scope." That reasoning was wrong: `pi-ai`'s `Usage` type already carries a computed `cost` breakdown, so the number is free at the port boundary. Cost is still out of the core, but for the honest reason — surfacing it requires decisions this build is deliberately not making yet (which events carry it, what happens for models absent from `pi-ai`'s registry, whether the CLI reports it). The core therefore has no cost field at all, rather than one that is permanently `null` as in the predecessor (gap #7). `PiLlm` discards `usage.cost`; adding it post-gate is a config field like any other and arrives with the boundary tests §3 demands.
 
 This single seam does three jobs at once:
 
@@ -99,14 +101,16 @@ State machine: `pending → running → { completed | failed | aborted }`. Termi
 | `turn_rejected` | running → running | speaker, round, `rejection_reason_code`, attempt number |
 | `round_completed` | running → running | round number |
 | `final_result_recorded` | running → running | RFD, KPI scores |
+| `judge_evaluation_failed` | running → running | `error_kind`, `error_message` |
 | `debate_completed` | running → completed | usage summary (token counts, no cost) |
 | `debate_failed` | running → failed | reason, preserved state |
 | `debate_aborted` | running → aborted | reason, preserved state |
 
-Two predecessor fixes are baked in rather than retrofitted:
+Three predecessor fixes are baked in rather than retrofitted:
 
 - `final_result_recorded` is `running → running` from the first commit. The RFD is a data event mid-debate; `debate_completed` carries the lifecycle transition. (Predecessor gap #4, fixed in Phase 3.)
 - `rejection_reason_code` is a typed enum (`empty_output`, `length_exceeded`, `timeout`) from the first commit. Never a string match on an error message. (Predecessor gap #2, fixed in Phase 2.)
+- `judge_evaluation_failed` exists in the core event set. (Predecessor gap #10, fixed in Phase 5.) **Added 2026-07-16, after the design was approved:** with no agent sessions there is no structured tool-call path, so the judge returns JSON text that can fail to parse or fail validation. Without this event the only outcome is `debate_failed` — throwing away a debate whose turns all succeeded because the evaluator emitted bad JSON. The judge gets one attempt; on parse or validation failure the engine emits `judge_evaluation_failed` with a typed `error_kind` (`parse_error` | `validation_error`) and proceeds to `debate_completed`. A debate that completes without an RFD is already a legal, tested state — it is what `judge_enabled: false` produces. Re-running the judge append-only is post-gate.
 
 ### Validation
 
@@ -201,6 +205,7 @@ The §14 analog. Both judge modes are enumerated explicitly — the predecessor'
 8. `judge_enabled: true` records an RFD with KPI scores for both debaters.
 9. `judge_enabled: false` completes with no RFD and no judge invocation.
 10. Debaters never receive rejected attempts, judge reasoning, or internal state.
+11. A judge returning unparseable or invalid JSON yields `judge_evaluation_failed` followed by `debate_completed` — never `debate_failed`.
 
 ## Build order
 
