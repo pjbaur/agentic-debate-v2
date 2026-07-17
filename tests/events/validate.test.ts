@@ -3,7 +3,13 @@ import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { EVENT_TYPES } from '@/events/enums.js';
-import { validateEvent, EventValidationError } from '@/events/validate.js';
+import {
+  validateEvent,
+  EventValidationError,
+  assertValidated,
+  UnvalidatedEventError,
+  type ValidatedEvent,
+} from '@/events/validate.js';
 import type { DebateEvent } from '@/events/types.js';
 
 const FIXTURES = fileURLToPath(new URL('./fixtures', import.meta.url));
@@ -119,5 +125,75 @@ describe('validateEvent', () => {
       payload: { round: 1 },
     };
     expect(validateEvent(event)).toMatchObject({ event_type: 'round_completed' });
+  });
+
+  it('reports a blank debate_id alongside an unknown event type', () => {
+    const event = {
+      debate_id: '',
+      event_type: 'debate_vibed',
+      actor_type: 'engine',
+      actor_id: null,
+      payload: {},
+    } as unknown as DebateEvent;
+    try {
+      validateEvent(event);
+      throw new Error('expected validateEvent to throw');
+    } catch (error) {
+      expect(error).toBeInstanceOf(EventValidationError);
+      const issues = (error as EventValidationError).issues;
+      expect(issues.some((i) => /debate_id/.test(i))).toBe(true);
+      expect(issues.some((i) => /unknown event_type/.test(i))).toBe(true);
+    }
+  });
+
+  it('registers events it validates, so assertValidated accepts them', () => {
+    const event: DebateEvent = {
+      debate_id: 'd1',
+      event_type: 'round_completed',
+      actor_type: 'engine',
+      actor_id: null,
+      payload: { round: 1 },
+    };
+    const validated = validateEvent(event);
+    expect(() => assertValidated(validated)).not.toThrow();
+  });
+
+  it('rejects an event forged with a cast rather than validated', () => {
+    // The brand alone cannot stop this cast — TypeScript permits it in one
+    // step because ValidatedEvent is a structural subtype of DebateEvent.
+    // The registry is what makes the guarantee real.
+    const forged = {
+      debate_id: 'd1',
+      event_type: 'round_completed',
+      actor_type: 'engine',
+      actor_id: null,
+      payload: { round: 1 },
+    } as ValidatedEvent;
+    expect(() => assertValidated(forged)).toThrow(UnvalidatedEventError);
+  });
+
+  it('rejects a structural clone of a validated event', () => {
+    const event: DebateEvent = {
+      debate_id: 'd1',
+      event_type: 'round_completed',
+      actor_type: 'engine',
+      actor_id: null,
+      payload: { round: 1 },
+    };
+    const validated = validateEvent(event);
+    const clone = { ...validated };
+    expect(() => assertValidated(clone)).toThrow(UnvalidatedEventError);
+  });
+
+  it('does not register an event that failed validation', () => {
+    const bad = {
+      debate_id: 'd1',
+      event_type: 'round_completed',
+      actor_type: 'engine',
+      actor_id: null,
+      payload: { round: 0 },
+    } as unknown as DebateEvent;
+    expect(() => validateEvent(bad)).toThrow(EventValidationError);
+    expect(() => assertValidated(bad)).toThrow(UnvalidatedEventError);
   });
 });
