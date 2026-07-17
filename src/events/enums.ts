@@ -1,0 +1,60 @@
+/**
+ * Single source of truth for every closed set of string values in the system.
+ *
+ * These unions feed three consumers that must never disagree:
+ *   1. TypeBox schemas (src/events/schemas/)
+ *   2. SQLite CHECK constraints (src/store/schema.ts)
+ *   3. TypeScript types (below)
+ *
+ * The predecessor kept these as free text in the database until a migration
+ * added pgEnum, and kept rejection reasons as error-message substrings until a
+ * later phase typed them. Both classes of bug are unrepresentable if every
+ * consumer derives from this file.
+ */
+
+export const EVENT_TYPES = [
+  'debate_started',
+  'round_started',
+  'turn_accepted',
+  'turn_rejected',
+  'round_completed',
+  'final_result_recorded',
+  'judge_evaluation_failed',
+  'debate_completed',
+  'debate_failed',
+  'debate_aborted',
+] as const;
+export type EventType = (typeof EVENT_TYPES)[number];
+
+export const ACTOR_TYPES = ['engine', 'debater', 'judge'] as const;
+export type ActorType = (typeof ACTOR_TYPES)[number];
+
+export const DEBATE_STATES = [
+  'pending',
+  'running',
+  'completed',
+  'failed',
+  'aborted',
+] as const;
+export type DebateState = (typeof DEBATE_STATES)[number];
+
+export const REJECTION_REASON_CODES = [
+  'empty_output',
+  'length_exceeded',
+  'timeout',
+] as const;
+export type RejectionReasonCode = (typeof REJECTION_REASON_CODES)[number];
+
+export const ROLE_KEYS = ['debater_a', 'debater_b', 'judge'] as const;
+export type RoleKey = (typeof ROLE_KEYS)[number];
+
+/** The two role keys that take debate turns, in fixed alternating order. */
+export const DEBATER_ROLE_KEYS = ['debater_a', 'debater_b'] as const;
+export type DebaterRoleKey = (typeof DEBATER_ROLE_KEYS)[number];
+
+/** Terminal states. A debate in one of these accepts no further transitions. */
+export const TERMINAL_STATES = ['completed', 'failed', 'aborted'] as const;
+export type TerminalState = (typeof TERMINAL_STATES)[number];
+
+export const JUDGE_ERROR_KINDS = ['parse_error', 'validation_error'] as const;
+export type JudgeErrorKind = (typeof JUDGE_ERROR_KINDS)[number];

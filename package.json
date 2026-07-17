@@ -1,0 +1,24 @@
+{
+  "name": "agentic-debate-v2",
+  "version": "0.0.1",
+  "type": "module",
+  "private": true,
+  "description": "Event-sourced AI debate system: hardened core",
+  "scripts": {
+    "test": "vitest",
+    "test:run": "vitest run",
+    "typecheck": "tsc --noEmit --pretty false"
+  },
+  "dependencies": {
+    "@mariozechner/pi-ai": "^0.67.6",
+    "@sinclair/typebox": "^0.34.49",
+    "better-sqlite3": "^11.8.1"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^7.6.12",
+    "@types/node": "^22.10.0",
+    "tsx": "^4.19.4",
+    "typescript": "^5.8.3",
+    "vitest": "^3.0.9"
+  }
+}
