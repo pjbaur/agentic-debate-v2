@@ -1,0 +1,103 @@
+import { Type, type TLiteral, type TUnion } from '@sinclair/typebox';
+import {
+  ACTOR_TYPES,
+  DEBATE_STATES,
+  DEBATER_ROLE_KEYS,
+  JUDGE_ERROR_KINDS,
+  REJECTION_REASON_CODES,
+  ROLE_KEYS,
+} from '../enums.js';
+
+/**
+ * Build a TypeBox union of string literals from a readonly tuple of strings.
+ *
+ * The mapped-tuple return type is load-bearing, not decoration. Without it,
+ * `members.map()` widens to `TLiteral<string>[]` and `Static<>` of the result
+ * is `string` — which would quietly defeat the whole point of inferring types
+ * from schemas, leaving `role_key` typed as `string` instead of
+ * `'debater_a' | 'debater_b'`. Task 2's type-level test pins this.
+ */
+export function literalUnion<T extends readonly string[]>(
+  members: T,
+): TUnion<{ -readonly [K in keyof T]: TLiteral<T[K] & string> }> {
+  return Type.Union(
+    members.map((m) => Type.Literal(m)),
+  ) as TUnion<{ -readonly [K in keyof T]: TLiteral<T[K] & string> }>;
+}
+
+export const ActorTypeSchema = literalUnion(ACTOR_TYPES);
+export const DebateStateSchema = literalUnion(DEBATE_STATES);
+export const RoleKeySchema = literalUnion(ROLE_KEYS);
+export const DebaterRoleKeySchema = literalUnion(DEBATER_ROLE_KEYS);
+export const RejectionReasonCodeSchema = literalUnion(REJECTION_REASON_CODES);
+export const JudgeErrorKindSchema = literalUnion(JUDGE_ERROR_KINDS);
+
+/**
+ * Token counts only. No cost field: pi-ai reports a computed cost, but
+ * surfacing it is a post-gate decision, so the core has no place to put it.
+ * additionalProperties: false is what makes that a build-time fact.
+ */
+export const UsageSchema = Type.Object(
+  {
+    input_tokens: Type.Integer({ minimum: 0 }),
+    output_tokens: Type.Integer({ minimum: 0 }),
+  },
+  { additionalProperties: false },
+);
+
+const KpiScore = Type.Integer({ minimum: 1, maximum: 5 });
+
+/** Three KPIs per debater, each 1-5, unweighted sum. */
+export const KpisSchema = Type.Object(
+  {
+    clash: KpiScore,
+    impact: KpiScore,
+    framework_integrity: KpiScore,
+  },
+  { additionalProperties: false },
+);
+
+export const RfdSchema = Type.Object(
+  {
+    debater_a: KpisSchema,
+    debater_b: KpisSchema,
+    rationale: Type.String({ minLength: 1 }),
+  },
+  { additionalProperties: false },
+);
+
+/**
+ * The persona as it existed when the debate started. Snapshotted so a later
+ * edit to personas/<slug>.md can never change what a past debate saw.
+ */
+export const PersonaSnapshotSchema = Type.Object(
+  {
+    slug: Type.String({ minLength: 1 }),
+    version: Type.String({ minLength: 1 }),
+    name: Type.String({ minLength: 1 }),
+    genre: Type.String({ minLength: 1 }),
+    context: Type.String({ minLength: 1 }),
+    principles: Type.Array(Type.String({ minLength: 1 })),
+    prompt: Type.String({ minLength: 1 }),
+  },
+  { additionalProperties: false },
+);
+
+export const ConfigSnapshotSchema = Type.Object(
+  {
+    max_rounds: Type.Integer({ minimum: 1 }),
+    max_retries_per_turn: Type.Integer({ minimum: 1 }),
+    turn_timeout_ms: Type.Integer({ minimum: 1 }),
+    max_turn_length: Type.Integer({ minimum: 1 }),
+    judge_enabled: Type.Boolean(),
+    model: Type.Object(
+      {
+        debater_a: Type.String({ minLength: 1 }),
+        debater_b: Type.String({ minLength: 1 }),
+        judge: Type.String({ minLength: 1 }),
+      },
+      { additionalProperties: false },
+    ),
+  },
+  { additionalProperties: false },
+);

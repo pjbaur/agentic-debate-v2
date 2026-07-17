@@ -1,0 +1,127 @@
+import { Type, type TSchema } from '@sinclair/typebox';
+import type { EventType } from '../enums.js';
+import {
+  ConfigSnapshotSchema,
+  DebaterRoleKeySchema,
+  JudgeErrorKindSchema,
+  PersonaSnapshotSchema,
+  RejectionReasonCodeSchema,
+  RfdSchema,
+  UsageSchema,
+} from './common.js';
+
+const closed = { additionalProperties: false } as const;
+
+export const DebateStartedSchema = Type.Object(
+  {
+    topic: Type.String({ minLength: 1 }),
+    genre: Type.String({ minLength: 1 }),
+    config: ConfigSnapshotSchema,
+    personas: Type.Object(
+      { debater_a: PersonaSnapshotSchema, debater_b: PersonaSnapshotSchema },
+      closed,
+    ),
+    judge_prompt: Type.Object(
+      { path: Type.String({ minLength: 1 }), body: Type.String({ minLength: 1 }) },
+      closed,
+    ),
+  },
+  closed,
+);
+
+export const RoundStartedSchema = Type.Object(
+  {
+    round: Type.Integer({ minimum: 1 }),
+    speaker_order: Type.Array(DebaterRoleKeySchema, { minItems: 2, maxItems: 2 }),
+  },
+  closed,
+);
+
+export const TurnAcceptedSchema = Type.Object(
+  {
+    role_key: DebaterRoleKeySchema,
+    round: Type.Integer({ minimum: 1 }),
+    text: Type.String({ minLength: 1 }),
+    usage: UsageSchema,
+  },
+  closed,
+);
+
+export const TurnRejectedSchema = Type.Object(
+  {
+    role_key: DebaterRoleKeySchema,
+    round: Type.Integer({ minimum: 1 }),
+    attempt: Type.Integer({ minimum: 1 }),
+    rejection_reason_code: RejectionReasonCodeSchema,
+  },
+  closed,
+);
+
+export const RoundCompletedSchema = Type.Object(
+  { round: Type.Integer({ minimum: 1 }) },
+  closed,
+);
+
+export const FinalResultRecordedSchema = Type.Object({ rfd: RfdSchema }, closed);
+
+export const JudgeEvaluationFailedSchema = Type.Object(
+  {
+    error_kind: JudgeErrorKindSchema,
+    error_message: Type.String({ minLength: 1 }),
+  },
+  closed,
+);
+
+const UsageSummarySchema = Type.Object(
+  {
+    total: UsageSchema,
+    by_role: Type.Object(
+      {
+        debater_a: UsageSchema,
+        debater_b: UsageSchema,
+        judge: UsageSchema,
+      },
+      closed,
+    ),
+    llm_call_count: Type.Integer({ minimum: 0 }),
+  },
+  closed,
+);
+
+export const DebateCompletedSchema = Type.Object(
+  { usage_summary: UsageSummarySchema },
+  closed,
+);
+
+export const DebateFailedSchema = Type.Object(
+  {
+    reason: Type.String({ minLength: 1 }),
+    usage_summary: UsageSummarySchema,
+  },
+  closed,
+);
+
+export const DebateAbortedSchema = Type.Object(
+  {
+    reason: Type.String({ minLength: 1 }),
+    usage_summary: UsageSummarySchema,
+  },
+  closed,
+);
+
+/**
+ * Event type to payload schema. validateEvent dispatches on this map, so an
+ * event type absent here cannot be persisted at all.
+ */
+export const EVENT_PAYLOAD_SCHEMAS: Record<EventType, TSchema> = {
+  debate_started: DebateStartedSchema,
+  round_started: RoundStartedSchema,
+  turn_accepted: TurnAcceptedSchema,
+  turn_rejected: TurnRejectedSchema,
+  round_completed: RoundCompletedSchema,
+  final_result_recorded: FinalResultRecordedSchema,
+  judge_evaluation_failed: JudgeEvaluationFailedSchema,
+  debate_completed: DebateCompletedSchema,
+  debate_failed: DebateFailedSchema,
+  debate_aborted: DebateAbortedSchema,
+};

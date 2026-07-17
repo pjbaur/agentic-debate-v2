@@ -1,0 +1,78 @@
+import { describe, it, expect } from 'vitest';
+import { Value } from '@sinclair/typebox/value';
+import type { Static } from '@sinclair/typebox';
+import { EVENT_TYPES } from '@/events/enums.js';
+import { EVENT_PAYLOAD_SCHEMAS } from '@/events/schemas/index.js';
+import { DebaterRoleKeySchema } from '@/events/schemas/common.js';
+
+describe('EVENT_PAYLOAD_SCHEMAS', () => {
+  it('has a schema for every event type and no extras', () => {
+    expect(Object.keys(EVENT_PAYLOAD_SCHEMAS).sort()).toEqual([...EVENT_TYPES].sort());
+  });
+
+  it('rejects unknown properties on every schema', () => {
+    // additionalProperties: false is what stops a typo'd payload field from
+    // being silently persisted. Assert it holds for all of them at once.
+    for (const eventType of EVENT_TYPES) {
+      const schema = EVENT_PAYLOAD_SCHEMAS[eventType] as { additionalProperties?: unknown };
+      expect(schema.additionalProperties, `${eventType} must be closed`).toBe(false);
+    }
+  });
+
+  it('validates a well-formed turn_accepted payload', () => {
+    const payload = {
+      role_key: 'debater_a',
+      round: 1,
+      text: 'Virtue is knowledge.',
+      usage: { input_tokens: 100, output_tokens: 50 },
+    };
+    expect(Value.Check(EVENT_PAYLOAD_SCHEMAS.turn_accepted, payload)).toBe(true);
+  });
+
+  it('rejects a turn_accepted payload carrying a cost field', () => {
+    // The core has no cost anywhere. A closed schema is what enforces it.
+    const payload = {
+      role_key: 'debater_a',
+      round: 1,
+      text: 'Virtue is knowledge.',
+      usage: { input_tokens: 100, output_tokens: 50, cost_usd: 0.02 },
+    };
+    expect(Value.Check(EVENT_PAYLOAD_SCHEMAS.turn_accepted, payload)).toBe(false);
+  });
+
+  it('rejects a turn_rejected payload whose reason is a free-text string', () => {
+    const payload = {
+      role_key: 'debater_a',
+      round: 1,
+      attempt: 1,
+      rejection_reason_code: 'LLM call exceeded turn_timeout_ms=5000',
+    };
+    expect(Value.Check(EVENT_PAYLOAD_SCHEMAS.turn_rejected, payload)).toBe(false);
+  });
+
+  it('preserves literal types through literalUnion, so Static<> is a union not string', () => {
+    // A type-level assertion. If literalUnion widens to TLiteral<string>,
+    // Static<> yields `string` and every inferred payload type silently
+    // loosens — the exact drift that inferring from schemas is meant to stop.
+    type RoleKeyFromSchema = Static<typeof DebaterRoleKeySchema>;
+    const ok: RoleKeyFromSchema = 'debater_a';
+    // @ts-expect-error 'judge' is not a debater role key
+    const bad: RoleKeyFromSchema = 'judge';
+    expect(ok).toBe('debater_a');
+    expect(bad).toBe('judge');
+  });
+
+  it('constrains KPI scores to 1-5 integers', () => {
+    const rfd = (clash: number) => ({
+      rfd: {
+        debater_a: { clash, impact: 3, framework_integrity: 3 },
+        debater_b: { clash: 3, impact: 3, framework_integrity: 3 },
+        rationale: 'because',
+      },
+    });
+    expect(Value.Check(EVENT_PAYLOAD_SCHEMAS.final_result_recorded, rfd(5))).toBe(true);
+    expect(Value.Check(EVENT_PAYLOAD_SCHEMAS.final_result_recorded, rfd(0))).toBe(false);
+    expect(Value.Check(EVENT_PAYLOAD_SCHEMAS.final_result_recorded, rfd(6))).toBe(false);
+    expect(Value.Check(EVENT_PAYLOAD_SCHEMAS.final_result_recorded, rfd(3.5))).toBe(false);
+  });
+});
