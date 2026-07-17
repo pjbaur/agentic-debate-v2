@@ -1,0 +1,24 @@
+[
+  {
+    "usage_summary": {
+      "total": { "input_tokens": 500, "output_tokens": 300 },
+      "by_role": {
+        "debater_a": { "input_tokens": 200, "output_tokens": 120 },
+        "debater_b": { "input_tokens": 200, "output_tokens": 120 },
+        "judge": { "input_tokens": 100, "output_tokens": 60 }
+      },
+      "llm_call_count": 7
+    }
+  },
+  {
+    "usage_summary": {
+      "total": { "input_tokens": 0, "output_tokens": 0 },
+      "by_role": {
+        "debater_a": { "input_tokens": 0, "output_tokens": 0 },
+        "debater_b": { "input_tokens": 0, "output_tokens": 0 },
+        "judge": { "input_tokens": 0, "output_tokens": 0 }
+      },
+      "llm_call_count": 0
+    }
+  }
+]

@@ -1,0 +1,7 @@
+[
+  {},
+  { "error_kind": "timeout", "error_message": "m" },
+  { "error_kind": "parse_error", "error_message": "" },
+  { "error_kind": "parse_error" },
+  { "error_message": "m" }
+]

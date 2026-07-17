@@ -1,0 +1,46 @@
+[
+  {},
+  {
+    "rfd": {
+      "debater_a": { "clash": 0, "impact": 3, "framework_integrity": 5 },
+      "debater_b": { "clash": 3, "impact": 4, "framework_integrity": 2 },
+      "rationale": "clash below range"
+    }
+  },
+  {
+    "rfd": {
+      "debater_a": { "clash": 6, "impact": 3, "framework_integrity": 5 },
+      "debater_b": { "clash": 3, "impact": 4, "framework_integrity": 2 },
+      "rationale": "clash above range"
+    }
+  },
+  {
+    "rfd": {
+      "debater_a": { "clash": 3.5, "impact": 3, "framework_integrity": 5 },
+      "debater_b": { "clash": 3, "impact": 4, "framework_integrity": 2 },
+      "rationale": "non-integer"
+    }
+  },
+  {
+    "rfd": {
+      "debater_a": { "clash": 4, "impact": 3, "framework_integrity": 5 },
+      "debater_b": { "clash": 3, "impact": 4, "framework_integrity": 2 },
+      "rationale": ""
+    }
+  },
+  {
+    "rfd": {
+      "debater_a": { "clash": 4, "impact": 3 },
+      "debater_b": { "clash": 3, "impact": 4, "framework_integrity": 2 },
+      "rationale": "missing a KPI"
+    }
+  },
+  {
+    "rfd": {
+      "debater_a": { "clash": 4, "impact": 3, "framework_integrity": 5 },
+      "debater_b": { "clash": 3, "impact": 4, "framework_integrity": 2 },
+      "rationale": "extra winner field",
+      "winner": "debater_a"
+    }
+  }
+]

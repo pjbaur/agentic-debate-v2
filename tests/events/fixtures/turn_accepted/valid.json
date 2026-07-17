@@ -1,0 +1,14 @@
+[
+  {
+    "role_key": "debater_a",
+    "round": 1,
+    "text": "The unexamined life is not worth living.",
+    "usage": { "input_tokens": 120, "output_tokens": 80 }
+  },
+  {
+    "role_key": "debater_b",
+    "round": 2,
+    "text": "God is dead.",
+    "usage": { "input_tokens": 0, "output_tokens": 0 }
+  }
+]

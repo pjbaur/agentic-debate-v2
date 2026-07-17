@@ -1,0 +1,5 @@
+[
+  { "role_key": "debater_a", "round": 1, "attempt": 1, "rejection_reason_code": "empty_output" },
+  { "role_key": "debater_b", "round": 2, "attempt": 2, "rejection_reason_code": "length_exceeded" },
+  { "role_key": "debater_a", "round": 3, "attempt": 1, "rejection_reason_code": "timeout" }
+]

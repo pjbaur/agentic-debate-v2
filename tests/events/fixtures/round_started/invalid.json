@@ -1,0 +1,8 @@
+[
+  {},
+  { "round": 0, "speaker_order": ["debater_a", "debater_b"] },
+  { "round": 1, "speaker_order": ["debater_a"] },
+  { "round": 1, "speaker_order": ["debater_a", "debater_b", "debater_a"] },
+  { "round": 1, "speaker_order": ["debater_a", "judge"] },
+  { "round": 1 }
+]
