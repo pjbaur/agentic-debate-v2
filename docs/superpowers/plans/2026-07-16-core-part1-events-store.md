@@ -1690,7 +1690,11 @@ free text until a later migration."
 
 ```typescript
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { validateEvent } from '@/events/validate.js';
+import {
+  UnvalidatedEventError,
+  validateEvent,
+  type ValidatedEvent,
+} from '@/events/validate.js';
 import { openStore, type SqliteStore } from '@/store/sqlite.js';
 import type { DebateEvent } from '@/events/types.js';
 
@@ -1804,6 +1808,26 @@ describe('SqliteStore', () => {
     );
   });
 
+  it('refuses an event forged with a cast instead of validated', () => {
+    // The ValidatedEvent type cannot stop this cast on its own: TypeScript
+    // permits it in one step because ValidatedEvent is a structural subtype
+    // of DebateEvent. The runtime registry inside validateEvent is what makes
+    // the store's guarantee real, so assert it here at the boundary that
+    // depends on it.
+    const forged = {
+      debate_id: 'd1',
+      event_type: 'round_completed',
+      actor_type: 'engine',
+      actor_id: null,
+      payload: { round: 1 },
+    } as ValidatedEvent;
+
+    expect(() => store.transact((tx) => store.appendEvent(tx, forged))).toThrow(
+      UnvalidatedEventError,
+    );
+    expect(store.readStream('d1')).toEqual([]);
+  });
+
   it('stamps created_at on every event', () => {
     store.transact((tx) => store.appendEvent(tx, roundCompleted('d1', 1)));
     const created = store.readStream('d1')[0]?.created_at;
@@ -1825,7 +1849,7 @@ Expected: FAIL — cannot resolve `@/store/sqlite.js`.
 ```typescript
 import Database from 'better-sqlite3';
 import type { DebateState } from '../events/enums.js';
-import type { ValidatedEvent } from '../events/validate.js';
+import { assertValidated, type ValidatedEvent } from '../events/validate.js';
 import { applySchema } from './schema.js';
 
 declare const txBrand: unique symbol;
@@ -1912,13 +1936,20 @@ export class SqliteStore {
    * Append an event, assigning its sequence_number inside the transaction.
    *
    * The MAX+1 read and the insert are in the same transaction, so with one
-   * writer there are no gaps and no races. Accepts only ValidatedEvent, whose
-   * brand cannot be forged outside validateEvent.
+   * writer there are no gaps and no races.
+   *
+   * Two independent gates keep unvalidated data out. The ValidatedEvent type
+   * catches accidental misuse at compile time. assertValidated catches the
+   * deliberate `raw as ValidatedEvent` cast, which TypeScript permits in one
+   * step because ValidatedEvent is a structural subtype of DebateEvent — the
+   * type alone is not enough, so the runtime registry is what makes "no
+   * unvalidated event reaches the database" true rather than aspirational.
    *
    * @returns the assigned sequence number
    */
   appendEvent(_tx: Tx, event: ValidatedEvent): number {
     this.assertInTransaction();
+    assertValidated(event);
     const row = this.db
       .prepare(
         'SELECT COALESCE(MAX(sequence_number), 0) + 1 AS next FROM events WHERE debate_id = ?',
@@ -1983,7 +2014,7 @@ export function openStore(path: string): SqliteStore {
 - [ ] **Step 4: Run test to verify it passes**
 
 Run: `npx vitest run tests/store/sqlite.test.ts`
-Expected: PASS, 12 tests.
+Expected: PASS, 13 tests.
 
 - [ ] **Step 5: Run the whole suite and typecheck**
 
