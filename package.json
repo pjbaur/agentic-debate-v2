@@ -4,6 +4,9 @@
   "type": "module",
   "private": true,
   "description": "Event-sourced AI debate system: hardened core",
+  "engines": {
+    "node": ">=20 <23"
+  },
   "scripts": {
     "test": "vitest",
     "test:run": "vitest run",
