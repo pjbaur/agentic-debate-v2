@@ -325,8 +325,10 @@ from this file, so the three can never disagree."
 ```typescript
 import { describe, it, expect } from 'vitest';
 import { Value } from '@sinclair/typebox/value';
+import type { Static } from '@sinclair/typebox';
 import { EVENT_TYPES } from '@/events/enums.js';
 import { EVENT_PAYLOAD_SCHEMAS } from '@/events/schemas/index.js';
+import { DebaterRoleKeySchema } from '@/events/schemas/common.js';
 
 describe('EVENT_PAYLOAD_SCHEMAS', () => {
   it('has a schema for every event type and no extras', () => {
@@ -373,6 +375,18 @@ describe('EVENT_PAYLOAD_SCHEMAS', () => {
     expect(Value.Check(EVENT_PAYLOAD_SCHEMAS.turn_rejected, payload)).toBe(false);
   });
 
+  it('preserves literal types through literalUnion, so Static<> is a union not string', () => {
+    // A type-level assertion. If literalUnion widens to TLiteral<string>,
+    // Static<> yields `string` and every inferred payload type silently
+    // loosens — the exact drift that inferring from schemas is meant to stop.
+    type RoleKeyFromSchema = Static<typeof DebaterRoleKeySchema>;
+    const ok: RoleKeyFromSchema = 'debater_a';
+    // @ts-expect-error 'judge' is not a debater role key
+    const bad: RoleKeyFromSchema = 'judge';
+    expect(ok).toBe('debater_a');
+    expect(bad).toBe('judge');
+  });
+
   it('constrains KPI scores to 1-5 integers', () => {
     const rfd = (clash: number) => ({
       rfd: {
@@ -399,7 +413,7 @@ Expected: FAIL — cannot resolve `@/events/schemas/index.js`.
 `src/events/schemas/common.ts`:
 
 ```typescript
-import { Type } from '@sinclair/typebox';
+import { Type, type TLiteral, type TUnion } from '@sinclair/typebox';
 import {
   ACTOR_TYPES,
   DEBATE_STATES,
@@ -409,9 +423,21 @@ import {
   ROLE_KEYS,
 } from '../enums.js';
 
-/** Build a TypeBox union of string literals from a readonly tuple of strings. */
-export function literalUnion<T extends readonly string[]>(members: T) {
-  return Type.Union(members.map((m) => Type.Literal(m)));
+/**
+ * Build a TypeBox union of string literals from a readonly tuple of strings.
+ *
+ * The mapped-tuple return type is load-bearing, not decoration. Without it,
+ * `members.map()` widens to `TLiteral<string>[]` and `Static<>` of the result
+ * is `string` — which would quietly defeat the whole point of inferring types
+ * from schemas, leaving `role_key` typed as `string` instead of
+ * `'debater_a' | 'debater_b'`. Task 2's type-level test pins this.
+ */
+export function literalUnion<T extends readonly string[]>(
+  members: T,
+): TUnion<{ -readonly [K in keyof T]: TLiteral<T[K] & string> }> {
+  return Type.Union(
+    members.map((m) => Type.Literal(m)),
+  ) as TUnion<{ -readonly [K in keyof T]: TLiteral<T[K] & string> }>;
 }
 
 export const ActorTypeSchema = literalUnion(ACTOR_TYPES);
@@ -704,7 +730,7 @@ export interface DebateEvent<E extends EventType = EventType> {
 - [ ] **Step 6: Run test to verify it passes**
 
 Run: `npx vitest run tests/events/schemas.test.ts`
-Expected: PASS, 6 tests.
+Expected: PASS, 7 tests.
 
 - [ ] **Step 7: Typecheck**
 
@@ -1415,7 +1441,7 @@ export function validateEvent<E extends EventType>(event: DebateEvent<E>): Valid
 - [ ] **Step 5: Run test to verify it passes**
 
 Run: `npx vitest run tests/events/validate.test.ts`
-Expected: PASS — 25 tests (1 fixture-coverage + 2 per event type + 5 envelope/behavior).
+Expected: PASS — 26 tests (1 fixture-coverage + 2 per event type × 10 + 5 envelope/behavior).
 
 - [ ] **Step 6: Typecheck**
 
@@ -1802,6 +1828,8 @@ import type { DebateState } from '../events/enums.js';
 import type { ValidatedEvent } from '../events/validate.js';
 import { applySchema } from './schema.js';
 
+declare const txBrand: unique symbol;
+
 /**
  * Opaque proof that a write is running inside a transaction.
  *
@@ -1809,9 +1837,13 @@ import { applySchema } from './schema.js';
  * so there is no non-atomic path to the database — not a discouraged one, an
  * absent one. This is the type-level form of the predecessor's Phase 2 fix,
  * which had to find and wrap five already-written call sites by hand.
+ *
+ * The brand is a `declare const unique symbol` used as a computed key, the
+ * same shape as ValidatedEvent. `unique symbol` is illegal as an interface
+ * property *type*, so `readonly _txBrand: unique symbol` does not compile.
  */
 export interface Tx {
-  readonly _txBrand: unique symbol;
+  readonly [txBrand]: true;
 }
 
 export interface StoredEvent {
