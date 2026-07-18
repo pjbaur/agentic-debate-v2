@@ -15,4 +15,14 @@ describe('model', () => {
   it('rejects an empty model identifier', () => {
     expect(() => validateConfig({ model: { judge: '' } })).toThrow(ConfigValidationError);
   });
+  it('rejects a model that is a string instead of an object', () => {
+    expect(() => validateConfig({ model: 'gpt-4' as unknown as object })).toThrow(
+      ConfigValidationError,
+    );
+  });
+  it('rejects an unknown model role', () => {
+    expect(() => validateConfig({ model: { moderator: 'x' } as object })).toThrow(
+      ConfigValidationError,
+    );
+  });
 });

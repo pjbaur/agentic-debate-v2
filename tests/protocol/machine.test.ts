@@ -40,6 +40,17 @@ describe('STATE_TRANSITIONS', () => {
       expect(STATE_TRANSITIONS[eventType]).toEqual({ from: 'running', to: 'running' });
     }
   });
+
+  it('is frozen so the law table cannot be mutated at runtime', () => {
+    // ESM modules are strict mode, so a write to a frozen object throws.
+    expect(() => {
+      // @ts-expect-error deliberately attempting a forbidden mutation
+      STATE_TRANSITIONS.turn_accepted.to = 'completed';
+    }).toThrow(TypeError);
+    expect(STATE_TRANSITIONS.turn_accepted.to).toBe('running');
+    expect(Object.isFrozen(STATE_TRANSITIONS)).toBe(true);
+    expect(Object.isFrozen(STATE_TRANSITIONS.turn_accepted)).toBe(true);
+  });
 });
 
 describe('assertLegalTransition', () => {

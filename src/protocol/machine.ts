@@ -10,7 +10,7 @@ import { TERMINAL_STATES, type DebateState, type EventType } from '../events/enu
  * This is a plain table, deliberately. The engine reads it to validate and to
  * decide whether a setState is needed; there is no LLM in this decision.
  */
-export const STATE_TRANSITIONS: Record<EventType, { from: DebateState; to: DebateState }> = {
+const raw: Record<EventType, { from: DebateState; to: DebateState }> = {
   debate_started: { from: 'pending', to: 'running' },
   round_started: { from: 'running', to: 'running' },
   turn_accepted: { from: 'running', to: 'running' },
@@ -22,6 +22,10 @@ export const STATE_TRANSITIONS: Record<EventType, { from: DebateState; to: Debat
   debate_failed: { from: 'running', to: 'failed' },
   debate_aborted: { from: 'running', to: 'aborted' },
 };
+Object.values(raw).forEach((t) => Object.freeze(t));
+export const STATE_TRANSITIONS: Readonly<
+  Record<EventType, Readonly<{ from: DebateState; to: DebateState }>>
+> = Object.freeze(raw);
 
 const TERMINAL_SET: ReadonlySet<DebateState> = new Set(TERMINAL_STATES);
 

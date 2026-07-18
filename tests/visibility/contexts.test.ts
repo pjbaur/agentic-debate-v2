@@ -60,6 +60,45 @@ describe('buildDebaterContext', () => {
     const context = buildDebaterContext(shuffled, NAMES);
     expect(context.indexOf('Socrates')).toBeLessThan(context.indexOf('Nietzsche'));
   });
+
+  it('produces exactly the accepted transcript and nothing else', () => {
+    // Exact equality, not substring absence: this fails the instant any
+    // non-accepted event contributes a line, which substring checks cannot catch
+    // (hidden events with no text field render as "Name: undefined", not the
+    // asserted strings).
+    expect(buildDebaterContext(STREAM, NAMES)).toBe(
+      'Socrates: The examined life.\n\nNietzsche: God is dead.',
+    );
+  });
+
+  it('excludes a hidden event even when its payload carries a text field', () => {
+    // The real regression risk: a future event type (or a weakened filter) whose
+    // payload DOES have a text field. Construct such events directly as
+    // StoredEvents (they bypass schema validation, which is the point — we are
+    // testing the builder's own whitelist, not the schema). If the filter were a
+    // blacklist or were dropped, 'LEAKED' would appear.
+    const withLeak: StoredEvent[] = [
+      ...STREAM,
+      stored(7, 'turn_rejected', {
+        role_key: 'debater_a',
+        round: 2,
+        attempt: 1,
+        rejection_reason_code: 'empty_output',
+        text: 'LEAKED rejected attempt text',
+      }),
+      stored(8, 'final_result_recorded', {
+        text: 'LEAKED judge text',
+        rfd: {
+          debater_a: { clash: 3, impact: 3, framework_integrity: 3 },
+          debater_b: { clash: 3, impact: 3, framework_integrity: 3 },
+          rationale: 'r',
+        },
+      }),
+    ];
+    const context = buildDebaterContext(withLeak, NAMES);
+    expect(context).not.toContain('LEAKED');
+    expect(context).toBe('Socrates: The examined life.\n\nNietzsche: God is dead.');
+  });
 });
 
 describe('buildJudgeContext', () => {
@@ -73,5 +112,11 @@ describe('buildJudgeContext', () => {
     const context = buildJudgeContext(STREAM, NAMES);
     expect(context).not.toContain('empty_output');
     expect(context).not.toContain('judge reasoning that debaters must never see');
+  });
+
+  it('produces exactly the accepted transcript', () => {
+    expect(buildJudgeContext(STREAM, NAMES)).toBe(
+      'Socrates: The examined life.\n\nNietzsche: God is dead.',
+    );
   });
 });

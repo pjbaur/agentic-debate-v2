@@ -23,4 +23,8 @@ describe('validateConfig', () => {
     expect(() => validateConfig(42)).toThrow(ConfigValidationError);
     expect(() => validateConfig([])).toThrow(ConfigValidationError);
   });
+
+  it('rejects an unknown top-level config field (e.g. a typo)', () => {
+    expect(() => validateConfig({ max_round: 5 } as object)).toThrow(ConfigValidationError);
+  });
 });
