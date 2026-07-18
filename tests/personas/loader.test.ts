@@ -71,11 +71,12 @@ describe('parsePersona', () => {
     expect(() => parsePersona(noVersion)).toThrow(PersonaParseError);
   });
 
-  it('throws on a nested frontmatter block such as the deferred canonical_texts feature', () => {
-    // canonical_texts belongs to the strict_core_text_only flag, deferred past
-    // the review gate. The core parser rejects nested structures loudly rather
-    // than silently mangling them, so a persona cannot smuggle a deferred
-    // feature into the core.
+  it('rejects a multi-key nested frontmatter mapping (the real canonical_texts shape)', () => {
+    // The real canonical_texts uses two-line items (citation: + passage:). The
+    // continuation line matches neither the list-item nor the key/value pattern,
+    // so the parser rejects it. This pins that the core's minimal parser will not
+    // silently absorb the deferred strict_core_text_only feature's real shape.
+    // (A single-key nested item is not detected — see the loader docstring.)
     const nested = `---
 slug: x
 version: v
@@ -91,6 +92,31 @@ canonical_texts:
 
 Body.`;
     expect(() => parsePersona(nested)).toThrow(PersonaParseError);
+  });
+
+  it('does not detect a single-key nested item — a known limit of the minimal parser', () => {
+    // Documented honestly: a single-key nested mapping is captured as raw list
+    // text, not rejected. Core personas must not use nested frontmatter. If this
+    // ever needs to throw, that is the strict_core_text_only feature's job.
+    const singleKey = `---
+slug: x
+version: v
+name: X
+genre: philosophy
+context: somewhere
+principles:
+  - one
+canonical_texts:
+  - citation: "A, para 1"
+---
+
+Body.`;
+    // Verified empirically: canonical_texts is dropped by the snapshot builder
+    // (parsePersona copies only the seven known fields out of the parsed data),
+    // so the extra key never reaches the closed-schema check. The single-key
+    // nested item is silently absorbed as list text and the resulting snapshot
+    // is valid.
+    expect(parsePersona(singleKey).slug).toBe('x');
   });
 });
 

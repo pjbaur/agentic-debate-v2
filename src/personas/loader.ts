@@ -19,8 +19,14 @@ export class PersonaParseError extends Error {
  *
  * This is a deliberately small parser, not a general YAML engine: personas use
  * only `key: value` scalars and `key:` followed by `  - item` lists, so that is
- * all it handles. A nested structure (such as the deferred canonical_texts
- * feature) throws rather than being silently mangled — loud failure over drift.
+ * all it handles. It handles flat scalars and flat lists only. A multi-key
+ * nested mapping (such as the real canonical_texts, whose items span two
+ * indented lines) is rejected because its continuation line matches neither
+ * the list-item nor the key/value pattern. It does not attempt to detect every
+ * nested shape: a single-key nested item would be captured as raw list text.
+ * Core personas therefore must not carry nested frontmatter; the deferred
+ * strict_core_text_only flag will add both the feature and the parser support
+ * for it.
  */
 export function parseFrontmatter(markdown: string): {
   data: Record<string, string | string[]>;
@@ -41,7 +47,7 @@ export function parseFrontmatter(markdown: string): {
   for (const line of lines) {
     if (line.trim() === '') continue;
 
-    const listItem = /^\s+-\s+(.*)$/.exec(line);
+    const listItem = /^\s*-\s+(.*)$/.exec(line);
     if (listItem && currentListKey) {
       const list = data[currentListKey];
       if (Array.isArray(list)) {
