@@ -63,6 +63,15 @@ Part 3 (engine + roles + PiLlm) and Part 4 (replay, export, CLI, docs, review ga
   - `validateConfig(raw: unknown): ConfigSnapshot` (throws `ConfigValidationError` with `issues: string[]`) and `ConfigValidationError` from `@/config/validate.js`
   - `CONFIG_FIELDS: readonly (keyof ConfigSnapshot)[]` from `@/config/validate.js` (the meta-test enumerates this)
 
+<!-- Correction (2026-07-17, found during execution): Task 4's parser code below
+     destructured regex capture groups, which does not compile under this repo's
+     noUncheckedIndexedAccess — the shipped loader accesses groups by index with
+     `?? ''` fallbacks instead. Also, the predecessor's Nietzsche persona carries a
+     nested `canonical_texts` frontmatter block belonging to the deferred
+     strict_core_text_only flag; it is stripped from the copied file (no consumer in
+     the core) and the parser throws on nested structures rather than mangling them.
+     See the Task 4 commit and the `throws on a nested frontmatter block` test. -->
+
 **Note on scope:** at this layer the *runtime effect* of a field (e.g. `turn_timeout_ms` actually firing a timeout) is not observable — the engine does not exist yet. Each field test therefore proves the field's *validation-boundary* behavior now (0 / absent / maximum accepted or rejected at `validateConfig` time). Part 3 extends these same files with runtime-effect cases once the engine can exercise them. The meta-test exists now so the discipline is scaffolded from the start.
 
 - [ ] **Step 1: Write the meta-test**
@@ -622,7 +631,7 @@ export function isTerminal(state: DebateState): boolean {
 - [ ] **Step 4: Run it to verify it passes**
 
 Run: `mise exec -- npx vitest run tests/protocol/machine.test.ts`
-Expected: PASS, 16 tests.
+Expected: PASS, 13 tests (STATE_TRANSITIONS 6 + assertLegalTransition 4 + targetState/changesState/isTerminal 3).
 
 - [ ] **Step 5: Typecheck**
 
@@ -1108,7 +1117,7 @@ export function loadPersona(slug: string, personasDir: string = DEFAULT_PERSONAS
 - [ ] **Step 5: Run it to verify it passes**
 
 Run: `mise exec -- npx vitest run tests/personas/loader.test.ts`
-Expected: PASS, 11 tests.
+Expected: PASS, 10 tests (parseFrontmatter 2 + parsePersona 5 + loadPersona 3).
 
 - [ ] **Step 6: Typecheck**
 
