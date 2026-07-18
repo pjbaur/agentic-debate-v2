@@ -1,0 +1,205 @@
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { openStore, type SqliteStore } from '@/store/sqlite.js';
+import { CannedLlm } from '@/llm/canned.js';
+import { runDebate, type RunDebateParams } from '@/protocol/engine.js';
+import type { ConfigSnapshot, PersonaSnapshot } from '@/events/types.js';
+
+const SOCRATES: PersonaSnapshot = { slug: 'socrates', version: 'v', name: 'Socrates', genre: 'philosophy', context: 'c', principles: ['p'], prompt: 'You are Socrates.' };
+const NIETZSCHE: PersonaSnapshot = { slug: 'nietzsche', version: 'v', name: 'Nietzsche', genre: 'philosophy', context: 'c', principles: ['p'], prompt: 'You are Nietzsche.' };
+
+function config(over: Partial<ConfigSnapshot> = {}): ConfigSnapshot {
+  return {
+    max_rounds: 1,
+    max_retries_per_turn: 1,
+    turn_timeout_ms: 1000,
+    max_turn_length: 4000,
+    judge_enabled: true,
+    model: { debater_a: 'm', debater_b: 'm', judge: 'm' },
+    ...over,
+  };
+}
+
+function baseParams(store: SqliteStore, port: CannedLlm, over: Partial<RunDebateParams> = {}): RunDebateParams {
+  return {
+    store,
+    port,
+    debateId: 'd1',
+    topic: 'Is the examined life worth living?',
+    genre: 'philosophy',
+    config: config(),
+    personas: { debater_a: SOCRATES, debater_b: NIETZSCHE },
+    judgePrompt: { path: 'prompts/philosophy/judge.md', body: 'You are the judge.' },
+    ...over,
+  };
+}
+
+const RFD = JSON.stringify({
+  debater_a: { clash: 4, impact: 3, framework_integrity: 5 },
+  debater_b: { clash: 3, impact: 4, framework_integrity: 2 },
+  rationale: 'A engaged directly.',
+});
+
+function types(store: SqliteStore): string[] {
+  return store.readStream('d1').map((e) => e.event_type);
+}
+
+describe('runDebate — happy path', () => {
+  let store: SqliteStore;
+  beforeEach(() => { store = openStore(':memory:'); });
+  afterEach(() => store.close());
+
+  it('runs a one-round debate to completion with an RFD', async () => {
+    const port = new CannedLlm({
+      debater_a: [{ text: 'The examined life.', usage: { input_tokens: 10, output_tokens: 5 } }],
+      debater_b: [{ text: 'God is dead.', usage: { input_tokens: 12, output_tokens: 6 } }],
+      judge: [{ text: RFD, usage: { input_tokens: 20, output_tokens: 8 } }],
+    });
+    const outcome = await runDebate(baseParams(store, port));
+    expect(outcome.state).toBe('completed');
+    expect(types(store)).toEqual([
+      'debate_started', 'round_started', 'turn_accepted', 'turn_accepted',
+      'round_completed', 'final_result_recorded', 'debate_completed',
+    ]);
+  });
+
+  it('records a usage summary with the call count on debate_completed', async () => {
+    const port = new CannedLlm({
+      debater_a: [{ text: 'A', usage: { input_tokens: 10, output_tokens: 5 } }],
+      debater_b: [{ text: 'B', usage: { input_tokens: 12, output_tokens: 6 } }],
+      judge: [{ text: RFD, usage: { input_tokens: 20, output_tokens: 8 } }],
+    });
+    await runDebate(baseParams(store, port));
+    const completed = store.readStream('d1').find((e) => e.event_type === 'debate_completed');
+    const summary = (completed?.payload as { usage_summary: { llm_call_count: number; total: { input_tokens: number } } }).usage_summary;
+    expect(summary.llm_call_count).toBe(3);
+    expect(summary.total.input_tokens).toBe(42);
+  });
+
+  it('runs exactly max_rounds rounds', async () => {
+    const port = new CannedLlm({
+      debater_a: [{ text: 'A1' }, { text: 'A2' }],
+      debater_b: [{ text: 'B1' }, { text: 'B2' }],
+      judge: [{ text: RFD }],
+    });
+    await runDebate(baseParams(store, port, { config: config({ max_rounds: 2 }) }));
+    expect(types(store).filter((t) => t === 'round_started')).toHaveLength(2);
+    expect(types(store).filter((t) => t === 'turn_accepted')).toHaveLength(4);
+  });
+});
+
+describe('runDebate — judge modes', () => {
+  let store: SqliteStore;
+  beforeEach(() => { store = openStore(':memory:'); });
+  afterEach(() => store.close());
+
+  it('completes with no RFD and never calls the judge when judge_enabled is false', async () => {
+    const port = new CannedLlm({ debater_a: [{ text: 'A' }], debater_b: [{ text: 'B' }] });
+    const outcome = await runDebate(baseParams(store, port, { config: config({ judge_enabled: false }) }));
+    expect(outcome.state).toBe('completed');
+    expect(types(store)).not.toContain('final_result_recorded');
+    expect(port.calls.some((c) => c.role === 'judge')).toBe(false);
+  });
+
+  it('emits judge_evaluation_failed then debate_completed when the judge returns non-JSON', async () => {
+    const port = new CannedLlm({
+      debater_a: [{ text: 'A' }], debater_b: [{ text: 'B' }],
+      judge: [{ text: 'both were splendid' }],
+    });
+    const outcome = await runDebate(baseParams(store, port));
+    expect(outcome.state).toBe('completed');
+    const t = types(store);
+    expect(t).toContain('judge_evaluation_failed');
+    expect(t).not.toContain('final_result_recorded');
+    expect(t[t.length - 1]).toBe('debate_completed');
+    const failed = store.readStream('d1').find((e) => e.event_type === 'judge_evaluation_failed');
+    expect((failed?.payload as { error_kind: string }).error_kind).toBe('parse_error');
+  });
+
+  it('emits judge_evaluation_failed with validation_error for out-of-range scores', async () => {
+    const badRfd = JSON.stringify({ debater_a: { clash: 9, impact: 3, framework_integrity: 5 }, debater_b: { clash: 3, impact: 4, framework_integrity: 2 }, rationale: 'x' });
+    const port = new CannedLlm({ debater_a: [{ text: 'A' }], debater_b: [{ text: 'B' }], judge: [{ text: badRfd }] });
+    await runDebate(baseParams(store, port));
+    const failed = store.readStream('d1').find((e) => e.event_type === 'judge_evaluation_failed');
+    expect((failed?.payload as { error_kind: string }).error_kind).toBe('validation_error');
+  });
+});
+
+describe('runDebate — retries, rejection, abort', () => {
+  let store: SqliteStore;
+  beforeEach(() => { store = openStore(':memory:'); });
+  afterEach(() => store.close());
+
+  it('rejects an empty turn then accepts a retry', async () => {
+    const port = new CannedLlm({
+      debater_a: [{ text: '' }, { text: 'a real opening' }],
+      debater_b: [{ text: 'B' }],
+      judge: [{ text: RFD }],
+    });
+    const outcome = await runDebate(baseParams(store, port, { config: config({ max_retries_per_turn: 2 }) }));
+    expect(outcome.state).toBe('completed');
+    const t = types(store);
+    expect(t.filter((x) => x === 'turn_rejected')).toHaveLength(1);
+    expect(t.filter((x) => x === 'turn_accepted')).toHaveLength(2);
+    const rejected = store.readStream('d1').find((e) => e.event_type === 'turn_rejected');
+    expect((rejected?.payload as { rejection_reason_code: string }).rejection_reason_code).toBe('empty_output');
+  });
+
+  it('rejects an over-length turn as length_exceeded', async () => {
+    const port = new CannedLlm({
+      debater_a: [{ text: 'x'.repeat(50) }, { text: 'short enough' }],
+      debater_b: [{ text: 'B' }],
+      judge: [{ text: RFD }],
+    });
+    await runDebate(baseParams(store, port, { config: config({ max_turn_length: 20, max_retries_per_turn: 2 }) }));
+    const rejected = store.readStream('d1').find((e) => e.event_type === 'turn_rejected');
+    expect((rejected?.payload as { rejection_reason_code: string }).rejection_reason_code).toBe('length_exceeded');
+  });
+
+  it('aborts cleanly when a turn exhausts its retries', async () => {
+    const port = new CannedLlm({
+      debater_a: [{ text: '' }, { text: '' }],
+      debater_b: [{ text: 'unused' }],
+      judge: [{ text: RFD }],
+    });
+    const outcome = await runDebate(baseParams(store, port, { config: config({ max_retries_per_turn: 2 }) }));
+    expect(outcome.state).toBe('aborted');
+    const t = types(store);
+    expect(t.filter((x) => x === 'turn_rejected')).toHaveLength(2);
+    expect(t[t.length - 1]).toBe('debate_aborted');
+    expect(t).not.toContain('debate_completed');
+    expect(store.readState('d1')).toBe('aborted');
+    // debater_b never spoke.
+    expect(store.readStream('d1').some((e) => e.event_type === 'turn_accepted')).toBe(false);
+  });
+
+  it('rejects a slow turn as timeout', async () => {
+    const port = new CannedLlm({
+      debater_a: [{ text: 'too slow', delayMs: 50 }, { text: 'fast enough' }],
+      debater_b: [{ text: 'B' }],
+      judge: [{ text: RFD }],
+    });
+    await runDebate(baseParams(store, port, { config: config({ turn_timeout_ms: 10, max_retries_per_turn: 2 }) }));
+    const rejected = store.readStream('d1').find((e) => e.event_type === 'turn_rejected');
+    expect((rejected?.payload as { rejection_reason_code: string }).rejection_reason_code).toBe('timeout');
+  });
+});
+
+describe('runDebate — visibility within the loop', () => {
+  let store: SqliteStore;
+  beforeEach(() => { store = openStore(':memory:'); });
+  afterEach(() => store.close());
+
+  it('never shows a debater a rejected attempt', async () => {
+    const port = new CannedLlm({
+      debater_a: [{ text: 'REJECTED-EMPTY'.replace('REJECTED-EMPTY', '') }, { text: 'Socrates real turn' }],
+      debater_b: [{ text: 'Nietzsche turn' }],
+      judge: [{ text: RFD }],
+    });
+    await runDebate(baseParams(store, port, { config: config({ max_retries_per_turn: 2 }) }));
+    // debater_b's request prompt must contain the accepted Socrates turn, never a rejection marker.
+    const bCall = port.calls.find((c) => c.role === 'debater_b');
+    expect(bCall?.prompt).toContain('Socrates real turn');
+    expect(bCall?.prompt).not.toContain('empty_output');
+    expect(bCall?.prompt).not.toContain('rejected');
+  });
+});
