@@ -1,0 +1,17 @@
+[
+  {},
+  { "reason": "operator_abort" },
+  {
+    "reason": "operator_abort",
+    "usage_summary": {
+      "total": { "input_tokens": 1, "output_tokens": 1 },
+      "by_role": {
+        "debater_a": { "input_tokens": 1, "output_tokens": 1 },
+        "debater_b": { "input_tokens": 1, "output_tokens": 1 },
+        "judge": { "input_tokens": 1, "output_tokens": 1 }
+      },
+      "llm_call_count": 1
+    },
+    "resumable": true
+  }
+]

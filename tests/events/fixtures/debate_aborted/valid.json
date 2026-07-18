@@ -1,0 +1,14 @@
+[
+  {
+    "reason": "operator_abort",
+    "usage_summary": {
+      "total": { "input_tokens": 10, "output_tokens": 5 },
+      "by_role": {
+        "debater_a": { "input_tokens": 10, "output_tokens": 5 },
+        "debater_b": { "input_tokens": 0, "output_tokens": 0 },
+        "judge": { "input_tokens": 0, "output_tokens": 0 }
+      },
+      "llm_call_count": 1
+    }
+  }
+]

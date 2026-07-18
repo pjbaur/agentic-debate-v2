@@ -1,0 +1,4 @@
+[
+  { "error_kind": "parse_error", "error_message": "Unexpected token < in JSON at position 0" },
+  { "error_kind": "validation_error", "error_message": "/rfd/debater_a/clash must be <= 5" }
+]

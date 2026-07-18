@@ -1,0 +1,123 @@
+import type Database from 'better-sqlite3';
+import { ACTOR_TYPES, DEBATE_STATES, EVENT_TYPES } from '../events/enums.js';
+
+/**
+ * Render `CHECK (col IN ('a','b'))` from a member list.
+ *
+ * SQLite has no native enum. Generating the constraint from the same union
+ * that feeds the TypeBox schemas is what keeps the database and the types
+ * from disagreeing — the predecessor shipped free-text columns and needed a
+ * migration to add pgEnum later.
+ *
+ * Members come from `as const` tuples in enums.ts, never from user input, so
+ * there is no injection surface here.
+ */
+export function checkConstraint(column: string, members: readonly string[]): string {
+  const list = members.map((m) => `'${m}'`).join(',');
+  return `CHECK (${column} IN (${list}))`;
+}
+
+export const SCHEMA_DDL = `
+CREATE TABLE IF NOT EXISTS debates (
+  id          TEXT PRIMARY KEY,
+  state       TEXT NOT NULL ${checkConstraint('state', DEBATE_STATES)},
+  created_at  TEXT NOT NULL,
+  updated_at  TEXT
+);
+
+CREATE TABLE IF NOT EXISTS events (
+  debate_id        TEXT NOT NULL REFERENCES debates(id),
+  sequence_number  INTEGER NOT NULL,
+  event_type       TEXT NOT NULL ${checkConstraint('event_type', EVENT_TYPES)},
+  actor_type       TEXT NOT NULL ${checkConstraint('actor_type', ACTOR_TYPES)},
+  actor_id         TEXT,
+  payload          TEXT NOT NULL,
+  created_at       TEXT NOT NULL,
+  PRIMARY KEY (debate_id, sequence_number)
+);
+
+CREATE INDEX IF NOT EXISTS idx_events_debate_seq
+  ON events (debate_id, sequence_number);
+`;
+
+/**
+ * Deterministic string hash (FNV-1a, 32-bit), masked down to 31 bits.
+ *
+ * SQLite's `PRAGMA user_version` is a 32-bit *signed* integer. Masking off
+ * the sign bit guarantees the result always fits as a positive value there,
+ * with no risk of ever producing a negative fingerprint. No `Math.random`,
+ * no `Date` — same input always produces the same output, run to run,
+ * process to process.
+ */
+export function schemaFingerprint(ddl: string): number {
+  let hash = 0x811c9dc5; // FNV offset basis
+  for (let i = 0; i < ddl.length; i++) {
+    hash ^= ddl.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193); // FNV prime
+  }
+  // >>> 0 forces unsigned 32-bit; masking to 0x7fffffff drops the sign bit,
+  // leaving a deterministic, non-negative 31-bit integer.
+  const masked = (hash >>> 0) & 0x7fffffff;
+  // 0 is SQLite's sentinel for "fresh database" (PRAGMA user_version's
+  // default). A fingerprint could legitimately hash to 0; if it did, a
+  // freshly-created database would be indistinguishable from one already
+  // stamped with a genuine version-0 fingerprint. Remap 0 to 1 so the
+  // fingerprint space never collides with the fresh-database sentinel.
+  return masked === 0 ? 1 : masked;
+}
+
+/**
+ * `SCHEMA_DDL`'s fingerprint. Because `SCHEMA_DDL` is generated from the
+ * enum unions in events/enums.ts, any enum change changes this value
+ * automatically — there is no version constant to remember to bump.
+ */
+export const SCHEMA_VERSION: number = schemaFingerprint(SCHEMA_DDL);
+
+/**
+ * Thrown when an existing database's `PRAGMA user_version` does not match
+ * `SCHEMA_VERSION` and is not the fresh-database sentinel (0). This means
+ * the database was created against a different SCHEMA_DDL — most likely an
+ * enum in events/enums.ts gained or lost a member since the database was
+ * created — and its CHECK constraints no longer match what this build
+ * expects. A full migration story is out of scope, so rather than run
+ * against stale constraints and silently desync the DB from the types, this
+ * fails loudly instead.
+ */
+export class SchemaDriftError extends Error {
+  constructor(expected: number, found: number) {
+    super(
+      `Schema drift detected: database was created against schema version ${found}, ` +
+        `but this build expects ${expected}. The database was created against a ` +
+        `different schema and this core does not migrate.`,
+    );
+    this.name = 'SchemaDriftError';
+  }
+}
+
+/**
+ * Apply the schema and the pragmas the store's guarantees depend on.
+ *
+ * foreign_keys is off by default in SQLite and must be set per connection.
+ * Without it, an event could reference a debate that does not exist.
+ *
+ * PRAGMA user_version is stamped with SCHEMA_VERSION, a fingerprint of
+ * SCHEMA_DDL, so that a database created against a different (older or
+ * newer) schema is detected and rejected rather than silently run against
+ * stale CHECK constraints — see SchemaDriftError.
+ */
+export function applySchema(db: Database.Database): void {
+  db.pragma('journal_mode = WAL');
+  db.pragma('foreign_keys = ON');
+
+  const found = db.pragma('user_version', { simple: true }) as number;
+
+  if (found !== 0 && found !== SCHEMA_VERSION) {
+    throw new SchemaDriftError(SCHEMA_VERSION, found);
+  }
+
+  db.exec(SCHEMA_DDL);
+
+  if (found === 0) {
+    db.pragma(`user_version = ${SCHEMA_VERSION}`);
+  }
+}

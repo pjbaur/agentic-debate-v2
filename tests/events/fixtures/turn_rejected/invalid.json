@@ -1,0 +1,7 @@
+[
+  {},
+  { "role_key": "debater_a", "round": 1, "attempt": 1, "rejection_reason_code": "LLM call exceeded turn_timeout_ms=5000" },
+  { "role_key": "debater_a", "round": 1, "attempt": 1, "rejection_reason_code": "qualitatively_weak" },
+  { "role_key": "debater_a", "round": 1, "attempt": 0, "rejection_reason_code": "timeout" },
+  { "role_key": "debater_a", "round": 1, "rejection_reason_code": "timeout" }
+]

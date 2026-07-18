@@ -1,0 +1,16 @@
+[
+  {
+    "rfd": {
+      "debater_a": { "clash": 4, "impact": 3, "framework_integrity": 5 },
+      "debater_b": { "clash": 3, "impact": 4, "framework_integrity": 2 },
+      "rationale": "A engaged B's framework directly; B's impacts were broader but unanchored."
+    }
+  },
+  {
+    "rfd": {
+      "debater_a": { "clash": 1, "impact": 1, "framework_integrity": 1 },
+      "debater_b": { "clash": 5, "impact": 5, "framework_integrity": 5 },
+      "rationale": "Boundary case: minimum against maximum."
+    }
+  }
+]
