@@ -1,7 +1,14 @@
 import { describe, it, expect } from 'vitest';
 import Database from 'better-sqlite3';
 import { ACTOR_TYPES, DEBATE_STATES, EVENT_TYPES } from '@/events/enums.js';
-import { applySchema, checkConstraint, SCHEMA_DDL } from '@/store/schema.js';
+import {
+  applySchema,
+  checkConstraint,
+  SCHEMA_DDL,
+  SCHEMA_VERSION,
+  SchemaDriftError,
+  schemaFingerprint,
+} from '@/store/schema.js';
 
 function freshDb() {
   const db = new Database(':memory:');
@@ -99,5 +106,42 @@ describe('schema DDL', () => {
     applySchema(db);
     expect(() => applySchema(db)).not.toThrow();
     db.close();
+  });
+});
+
+describe('schema versioning', () => {
+  it('stamps a fresh database with the current schema version', () => {
+    const db = new Database(':memory:');
+    applySchema(db);
+    expect(db.pragma('user_version', { simple: true })).toBe(SCHEMA_VERSION);
+    db.close();
+  });
+
+  it('re-applying the same schema to an already-stamped database is a no-op', () => {
+    const db = new Database(':memory:');
+    applySchema(db);
+    expect(() => applySchema(db)).not.toThrow();
+    expect(db.pragma('user_version', { simple: true })).toBe(SCHEMA_VERSION);
+    db.close();
+  });
+
+  it('throws SchemaDriftError when the database was created against a different schema', () => {
+    const db = new Database(':memory:');
+    applySchema(db);
+    // Simulate a future enum change: stamp a different version, as if this
+    // file existed on disk before SCHEMA_DDL changed.
+    db.pragma(`user_version = ${(SCHEMA_VERSION % 1000) + 12345}`);
+    expect(() => applySchema(db)).toThrow(SchemaDriftError);
+    db.close();
+  });
+
+  it('produces a stable, non-negative fingerprint', () => {
+    expect(schemaFingerprint(SCHEMA_DDL)).toBe(SCHEMA_VERSION);
+    expect(SCHEMA_VERSION).toBeGreaterThan(0);
+    expect(Number.isInteger(SCHEMA_VERSION)).toBe(true);
+    // Deterministic: same input, same output.
+    expect(schemaFingerprint('hello')).toBe(schemaFingerprint('hello'));
+    // Sensitive to change: a different DDL fingerprints differently.
+    expect(schemaFingerprint(SCHEMA_DDL + ' ')).not.toBe(SCHEMA_VERSION);
   });
 });
