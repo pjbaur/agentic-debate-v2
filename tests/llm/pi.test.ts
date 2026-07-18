@@ -1,0 +1,60 @@
+import { describe, it, expect } from 'vitest';
+import { parseModelId, PiLlm } from '@/llm/pi.js';
+
+describe('parseModelId', () => {
+  it('splits provider/model', () => {
+    expect(parseModelId('zai/glm-5.1')).toEqual({ provider: 'zai', modelId: 'glm-5.1' });
+  });
+  it('keeps a model id that itself contains a slash', () => {
+    expect(parseModelId('openai/org/model-x')).toEqual({ provider: 'openai', modelId: 'org/model-x' });
+  });
+  it('defaults the provider to zai when there is no slash', () => {
+    expect(parseModelId('glm-5.1')).toEqual({ provider: 'zai', modelId: 'glm-5.1' });
+  });
+});
+
+describe('PiLlm.complete (injected completion fn — no network)', () => {
+  it('maps the assistant message text and usage into a CompletionResult', async () => {
+    // Inject a fake that stands in for the pi-ai completion; shape mirrors the
+    // real AssistantMessage/Usage as confirmed from the installed
+    // @earendil-works/pi-ai types (node_modules/@earendil-works/pi-ai/dist/types.d.ts).
+    const fakeComplete = async () => ({
+      role: 'assistant',
+      content: [
+        { type: 'thinking', thinking: 'hmm' },
+        { type: 'text', text: 'the answer' },
+        { type: 'text', text: 'continued' },
+      ],
+      usage: { input: 100, output: 40, cacheRead: 0, cacheWrite: 0, totalTokens: 140, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+      stopReason: 'stop',
+    });
+    const fakeGetModel = () => ({}) as unknown;
+    const llm = new PiLlm({ completeFn: fakeComplete as never, modelResolver: fakeGetModel as never });
+    const result = await llm.complete({ role: 'debater_a', model: 'zai/glm-5.1', system: 'sys', prompt: 'go' });
+    expect(result.text).toBe('the answer\ncontinued');
+    expect(result.usage).toEqual({ input_tokens: 100, output_tokens: 40 });
+  });
+
+  it('discards the pi-ai computed cost — no cost in the core', async () => {
+    const fakeComplete = async () => ({
+      role: 'assistant',
+      content: [{ type: 'text', text: 'x' }],
+      usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, totalTokens: 2, cost: { input: 0.01, output: 0.02, cacheRead: 0, cacheWrite: 0, total: 0.03 } },
+      stopReason: 'stop',
+    });
+    const llm = new PiLlm({ completeFn: fakeComplete as never, modelResolver: (() => ({})) as never });
+    const result = await llm.complete({ role: 'judge', model: 'm', system: 's', prompt: 'p' });
+    expect(Object.keys(result.usage)).toEqual(['input_tokens', 'output_tokens']);
+  });
+
+  it('throws a clear error when the model resolver finds nothing', async () => {
+    const fakeComplete = async () => {
+      throw new Error('should not be called');
+    };
+    const fakeGetModel = () => undefined;
+    const llm = new PiLlm({ completeFn: fakeComplete as never, modelResolver: fakeGetModel as never });
+    await expect(llm.complete({ role: 'debater_b', model: 'zai/unknown-model', system: 's', prompt: 'p' })).rejects.toThrow(
+      /unknown model/i,
+    );
+  });
+});
