@@ -622,7 +622,7 @@ export function isTerminal(state: DebateState): boolean {
 - [ ] **Step 4: Run it to verify it passes**
 
 Run: `mise exec -- npx vitest run tests/protocol/machine.test.ts`
-Expected: PASS, 16 tests.
+Expected: PASS, 13 tests (STATE_TRANSITIONS 6 + assertLegalTransition 4 + targetState/changesState/isTerminal 3).
 
 - [ ] **Step 5: Typecheck**
 
@@ -1108,7 +1108,7 @@ export function loadPersona(slug: string, personasDir: string = DEFAULT_PERSONAS
 - [ ] **Step 5: Run it to verify it passes**
 
 Run: `mise exec -- npx vitest run tests/personas/loader.test.ts`
-Expected: PASS, 11 tests.
+Expected: PASS, 10 tests (parseFrontmatter 2 + parsePersona 5 + loadPersona 3).
 
 - [ ] **Step 6: Typecheck**
 
