@@ -1,0 +1,40 @@
+import type { ConfigSnapshot } from '../events/types.js';
+
+/**
+ * Per-role model identifiers. Format is "provider/model" (see the LLM port).
+ * The default provider is Z.AI's glm-5.1, matching the design's default LLM.
+ */
+export interface ModelConfig {
+  debater_a: string;
+  debater_b: string;
+  judge: string;
+}
+
+/** A raw, user-supplied config: every field optional, filled from defaults. */
+export interface RawConfig {
+  max_rounds?: number;
+  max_retries_per_turn?: number;
+  turn_timeout_ms?: number;
+  max_turn_length?: number;
+  judge_enabled?: boolean;
+  model?: Partial<ModelConfig>;
+}
+
+const DEFAULT_MODEL = 'zai/glm-5.1';
+
+/**
+ * The values a debate runs with when the caller specifies nothing. Every
+ * field here is one the core loop reads; there are no dormant knobs.
+ */
+export const CONFIG_DEFAULTS: ConfigSnapshot = {
+  max_rounds: 3,
+  max_retries_per_turn: 2,
+  turn_timeout_ms: 60_000,
+  max_turn_length: 4_000,
+  judge_enabled: true,
+  model: {
+    debater_a: DEFAULT_MODEL,
+    debater_b: DEFAULT_MODEL,
+    judge: DEFAULT_MODEL,
+  },
+};
