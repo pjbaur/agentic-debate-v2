@@ -32,7 +32,11 @@ export const DebateStartedSchema = Type.Object(
 export const RoundStartedSchema = Type.Object(
   {
     round: Type.Integer({ minimum: 1 }),
-    speaker_order: Type.Array(DebaterRoleKeySchema, { minItems: 2, maxItems: 2 }),
+    speaker_order: Type.Array(DebaterRoleKeySchema, {
+      minItems: 2,
+      maxItems: 2,
+      uniqueItems: true,
+    }),
   },
   closed,
 );

@@ -1,10 +1,15 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import Database from 'better-sqlite3';
 import {
   UnvalidatedEventError,
   validateEvent,
   type ValidatedEvent,
 } from '@/events/validate.js';
 import { openStore, type SqliteStore } from '@/store/sqlite.js';
+import { SchemaDriftError } from '@/store/schema.js';
 import type { DebateEvent } from '@/events/types.js';
 
 function roundCompleted(debateId: string, round: number) {
@@ -142,5 +147,28 @@ describe('SqliteStore', () => {
     const created = store.readStream('d1')[0]?.created_at;
     expect(created).toBeTruthy();
     expect(() => new Date(created as string).toISOString()).not.toThrow();
+  });
+});
+
+describe('openStore', () => {
+  it('closes the database handle when applySchema throws on open', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'adv2-store-'));
+    const dbPath = join(dir, 'debate.db');
+    try {
+      // First open stamps the current schema version.
+      openStore(dbPath).close();
+      // Simulate a future enum change: corrupt the stored version.
+      const raw = new Database(dbPath);
+      raw.pragma('user_version = 999999');
+      raw.close();
+      // Reopen must throw drift AND must not leak the handle.
+      expect(() => openStore(dbPath)).toThrow(SchemaDriftError);
+      // If the handle leaked, this second open would contend on the lock.
+      const reopened = new Database(dbPath);
+      expect(reopened.pragma('user_version', { simple: true })).toBe(999999);
+      reopened.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

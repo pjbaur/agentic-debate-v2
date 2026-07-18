@@ -157,6 +157,11 @@ export class SqliteStore {
 
 export function openStore(path: string): SqliteStore {
   const db = new Database(path);
-  applySchema(db);
+  try {
+    applySchema(db);
+  } catch (error) {
+    db.close();
+    throw error;
+  }
   return new SqliteStore(db);
 }
