@@ -203,3 +203,84 @@ describe('runDebate — visibility within the loop', () => {
     expect(bCall?.prompt).not.toContain('rejected');
   });
 });
+
+describe('runDebate — actor mapping and usage', () => {
+  let store: SqliteStore;
+  beforeEach(() => { store = openStore(':memory:'); });
+  afterEach(() => store.close());
+
+  it('labels every event with the correct actor_type and actor_id', async () => {
+    const port = new CannedLlm({ debater_a: [{ text: 'A' }], debater_b: [{ text: 'B' }], judge: [{ text: RFD }] });
+    await runDebate(baseParams(store, port));
+    const actors = store.readStream('d1').map((e) => ({ type: e.event_type, at: e.actor_type, id: e.actor_id }));
+    expect(actors).toEqual([
+      { type: 'debate_started', at: 'engine', id: null },
+      { type: 'round_started', at: 'engine', id: null },
+      { type: 'turn_accepted', at: 'debater', id: 'debater_a' },
+      { type: 'turn_accepted', at: 'debater', id: 'debater_b' },
+      { type: 'round_completed', at: 'engine', id: null },
+      { type: 'final_result_recorded', at: 'judge', id: 'judge' },
+      { type: 'debate_completed', at: 'engine', id: null },
+    ]);
+  });
+
+  it('labels a rejected turn as its debater and a judge failure as the judge', async () => {
+    const port = new CannedLlm({
+      debater_a: [{ text: '' }, { text: 'real opening' }],
+      debater_b: [{ text: 'B' }],
+      judge: [{ text: 'not json at all' }],
+    });
+    await runDebate(baseParams(store, port, { config: config({ max_retries_per_turn: 2 }) }));
+    const stream = store.readStream('d1');
+    const rejected = stream.find((e) => e.event_type === 'turn_rejected');
+    expect(rejected?.actor_type).toBe('debater');
+    expect(rejected?.actor_id).toBe('debater_a');
+    const failed = stream.find((e) => e.event_type === 'judge_evaluation_failed');
+    expect(failed?.actor_type).toBe('judge');
+    expect(failed?.actor_id).toBe('judge');
+  });
+
+  it('does not apply the turn deadline to the judge — a slow judge still completes', async () => {
+    // turn_timeout_ms is tiny, but the debaters resolve immediately (no delay) and
+    // only the judge is slow. If the judge were wrapped in the turn deadline it
+    // would be rejected as a timeout; it must not be.
+    const port = new CannedLlm({
+      debater_a: [{ text: 'A' }],
+      debater_b: [{ text: 'B' }],
+      judge: [{ text: RFD, delayMs: 40 }],
+    });
+    const outcome = await runDebate(baseParams(store, port, { config: config({ turn_timeout_ms: 5 }) }));
+    expect(outcome.state).toBe('completed');
+    const t = types(store);
+    expect(t).toContain('final_result_recorded');
+    expect(t).not.toContain('judge_evaluation_failed');
+  });
+
+  it('aborts after a single failed attempt when max_retries_per_turn is 1 (default)', async () => {
+    const port = new CannedLlm({ debater_a: [{ text: '' }], debater_b: [{ text: 'unused' }], judge: [{ text: RFD }] });
+    const outcome = await runDebate(baseParams(store, port)); // default config: max_retries_per_turn 1
+    expect(outcome.state).toBe('aborted');
+    const t = types(store);
+    expect(t.filter((x) => x === 'turn_rejected')).toHaveLength(1);
+    expect(t[t.length - 1]).toBe('debate_aborted');
+  });
+
+  it('counts a timed-out call in the usage summary without adding its tokens', async () => {
+    const port = new CannedLlm({
+      debater_a: [
+        { text: 'too slow', delayMs: 50, usage: { input_tokens: 999, output_tokens: 999 } },
+        { text: 'fast enough', usage: { input_tokens: 10, output_tokens: 5 } },
+      ],
+      debater_b: [{ text: 'B', usage: { input_tokens: 3, output_tokens: 2 } }],
+      judge: [{ text: RFD, usage: { input_tokens: 4, output_tokens: 1 } }],
+    });
+    await runDebate(baseParams(store, port, { config: config({ turn_timeout_ms: 10, max_retries_per_turn: 2 }) }));
+    const completed = store.readStream('d1').find((e) => e.event_type === 'debate_completed');
+    const summary = (completed?.payload as { usage_summary: { llm_call_count: number; total: { input_tokens: number; output_tokens: number } } }).usage_summary;
+    // Four port calls: timed-out a1, accepted a2, b, judge — all counted.
+    expect(summary.llm_call_count).toBe(4);
+    // The abandoned timed-out call's 999/999 tokens are NOT added; only 10+3+4 and 5+2+1.
+    expect(summary.total.input_tokens).toBe(17);
+    expect(summary.total.output_tokens).toBe(8);
+  });
+});
