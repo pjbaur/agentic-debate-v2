@@ -1,0 +1,162 @@
+import Database from 'better-sqlite3';
+import type { DebateState } from '../events/enums.js';
+import { assertValidated, type ValidatedEvent } from '../events/validate.js';
+import { applySchema } from './schema.js';
+
+declare const txBrand: unique symbol;
+
+/**
+ * Opaque proof that a write is running inside a transaction.
+ *
+ * appendEvent and setState demand one, and only transact() can produce one,
+ * so there is no non-atomic path to the database — not a discouraged one, an
+ * absent one. This is the type-level form of the predecessor's Phase 2 fix,
+ * which had to find and wrap five already-written call sites by hand.
+ *
+ * The brand is a `declare const unique symbol` used as a computed key, the
+ * same shape as ValidatedEvent. `unique symbol` is illegal as an interface
+ * property *type*, so `readonly _txBrand: unique symbol` does not compile.
+ */
+export interface Tx {
+  readonly [txBrand]: true;
+}
+
+export interface StoredEvent {
+  debate_id: string;
+  sequence_number: number;
+  event_type: string;
+  actor_type: string;
+  actor_id: string | null;
+  payload: unknown;
+  created_at: string;
+}
+
+interface EventRow {
+  debate_id: string;
+  sequence_number: number;
+  event_type: string;
+  actor_type: string;
+  actor_id: string | null;
+  payload: string;
+  created_at: string;
+}
+
+export class SqliteStore {
+  private readonly db: Database.Database;
+  private inTransaction = false;
+
+  constructor(db: Database.Database) {
+    this.db = db;
+  }
+
+  /**
+   * Run `fn` inside a SQLite transaction, committing on return and rolling
+   * back on throw.
+   *
+   * better-sqlite3 transactions are synchronous, so `fn` must be synchronous.
+   * That is a feature: an async callback could interleave awaits inside what
+   * looks like a transaction, and the atomicity would be a comfortable lie.
+   */
+  transact<T>(fn: (tx: Tx) => T): T {
+    const tx = {} as Tx;
+    const runner = this.db.transaction((inner: (tx: Tx) => T) => {
+      this.inTransaction = true;
+      try {
+        return inner(tx);
+      } finally {
+        this.inTransaction = false;
+      }
+    });
+    return runner(fn);
+  }
+
+  private assertInTransaction(): void {
+    if (!this.inTransaction) {
+      throw new Error('write attempted outside a transaction');
+    }
+  }
+
+  createDebate(_tx: Tx, id: string, state: DebateState): void {
+    this.assertInTransaction();
+    this.db
+      .prepare('INSERT INTO debates (id, state, created_at) VALUES (?, ?, ?)')
+      .run(id, state, new Date().toISOString());
+  }
+
+  /**
+   * Append an event, assigning its sequence_number inside the transaction.
+   *
+   * The MAX+1 read and the insert are in the same transaction, so with one
+   * writer there are no gaps and no races.
+   *
+   * Two independent gates keep unvalidated data out. The ValidatedEvent type
+   * catches accidental misuse at compile time. assertValidated catches the
+   * deliberate `raw as ValidatedEvent` cast, which TypeScript permits in one
+   * step because ValidatedEvent is a structural subtype of DebateEvent — the
+   * type alone is not enough, so the runtime registry is what makes "no
+   * unvalidated event reaches the database" true rather than aspirational.
+   *
+   * @returns the assigned sequence number
+   */
+  appendEvent(_tx: Tx, event: ValidatedEvent): number {
+    this.assertInTransaction();
+    assertValidated(event);
+    const row = this.db
+      .prepare(
+        'SELECT COALESCE(MAX(sequence_number), 0) + 1 AS next FROM events WHERE debate_id = ?',
+      )
+      .get(event.debate_id) as { next: number };
+
+    this.db
+      .prepare(
+        `INSERT INTO events
+           (debate_id, sequence_number, event_type, actor_type, actor_id, payload, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        event.debate_id,
+        row.next,
+        event.event_type,
+        event.actor_type,
+        event.actor_id,
+        JSON.stringify(event.payload),
+        new Date().toISOString(),
+      );
+
+    return row.next;
+  }
+
+  setState(_tx: Tx, id: string, state: DebateState): void {
+    this.assertInTransaction();
+    const result = this.db
+      .prepare('UPDATE debates SET state = ?, updated_at = ? WHERE id = ?')
+      .run(state, new Date().toISOString(), id);
+    if (result.changes === 0) {
+      throw new Error(`no debate with id ${id}`);
+    }
+  }
+
+  readStream(debateId: string): StoredEvent[] {
+    const rows = this.db
+      .prepare('SELECT * FROM events WHERE debate_id = ? ORDER BY sequence_number ASC')
+      .all(debateId) as EventRow[];
+    return rows.map((row) => ({ ...row, payload: JSON.parse(row.payload) as unknown }));
+  }
+
+  readState(debateId: string): DebateState | null {
+    const row = this.db.prepare('SELECT state FROM debates WHERE id = ?').get(debateId) as
+      | { state: DebateState }
+      | undefined;
+    return row?.state ?? null;
+  }
+
+  close(): void {
+    this.db.close();
+  }
+}
+
+export function openStore(path: string): SqliteStore {
+  const db = new Database(path);
+  applySchema(db);
+  return new SqliteStore(db);
+}
