@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { validateConfig, ConfigValidationError } from '@/config/validate.js';
+import { runWith, RFD } from './_runtime.js';
 
 // Validation-boundary behavior. Part 3 adds the runtime-effect case
 // (a debate with max_rounds: 1 runs exactly one round) once the engine exists.
@@ -18,5 +19,16 @@ describe('max_rounds', () => {
   });
   it('defaults when absent', () => {
     expect(validateConfig({}).max_rounds).toBe(3);
+  });
+});
+
+describe('max_rounds — runtime effect', () => {
+  it('runs exactly one round when max_rounds is 1', async () => {
+    const { types } = await runWith(
+      { max_rounds: 1 },
+      { debater_a: [{ text: 'A' }], debater_b: [{ text: 'B' }], judge: [{ text: RFD }] },
+    );
+    expect(types.filter((t) => t === 'round_started')).toHaveLength(1);
+    expect(types.filter((t) => t === 'round_completed')).toHaveLength(1);
   });
 });
