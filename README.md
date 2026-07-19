@@ -13,11 +13,12 @@ are in the generated `SCHEMA.md`. Open items are in `docs/ISSUES.md`.
 
 ## Requirements
 
-Node 20–22 (`mise.toml` pins 22.22.3). `better-sqlite3` is a native module with
-no prebuilt binary for Node 23+, and its source compile fails against those V8
-headers. Run `mise install` if you use mise, or ensure `node --version` reports
-20.x–22.x before `npm install`. Prefix commands with `mise exec --` if your
-shell default is a newer Node.
+Node `>=22.19.0 <23` (`package.json` `engines.node`; `mise.toml` pins 22.22.3).
+`better-sqlite3` is a native module with no prebuilt binary for Node 23+, and
+its source compile fails against those V8 headers. Run `mise install` if you
+use mise, or ensure `node --version` reports 22.19.0 or later, below 23,
+before `npm install`. Prefix commands with `mise exec --` if your shell
+default is a newer Node.
 
 ## Install and test
 
@@ -57,6 +58,8 @@ meta-test fails if it drifts.
 ## Layout
 
 - `src/events/` — event schemas, types, validation (the single source of truth).
+- `src/config/` — config validation and defaults; a meta-test enforces that
+  every field has a proven runtime effect (no dormant knobs).
 - `src/store/` — SQLite store, transaction-only writes.
 - `src/protocol/` — the engine (the moderator), state machine, limits.
 - `src/roles/` — pure debater/judge prompt builders.

@@ -50,7 +50,7 @@ at every boundary is a bug (enforced by the config meta-test).
 | `turn_timeout_ms` | per-turn deadline | integer ≥ 1 |
 | `max_turn_length` | max accepted turn chars | integer ≥ 1 |
 | `judge_enabled` | render an RFD or not | boolean |
-| `model.{debater_a,debater_b,judge}` | per-role model id | non-empty `provider/model` |
+| `model.{debater_a,debater_b,judge}` | per-role model id | non-empty string (conventionally `provider/model`; a bare id defaults to the `zai` provider — no format is enforced) |
 
 Absent fields fall to `CONFIG_DEFAULTS`. Unknown top-level keys and unknown model
 roles are rejected loudly.

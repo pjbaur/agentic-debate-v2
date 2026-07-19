@@ -15,8 +15,11 @@ when. This is the design's §9 deviation, recorded as a known compromise.
 ## Test hygiene
 
 - **`tests/config/_runtime.ts` `runWith` does not `store.close()` the `:memory:`
-  handle** in four config runtime tests. A `try/finally` in the helper closes all
-  four at once. Non-blocking (the process exit reclaims the handles).
+  handle** in five config runtime tests: `judge_enabled.test.ts` accounts for
+  two (both of its runtime-effect cases), and `max_rounds.test.ts`,
+  `max_retries_per_turn.test.ts`, and `model.test.ts` account for one each.
+  (`max_turn_length.test.ts` and `turn_timeout_ms.test.ts` already close theirs.)
+  Non-blocking (the process exit reclaims the handles).
 
 ## Cosmetic
 

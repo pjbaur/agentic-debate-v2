@@ -49,7 +49,8 @@ not add any of these without an explicit decision.
 
 ## Stack and commands
 
-TypeScript / Node 22 (pinned 22.22.3; prefix commands with `mise exec --`),
+TypeScript / Node `>=22.19.0 <23` (pinned 22.22.3 via mise; prefix commands
+with `mise exec --`),
 better-sqlite3, @sinclair/typebox, @earendil-works/pi-ai, cac. ESM — relative
 imports carry `.js`.
 
