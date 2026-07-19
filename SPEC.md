@@ -73,7 +73,9 @@ attempts, the debate emits `debate_aborted` (state preserved) and stops. After
 the rounds, if `judge_enabled`, the judge makes one call; a parseable valid RFD
 is `final_result_recorded`, and an unparseable or invalid one is
 `judge_evaluation_failed` (typed `error_kind`) — either way the debate then
-emits `debate_completed`.
+emits `debate_completed`. An uncaught error from any LLM call (e.g. a
+provider/network throw) records a terminal `debate_failed` (the error in
+`reason`) and rethrows, so a debate is never left `running`.
 
 ## 7. Events
 

@@ -3,6 +3,8 @@ import { openStore, type SqliteStore } from '@/store/sqlite.js';
 import { CannedLlm } from '@/llm/canned.js';
 import { runDebate, type RunDebateParams } from '@/protocol/engine.js';
 import type { ConfigSnapshot, PersonaSnapshot } from '@/events/types.js';
+import type { CompletionRequest, CompletionResult, LlmPort } from '@/llm/port.js';
+import type { RoleKey } from '@/events/enums.js';
 
 const SOCRATES: PersonaSnapshot = { slug: 'socrates', version: 'v', name: 'Socrates', genre: 'philosophy', context: 'c', principles: ['p'], prompt: 'You are Socrates.' };
 const NIETZSCHE: PersonaSnapshot = { slug: 'nietzsche', version: 'v', name: 'Nietzsche', genre: 'philosophy', context: 'c', principles: ['p'], prompt: 'You are Nietzsche.' };
@@ -19,7 +21,7 @@ function config(over: Partial<ConfigSnapshot> = {}): ConfigSnapshot {
   };
 }
 
-function baseParams(store: SqliteStore, port: CannedLlm, over: Partial<RunDebateParams> = {}): RunDebateParams {
+function baseParams(store: SqliteStore, port: LlmPort, over: Partial<RunDebateParams> = {}): RunDebateParams {
   return {
     store,
     port,
@@ -282,5 +284,61 @@ describe('runDebate — actor mapping and usage', () => {
     // The abandoned timed-out call's 999/999 tokens are NOT added; only 10+3+4 and 5+2+1.
     expect(summary.total.input_tokens).toBe(17);
     expect(summary.total.output_tokens).toBe(8);
+  });
+});
+
+/**
+ * A port that throws for one role (simulating a provider/network error), and
+ * optionally delegates the other roles to a real port. Unlike CannedLlm's
+ * exhaustion throw, this throws a plain Error the engine has no special case for
+ * — the general "uncaught throw" path.
+ */
+class ThrowingLlm implements LlmPort {
+  public readonly calls: CompletionRequest[] = [];
+  constructor(
+    private readonly throwOn: RoleKey,
+    private readonly delegate: LlmPort | null = null,
+    private readonly message = 'network down',
+  ) {}
+  async complete(req: CompletionRequest): Promise<CompletionResult> {
+    this.calls.push(req);
+    if (req.role === this.throwOn) throw new Error(this.message);
+    if (this.delegate) return this.delegate.complete(req);
+    throw new Error(`ThrowingLlm: unscripted role ${req.role}`);
+  }
+}
+
+describe('runDebate — uncaught throw terminalizes the debate', () => {
+  let store: SqliteStore;
+  beforeEach(() => { store = openStore(':memory:'); });
+  afterEach(() => store.close());
+
+  it('records debate_failed and rethrows when a debater call throws', async () => {
+    const port = new ThrowingLlm('debater_a');
+    await expect(runDebate(baseParams(store, port))).rejects.toThrow('network down');
+    // The throw lands before any turn event; the engine still closes the lifecycle.
+    expect(types(store)).toEqual(['debate_started', 'round_started', 'debate_failed']);
+    expect(store.readState('d1')).toBe('failed');
+    const failed = store.readStream('d1').find((e) => e.event_type === 'debate_failed');
+    const reason = (failed?.payload as { reason: string }).reason;
+    expect(reason).toMatch(/^uncaught_error: /);
+    expect(reason).toContain('network down');
+    expect((failed?.payload as { usage_summary?: unknown }).usage_summary).toBeDefined();
+    // The engine labels its own terminal event.
+    expect(failed?.actor_type).toBe('engine');
+    expect(failed?.actor_id).toBeNull();
+  });
+
+  it('records debate_failed and rethrows when the judge call throws, after the debate ran', async () => {
+    const debaters = new CannedLlm({ debater_a: [{ text: 'A' }], debater_b: [{ text: 'B' }] });
+    const port = new ThrowingLlm('judge', debaters);
+    await expect(runDebate(baseParams(store, port))).rejects.toThrow('network down');
+    // Debaters spoke and the round closed; only the judge failed.
+    expect(types(store)).toEqual([
+      'debate_started', 'round_started', 'turn_accepted', 'turn_accepted',
+      'round_completed', 'debate_failed',
+    ]);
+    expect(types(store)).not.toContain('debate_completed');
+    expect(store.readState('d1')).toBe('failed');
   });
 });

@@ -47,54 +47,75 @@ export async function runDebate(params: RunDebateParams): Promise<DebateOutcome>
     payload: { topic, genre, config, personas, judge_prompt: judgePrompt },
   });
 
-  for (let round = 1; round <= config.max_rounds; round++) {
-    state = persistEvent(store, state, {
-      debate_id: debateId,
-      event_type: 'round_started',
-      actor_type: 'engine',
-      actor_id: null,
-      payload: { round, speaker_order: [...DEBATER_ROLE_KEYS] },
-    });
+  try {
+    for (let round = 1; round <= config.max_rounds; round++) {
+      state = persistEvent(store, state, {
+        debate_id: debateId,
+        event_type: 'round_started',
+        actor_type: 'engine',
+        actor_id: null,
+        payload: { round, speaker_order: [...DEBATER_ROLE_KEYS] },
+      });
 
-    for (const roleKey of DEBATER_ROLE_KEYS) {
-      const turn = await runTurn(params, usage, speakerNames, state, round, roleKey);
-      state = turn.state;
-      if (!turn.accepted) {
-        state = persistEvent(store, state, {
-          debate_id: debateId,
-          event_type: 'debate_aborted',
-          actor_type: 'engine',
-          actor_id: null,
-          payload: {
-            reason: `retry_exhausted: ${roleKey} failed all ${config.max_retries_per_turn} attempt(s) in round ${round}`,
-            usage_summary: usage.summary(),
-          },
-        });
-        return { debate_id: debateId, state };
+      for (const roleKey of DEBATER_ROLE_KEYS) {
+        const turn = await runTurn(params, usage, speakerNames, state, round, roleKey);
+        state = turn.state;
+        if (!turn.accepted) {
+          state = persistEvent(store, state, {
+            debate_id: debateId,
+            event_type: 'debate_aborted',
+            actor_type: 'engine',
+            actor_id: null,
+            payload: {
+              reason: `retry_exhausted: ${roleKey} failed all ${config.max_retries_per_turn} attempt(s) in round ${round}`,
+              usage_summary: usage.summary(),
+            },
+          });
+          return { debate_id: debateId, state };
+        }
       }
+
+      state = persistEvent(store, state, {
+        debate_id: debateId,
+        event_type: 'round_completed',
+        actor_type: 'engine',
+        actor_id: null,
+        payload: { round },
+      });
+    }
+
+    if (config.judge_enabled) {
+      state = await runJudge(params, usage, speakerNames, state);
     }
 
     state = persistEvent(store, state, {
       debate_id: debateId,
-      event_type: 'round_completed',
+      event_type: 'debate_completed',
       actor_type: 'engine',
       actor_id: null,
-      payload: { round },
+      payload: { usage_summary: usage.summary() },
     });
+    return { debate_id: debateId, state };
+  } catch (error) {
+    // Any uncaught throw — typically a provider/network error from a debater or
+    // judge call — must not leave the debate stuck 'running'. Record a terminal
+    // debate_failed, then rethrow so the failure stays loud and the original
+    // stack survives. (Timeouts and retry exhaustion are handled above and never
+    // reach here.) This closes the lifecycle; it is not resumption.
+    const message = error instanceof Error ? error.message : String(error);
+    try {
+      persistEvent(store, state, {
+        debate_id: debateId,
+        event_type: 'debate_failed',
+        actor_type: 'engine',
+        actor_id: null,
+        payload: { reason: `uncaught_error: ${message}`, usage_summary: usage.summary() },
+      });
+    } catch {
+      // The store itself is unwritable; surface the original throw, not this one.
+    }
+    throw error;
   }
-
-  if (config.judge_enabled) {
-    state = await runJudge(params, usage, speakerNames, state);
-  }
-
-  state = persistEvent(store, state, {
-    debate_id: debateId,
-    event_type: 'debate_completed',
-    actor_type: 'engine',
-    actor_id: null,
-    payload: { usage_summary: usage.summary() },
-  });
-  return { debate_id: debateId, state };
 }
 
 /**
@@ -174,9 +195,8 @@ async function runTurn(
  * Run the single judge evaluation. One port call, not wrapped in a deadline.
  * An unparseable or invalid JSON response becomes a judge_evaluation_failed
  * data event and the debate still completes. A provider throw from the port is
- * deliberately NOT caught here (as with a debater provider throw): it
- * propagates out of runDebate and leaves the debate in 'running', to be picked
- * up by resumption — which is post-gate work, out of the core's scope.
+ * not handled here: it propagates to runDebate's catch, which records a terminal
+ * debate_failed and rethrows.
  */
 async function runJudge(
   params: RunDebateParams,
