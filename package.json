@@ -11,7 +11,8 @@
     "test": "vitest",
     "test:run": "vitest run",
     "typecheck": "tsc --noEmit --pretty false",
-    "smoke": "tsx scripts/smoke.ts"
+    "smoke": "tsx scripts/smoke.ts",
+    "gen:schema": "tsx scripts/gen-schema.ts"
   },
   "dependencies": {
     "@earendil-works/pi-ai": "^0.80.10",
