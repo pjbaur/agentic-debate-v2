@@ -171,9 +171,12 @@ async function runTurn(
 }
 
 /**
- * Run the single judge evaluation. One port call, not wrapped in a deadline: a
- * judge failure in the core means unparseable or invalid JSON, which becomes a
- * judge_evaluation_failed data event; the debate still completes.
+ * Run the single judge evaluation. One port call, not wrapped in a deadline.
+ * An unparseable or invalid JSON response becomes a judge_evaluation_failed
+ * data event and the debate still completes. A provider throw from the port is
+ * deliberately NOT caught here (as with a debater provider throw): it
+ * propagates out of runDebate and leaves the debate in 'running', to be picked
+ * up by resumption — which is post-gate work, out of the core's scope.
  */
 async function runJudge(
   params: RunDebateParams,
@@ -187,6 +190,7 @@ async function runJudge(
     judgeSystem: judgePrompt.body,
     topic,
     transcript,
+    debaterNames: speakerNames,
     model: config.model.judge,
   });
   const result = await port.complete(request);

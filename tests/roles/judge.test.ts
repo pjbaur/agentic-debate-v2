@@ -9,7 +9,7 @@ const VALID_RFD = {
 
 describe('buildJudgeRequest', () => {
   it('uses the judge system prompt and asks for JSON with the three KPIs', () => {
-    const req = buildJudgeRequest({ judgeSystem: 'You are the judge.', topic: 'T', transcript: 'Socrates: X', model: 'm' });
+    const req = buildJudgeRequest({ judgeSystem: 'You are the judge.', topic: 'T', transcript: 'Socrates: X', debaterNames: { debater_a: 'Socrates', debater_b: 'Nietzsche' }, model: 'm' });
     expect(req.system).toBe('You are the judge.');
     expect(req.role).toBe('judge');
     expect(req.prompt).toContain('Socrates: X');
@@ -17,6 +17,12 @@ describe('buildJudgeRequest', () => {
     expect(req.prompt.toLowerCase()).toContain('impact');
     expect(req.prompt.toLowerCase()).toContain('framework_integrity');
     expect(req.prompt).toContain('JSON');
+  });
+
+  it('tells the judge which persona name maps to which role key', () => {
+    const req = buildJudgeRequest({ judgeSystem: 'J', topic: 'T', transcript: 'Socrates: X', debaterNames: { debater_a: 'Socrates', debater_b: 'Nietzsche' }, model: 'm' });
+    expect(req.prompt).toContain('"Socrates" is debater_a');
+    expect(req.prompt).toContain('"Nietzsche" is debater_b');
   });
 });
 

@@ -9,13 +9,16 @@ export interface JudgeParams {
   judgeSystem: string;
   topic: string;
   transcript: string;
+  /** Persona display names, so the judge can map them to the role keys it must emit. */
+  debaterNames: { debater_a: string; debater_b: string };
   model: string;
 }
 
 export function buildJudgeRequest(params: JudgeParams): CompletionRequest {
-  const { judgeSystem, topic, transcript, model } = params;
+  const { judgeSystem, topic, transcript, debaterNames, model } = params;
   const prompt = [
     `Topic: ${topic}`,
+    `In this transcript, "${debaterNames.debater_a}" is debater_a and "${debaterNames.debater_b}" is debater_b. Use those role keys in your JSON, not the names.`,
     `Transcript:\n\n${transcript}`,
     'Score each debater on three KPIs — clash, impact, framework_integrity — each an integer from 1 to 5.',
     'Respond with ONLY a JSON object, no prose and no code fence, of exactly this shape:',
