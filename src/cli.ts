@@ -160,29 +160,35 @@ function buildCli() {
     .option('--model-debater-b <m>', 'Override debater_b model')
     .option('--model-judge <m>', 'Override judge model')
     .action(async (opts: Record<string, unknown>) => {
-      if (typeof opts.topic !== 'string' || opts.topic.length === 0) {
+      const topic = opts.topic === undefined || opts.topic === null ? '' : String(opts.topic);
+      if (topic.length === 0) {
         console.error('error: --topic is required');
         process.exitCode = 1;
         return;
       }
-      console.error('WARNING: `run` calls a real LLM and spends money.');
-      const outcome = await runDebateCommand({
-        topic: opts.topic,
-        db: opts.db as string | undefined,
-        genre: opts.genre as string | undefined,
-        personaA: opts.personaA as string | undefined,
-        personaB: opts.personaB as string | undefined,
-        maxRounds: opts.maxRounds as string | undefined,
-        maxRetries: opts.maxRetries as string | undefined,
-        turnTimeoutMs: opts.turnTimeoutMs as string | undefined,
-        maxTurnLength: opts.maxTurnLength as string | undefined,
-        judge: opts.judge as boolean | undefined,
-        modelDebaterA: opts.modelDebaterA as string | undefined,
-        modelDebaterB: opts.modelDebaterB as string | undefined,
-        modelJudge: opts.modelJudge as string | undefined,
-      });
-      console.log(`debate ${outcome.debate_id} — ${outcome.state}`);
-      console.log(`replay it: npm run debate -- replay ${outcome.debate_id} --db ${opts.db as string}`);
+      try {
+        console.error('WARNING: `run` calls a real LLM and spends money.');
+        const outcome = await runDebateCommand({
+          topic,
+          db: opts.db as string | undefined,
+          genre: opts.genre as string | undefined,
+          personaA: opts.personaA as string | undefined,
+          personaB: opts.personaB as string | undefined,
+          maxRounds: opts.maxRounds as string | undefined,
+          maxRetries: opts.maxRetries as string | undefined,
+          turnTimeoutMs: opts.turnTimeoutMs as string | undefined,
+          maxTurnLength: opts.maxTurnLength as string | undefined,
+          judge: opts.judge as boolean | undefined,
+          modelDebaterA: opts.modelDebaterA as string | undefined,
+          modelDebaterB: opts.modelDebaterB as string | undefined,
+          modelJudge: opts.modelJudge as string | undefined,
+        });
+        console.log(`debate ${outcome.debate_id} — ${outcome.state}`);
+        console.log(`replay it: npm run debate -- replay ${outcome.debate_id} --db ${opts.db as string}`);
+      } catch (error) {
+        console.error(error instanceof Error ? error.message : String(error));
+        process.exitCode = 1;
+      }
     });
 
   cli
