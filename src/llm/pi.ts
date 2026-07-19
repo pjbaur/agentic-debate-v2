@@ -48,8 +48,11 @@ export class PiLlm implements LlmPort {
   private readonly modelResolver: ModelResolver;
 
   constructor(deps: PiLlmDeps = {}) {
-    this.completeFn = deps.completeFn ?? getDefaultModels().completeSimple.bind(getDefaultModels());
-    this.modelResolver = deps.modelResolver ?? getDefaultModels().getModel.bind(getDefaultModels());
+    // Build the default collection at most once, and only when a dep is missing
+    // — injecting both (as unit tests do) still constructs nothing.
+    const models = deps.completeFn && deps.modelResolver ? undefined : getDefaultModels();
+    this.completeFn = deps.completeFn ?? models!.completeSimple.bind(models);
+    this.modelResolver = deps.modelResolver ?? models!.getModel.bind(models);
   }
 
   async complete(req: CompletionRequest): Promise<CompletionResult> {
