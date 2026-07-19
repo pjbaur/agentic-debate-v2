@@ -46,6 +46,34 @@ describe('#3 every persisted event validates against its TypeBox schema', () => 
     }
     store.close();
   });
+
+  // debate_failed is never emitted by the core (it's only reachable via handcrafted fixtures);
+  // it is covered separately by tests/events/validate.test.ts.
+
+  it('re-validates each stored payload for an abort run (turn_rejected, debate_aborted)', async () => {
+    const { store, types } = await runWith({ max_rounds: 1, max_retries_per_turn: 2 }, {
+      debater_a: [{ text: '' }, { text: '' }], debater_b: [{ text: 'unused' }], judge: [{ text: RFD }],
+    });
+    expect(types).toContain('turn_rejected');
+    expect(types).toContain('debate_aborted');
+    for (const e of store.readStream('d1')) {
+      const event: DebateEvent = { debate_id: e.debate_id, event_type: e.event_type as EventType, actor_type: e.actor_type as DebateEvent['actor_type'], actor_id: e.actor_id, payload: e.payload as never };
+      expect(() => validateEvent(event)).not.toThrow();
+    }
+    store.close();
+  });
+
+  it('re-validates each stored payload for a judge-failure run (judge_evaluation_failed)', async () => {
+    const { store, types } = await runWith({ max_rounds: 1 }, {
+      debater_a: [{ text: 'A' }], debater_b: [{ text: 'B' }], judge: [{ text: 'not json' }],
+    });
+    expect(types).toContain('judge_evaluation_failed');
+    for (const e of store.readStream('d1')) {
+      const event: DebateEvent = { debate_id: e.debate_id, event_type: e.event_type as EventType, actor_type: e.actor_type as DebateEvent['actor_type'], actor_id: e.actor_id, payload: e.payload as never };
+      expect(() => validateEvent(event)).not.toThrow();
+    }
+    store.close();
+  });
 });
 
 describe('#4 replay reconstructs an identical transcript from persisted bytes', () => {
@@ -79,6 +107,8 @@ describe('#5 JSON export is stable and complete', () => {
     expect(first).toBe(second);
     const parsed = JSON.parse(first) as { event_count: number; events: { sequence_number: number }[] };
     expect(parsed.events).toHaveLength(parsed.event_count);
+    expect(parsed.event_count).toBe(reopened.readStream('d1').length);
+    expect(parsed.events.length).toBe(reopened.readStream('d1').length);
     expect(parsed.events.map((e) => e.sequence_number)).toEqual([...parsed.events.map((e) => e.sequence_number)].sort((a, b) => a - b));
     reopened.close();
     rmSync(dir, { recursive: true, force: true });
@@ -105,8 +135,6 @@ describe('#7 every config boundary completes or aborts cleanly (or is rejected a
   });
 
   it('reaches a clean terminal state at each runnable boundary', async () => {
-    const terminal = new Set(['completed', 'aborted', 'failed']);
-
     const one = await runWith({ max_rounds: 1 }, HAPPY);
     expect(one.state).toBe('completed');
     one.store.close();
@@ -117,17 +145,19 @@ describe('#7 every config boundary completes or aborts cleanly (or is rejected a
     expect(singleAttempt.state).toBe('aborted');
     singleAttempt.store.close();
 
+    // With max_retries_per_turn: 1, a single failed attempt (timeout or length_exceeded)
+    // exhausts the turn, so the only legitimate outcome is 'aborted'.
     const timedOut = await runWith({ turn_timeout_ms: 1, max_retries_per_turn: 1 }, {
       debater_a: [{ text: 'slow', delayMs: 40 }], debater_b: [{ text: 'B' }], judge: [{ text: RFD }],
     });
-    expect(terminal.has(timedOut.state)).toBe(true);
+    expect(timedOut.state).toBe('aborted');
     expect(timedOut.store.readState('d1')).toBe(timedOut.state);
     timedOut.store.close();
 
     const overLength = await runWith({ max_turn_length: 1, max_retries_per_turn: 1 }, {
       debater_a: [{ text: 'too long' }], debater_b: [{ text: 'B' }], judge: [{ text: RFD }],
     });
-    expect(terminal.has(overLength.state)).toBe(true);
+    expect(overLength.state).toBe('aborted');
     overLength.store.close();
 
     const noJudge = await runWith({ max_rounds: 1, judge_enabled: false }, { debater_a: [{ text: 'A' }], debater_b: [{ text: 'B' }] });
@@ -143,8 +173,13 @@ describe('#8 judge_enabled true records an RFD with KPI scores for both debaters
     const replay = reconstruct(store.readStream('d1'));
     expect(replay.result.kind).toBe('rfd');
     if (replay.result.kind === 'rfd') {
-      expect(replay.result.rfd.debater_a.clash).toBeGreaterThanOrEqual(1);
-      expect(replay.result.rfd.debater_b.framework_integrity).toBeGreaterThanOrEqual(1);
+      // Exact values from the canned RFD in _helpers.ts — catches a debater_a/debater_b swap or field mismatch.
+      expect(replay.result.rfd.debater_a.clash).toBe(4);
+      expect(replay.result.rfd.debater_a.impact).toBe(3);
+      expect(replay.result.rfd.debater_a.framework_integrity).toBe(5);
+      expect(replay.result.rfd.debater_b.clash).toBe(3);
+      expect(replay.result.rfd.debater_b.impact).toBe(4);
+      expect(replay.result.rfd.debater_b.framework_integrity).toBe(2);
     }
     store.close();
   });
