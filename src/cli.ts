@@ -19,7 +19,7 @@ import { runDebate } from './protocol/engine.js';
 import { PiLlm } from './llm/pi.js';
 import { openStore } from './store/sqlite.js';
 import { reconstruct, type DebateReplay } from './replay/reconstruct.js';
-import { exportDebate, toJson } from './export/toJson.js';
+import { buildExport, toJson } from './export/toJson.js';
 
 const DEFAULT_DB = './debates.db';
 
@@ -102,7 +102,11 @@ export function runReplay(dbPath: string, id: string): string {
 export function runExport(dbPath: string, id: string): string {
   const store = openStore(dbPath);
   try {
-    return toJson(exportDebate(store, id));
+    const events = store.readStream(id);
+    if (!events.some((e) => e.event_type === 'debate_started')) {
+      throw new Error(`no debate with id ${id} in ${dbPath}`);
+    }
+    return toJson(buildExport(id, events));
   } finally {
     store.close();
   }
@@ -119,7 +123,7 @@ export async function runDebateCommand(
   const dbPath = opts.db ?? DEFAULT_DB;
   const genre = opts.genre ?? 'philosophy';
   const config = validateConfig(flagsToRawConfig(opts));
-  const judgeBody = readFileSync(fileURLToPath(new URL('../prompts/philosophy/judge.md', import.meta.url)), 'utf-8');
+  const judgeBody = readFileSync(fileURLToPath(new URL(`../prompts/${genre}/judge.md`, import.meta.url)), 'utf-8');
   const store = openStore(dbPath);
   try {
     const outcome = await runDebate({
@@ -133,7 +137,7 @@ export async function runDebateCommand(
         debater_a: loadPersona(opts.personaA ?? 'socrates'),
         debater_b: loadPersona(opts.personaB ?? 'nietzsche'),
       },
-      judgePrompt: { path: 'prompts/philosophy/judge.md', body: judgeBody },
+      judgePrompt: { path: `prompts/${genre}/judge.md`, body: judgeBody },
     });
     return outcome;
   } finally {

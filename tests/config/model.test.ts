@@ -29,12 +29,13 @@ describe('model', () => {
 });
 
 describe('model — runtime effect', () => {
-  it('the per-role override reaches the port', async () => {
+  it('each per-role override reaches that role’s port call', async () => {
     const { port } = await runWith(
-      { model: { debater_a: 'openai/gpt-x', debater_b: 'zai/glm-5.1', judge: 'zai/glm-5.1' }, max_rounds: 1 },
+      { model: { debater_a: 'openai/gpt-a', debater_b: 'anthropic/claude-b', judge: 'zai/glm-judge' }, max_rounds: 1 },
       { debater_a: [{ text: 'A' }], debater_b: [{ text: 'B' }], judge: [{ text: RFD }] },
     );
-    const aCall = port.calls.find((c) => c.role === 'debater_a');
-    expect(aCall?.model).toBe('openai/gpt-x');
+    expect(port.calls.find((c) => c.role === 'debater_a')?.model).toBe('openai/gpt-a');
+    expect(port.calls.find((c) => c.role === 'debater_b')?.model).toBe('anthropic/claude-b');
+    expect(port.calls.find((c) => c.role === 'judge')?.model).toBe('zai/glm-judge');
   });
 });

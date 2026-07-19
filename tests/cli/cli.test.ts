@@ -86,4 +86,8 @@ describe('runReplay / runExport against a seeded file store', () => {
     expect(parsed.events).toHaveLength(parsed.event_count);
     expect(parsed.event_count).toBeGreaterThan(0);
   });
+
+  it('runExport throws for an unknown debate id', () => {
+    expect(() => runExport(dbPath, 'does-not-exist')).toThrow();
+  });
 });

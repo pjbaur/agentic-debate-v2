@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CONFIG_FIELDS } from '@/config/validate.js';
@@ -15,6 +15,20 @@ describe('config meta-test', () => {
       (field) => !existsSync(join(HERE, `${field}.test.ts`)),
     );
     expect(missing, `missing test files for: ${missing.join(', ')}`).toEqual([]);
+  });
+
+  it('every field test file contains a runtime-effect block, not just validation', () => {
+    // Existence alone is satisfiable by a validation-only file. Requiring the
+    // 'runtime effect' substring forces each field's test to actually observe
+    // the config reaching a port call, not merely that validateConfig accepts it.
+    const missingRuntimeEffect = CONFIG_FIELDS.filter((field) => {
+      const contents = readFileSync(join(HERE, `${field}.test.ts`), 'utf-8');
+      return !contents.includes('runtime effect');
+    });
+    expect(
+      missingRuntimeEffect,
+      `test files missing a 'runtime effect' block for: ${missingRuntimeEffect.join(', ')}`,
+    ).toEqual([]);
   });
 
   it('enumerates exactly the fields the schema declares', () => {
