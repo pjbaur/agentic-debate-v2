@@ -1,0 +1,61 @@
+# agentic-debate-v2
+
+Event-sourced AI debate core: two debaters argue under a deterministic protocol
+engine (the moderator — plain code, no LLM in the loop), an optional judge
+renders one final RFD, and every action is an immutable, validated event. This
+is a greenfield rebuild of `../agentic-debate` applying its
+`docs/RETROSPECTIVE-2026-07-09.md`; lineage `ai-debate-v1` → `agentic-debate` →
+`agentic-debate-v2`.
+
+## Status
+
+Core complete and past the adversarial review gate. Everything beyond the core
+is a separate post-gate decision (see "Scope").
+
+## Spec-driven
+
+`SPEC.md` is the contract (capped ~200 lines). The executable schemas
+(`src/events/`, `src/store/schema.ts`) win over any prose. `SCHEMA.md` is
+generated — never hand-edit it. Open items live in `docs/ISSUES.md` (open items
+only; a resolved item is deleted, not annotated).
+
+## Architecture
+
+- The engine is the moderator: it owns turn order, the retry loop, mechanical
+  rejection (empty / length / timeout only), lifecycle, and persistence. No
+  moderator LLM exists in the core.
+- Roles are pure functions: build a completion request, parse the judge's JSON.
+  They never touch the store or a concrete port.
+- `protocol/` imports `llm/port.js` (the interface), never `llm/pi.js`.
+- The store's only write path is `transact`; `appendEvent`/`setState` demand a
+  transaction handle and `appendEvent` takes a branded `ValidatedEvent`.
+- Replay and export are read-only reconstructions over `readStream`.
+
+## Conventions
+
+- Event-sourced: the stream is the system of record; `sequence_number` orders it.
+- Visibility is strict: debaters and the judge see only the accepted-turn
+  transcript. Never leak a rejected attempt, the RFD, or internal state.
+- `rejection_reason_code` and `error_kind` are typed enums, never string matches.
+- Evaluation: three KPIs (Clash, Impact, Framework Integrity), each 1–5,
+  unweighted sum.
+- No cost field anywhere. No module named `orchestrator`.
+
+## Scope (post-gate, NOT in the core)
+
+Moderator LLM, observability, cost/pricing, redaction, retention, resumption,
+stats/rollups, extension flags, a second genre, multi-judge, streaming UI. Do
+not add any of these without an explicit decision.
+
+## Stack and commands
+
+TypeScript / Node 22 (pinned 22.22.3; prefix commands with `mise exec --`),
+better-sqlite3, @sinclair/typebox, @earendil-works/pi-ai, cac. ESM — relative
+imports carry `.js`.
+
+```bash
+mise exec -- npm run test:run                    # full suite, no network
+mise exec -- npx tsc --noEmit --pretty false     # typecheck (vitest does not)
+mise exec -- npm run gen:schema                   # regenerate SCHEMA.md
+mise exec -- npm run smoke                        # real-LLM smoke (spends money)
+```
