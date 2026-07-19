@@ -1,0 +1,89 @@
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { openStore, type SqliteStore } from '@/store/sqlite.js';
+import { runDebate } from '@/protocol/engine.js';
+import { CannedLlm } from '@/llm/canned.js';
+import { flagsToRawConfig, formatReplay, runReplay, runExport } from '@/cli.js';
+import type { ConfigSnapshot, PersonaSnapshot } from '@/events/types.js';
+import type { DebateReplay } from '@/replay/reconstruct.js';
+
+const P = (name: string): PersonaSnapshot => ({ slug: name.toLowerCase(), version: 'v', name, genre: 'philosophy', context: 'c', principles: ['p'], prompt: `You are ${name}.` });
+const CONFIG: ConfigSnapshot = { max_rounds: 1, max_retries_per_turn: 1, turn_timeout_ms: 1000, max_turn_length: 4000, judge_enabled: true, model: { debater_a: 'm', debater_b: 'm', judge: 'm' } };
+const RFD = JSON.stringify({ debater_a: { clash: 4, impact: 3, framework_integrity: 5 }, debater_b: { clash: 3, impact: 4, framework_integrity: 2 }, rationale: 'ok' });
+
+describe('flagsToRawConfig', () => {
+  it('maps only the provided flags, coercing numeric strings', () => {
+    const raw = flagsToRawConfig({ maxRounds: '2', turnTimeoutMs: '500', modelDebaterA: 'openai/gpt-x' });
+    expect(raw).toEqual({ max_rounds: 2, turn_timeout_ms: 500, model: { debater_a: 'openai/gpt-x' } });
+  });
+
+  it('omits everything when no flags are given', () => {
+    expect(flagsToRawConfig({})).toEqual({});
+  });
+
+  it('sets judge_enabled false only for --no-judge', () => {
+    expect(flagsToRawConfig({ judge: false })).toEqual({ judge_enabled: false });
+    expect(flagsToRawConfig({ judge: true })).toEqual({});
+  });
+});
+
+describe('formatReplay', () => {
+  it('shows the transcript, the state, and the RFD scores', () => {
+    const replay: DebateReplay = {
+      debate_id: 'd1', topic: 'T', genre: 'philosophy', state: 'completed',
+      turns: [{ role_key: 'debater_a', name: 'Socrates', round: 1, text: 'A' }],
+      transcript: 'Socrates: A',
+      result: { kind: 'rfd', rfd: { debater_a: { clash: 4, impact: 3, framework_integrity: 5 }, debater_b: { clash: 3, impact: 4, framework_integrity: 2 }, rationale: 'ok' } },
+      usage_summary: null,
+    };
+    const out = formatReplay(replay);
+    expect(out).toContain('Socrates: A');
+    expect(out).toContain('completed');
+    expect(out).toContain('clash');
+  });
+
+  it('names a judge failure instead of an RFD', () => {
+    const replay: DebateReplay = {
+      debate_id: 'd1', topic: 'T', genre: 'philosophy', state: 'completed', turns: [], transcript: '',
+      result: { kind: 'judge_failed', error_kind: 'parse_error', error_message: 'bad json' },
+      usage_summary: null,
+    };
+    expect(formatReplay(replay)).toContain('parse_error');
+  });
+});
+
+describe('runReplay / runExport against a seeded file store', () => {
+  let dir: string;
+  let dbPath: string;
+
+  beforeEach(async () => {
+    dir = mkdtempSync(join(tmpdir(), 'debate-cli-'));
+    dbPath = join(dir, 'debates.db');
+    const store: SqliteStore = openStore(dbPath);
+    const port = new CannedLlm({ debater_a: [{ text: 'The examined life.' }], debater_b: [{ text: 'God is dead.' }], judge: [{ text: RFD }] });
+    await runDebate({
+      store, port, debateId: 'cli-1', topic: 'T', genre: 'philosophy', config: CONFIG,
+      personas: { debater_a: P('Socrates'), debater_b: P('Nietzsche') },
+      judgePrompt: { path: 'prompts/philosophy/judge.md', body: 'You are the judge.' },
+    });
+    store.close();
+  });
+
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  it('runReplay reads the persisted debate and renders its transcript', () => {
+    const out = runReplay(dbPath, 'cli-1');
+    expect(out).toContain('Socrates: The examined life.');
+    expect(out).toContain('Nietzsche: God is dead.');
+    expect(out).toContain('completed');
+  });
+
+  it('runExport emits parseable JSON with the full event list', () => {
+    const parsed = JSON.parse(runExport(dbPath, 'cli-1')) as { debate_id: string; event_count: number; events: unknown[] };
+    expect(parsed.debate_id).toBe('cli-1');
+    expect(parsed.events).toHaveLength(parsed.event_count);
+    expect(parsed.event_count).toBeGreaterThan(0);
+  });
+});

@@ -1,0 +1,215 @@
+/**
+ * The debate CLI. Three subcommands:
+ *   run          — run a real debate against PiLlm (spends money) and persist it
+ *   replay <id>  — reconstruct and print a stored debate's transcript and result
+ *   export <id>  — print a stored debate's full event stream as JSON
+ *
+ * A file-backed store (default ./debates.db, --db to override) persists a run so
+ * a later replay/export can read it. Only `run` touches the network; the read
+ * paths are pure over the stored stream.
+ */
+import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { cac } from 'cac';
+import { validateConfig } from './config/validate.js';
+import type { ModelConfig, RawConfig } from './config/defaults.js';
+import { loadPersona } from './personas/loader.js';
+import { runDebate } from './protocol/engine.js';
+import { PiLlm } from './llm/pi.js';
+import { openStore } from './store/sqlite.js';
+import { reconstruct, type DebateReplay } from './replay/reconstruct.js';
+import { exportDebate, toJson } from './export/toJson.js';
+
+const DEFAULT_DB = './debates.db';
+
+export interface RunFlags {
+  maxRounds?: string;
+  maxRetries?: string;
+  turnTimeoutMs?: string;
+  maxTurnLength?: string;
+  judge?: boolean;
+  modelDebaterA?: string;
+  modelDebaterB?: string;
+  modelJudge?: string;
+}
+
+/**
+ * Map the provided CLI flags into a RawConfig, leaving unset fields to the
+ * config defaults. Numeric flags arrive as strings from the parser and are
+ * coerced; --no-judge (judge === false) is the only way to set judge_enabled.
+ */
+export function flagsToRawConfig(f: RunFlags): RawConfig {
+  const raw: RawConfig = {};
+  if (f.maxRounds !== undefined) raw.max_rounds = Number(f.maxRounds);
+  if (f.maxRetries !== undefined) raw.max_retries_per_turn = Number(f.maxRetries);
+  if (f.turnTimeoutMs !== undefined) raw.turn_timeout_ms = Number(f.turnTimeoutMs);
+  if (f.maxTurnLength !== undefined) raw.max_turn_length = Number(f.maxTurnLength);
+  if (f.judge === false) raw.judge_enabled = false;
+
+  const model: Partial<ModelConfig> = {};
+  if (f.modelDebaterA !== undefined) model.debater_a = f.modelDebaterA;
+  if (f.modelDebaterB !== undefined) model.debater_b = f.modelDebaterB;
+  if (f.modelJudge !== undefined) model.judge = f.modelJudge;
+  if (Object.keys(model).length > 0) raw.model = model;
+
+  return raw;
+}
+
+function formatKpis(label: string, k: { clash: number; impact: number; framework_integrity: number }): string {
+  const sum = k.clash + k.impact + k.framework_integrity;
+  return `  ${label}: clash=${k.clash} impact=${k.impact} framework_integrity=${k.framework_integrity} (sum ${sum})`;
+}
+
+/** Render a replayed debate for a human reader: transcript, state, result. */
+export function formatReplay(r: DebateReplay): string {
+  const lines: string[] = [
+    `debate ${r.debate_id} — ${r.topic} [${r.genre}]`,
+    `state: ${r.state}`,
+    '',
+    '--- transcript ---',
+    r.transcript.length > 0 ? r.transcript : '(no accepted turns)',
+    '',
+    '--- result ---',
+  ];
+  if (r.result.kind === 'rfd') {
+    lines.push('RFD:');
+    lines.push(formatKpis('debater_a', r.result.rfd.debater_a));
+    lines.push(formatKpis('debater_b', r.result.rfd.debater_b));
+    lines.push(`  rationale: ${r.result.rfd.rationale}`);
+  } else if (r.result.kind === 'judge_failed') {
+    lines.push(`judge evaluation failed (${r.result.error_kind}): ${r.result.error_message}`);
+  } else {
+    lines.push('no RFD (judge disabled or not reached)');
+  }
+  if (r.usage_summary) {
+    lines.push('', `usage: ${r.usage_summary.llm_call_count} calls, ${r.usage_summary.total.input_tokens} in / ${r.usage_summary.total.output_tokens} out tokens`);
+  }
+  return lines.join('\n');
+}
+
+/** Open the store, reconstruct the debate, format it, and close. Read-only. */
+export function runReplay(dbPath: string, id: string): string {
+  const store = openStore(dbPath);
+  try {
+    return formatReplay(reconstruct(store.readStream(id)));
+  } finally {
+    store.close();
+  }
+}
+
+/** Open the store, export the debate as JSON, and close. Read-only. */
+export function runExport(dbPath: string, id: string): string {
+  const store = openStore(dbPath);
+  try {
+    return toJson(exportDebate(store, id));
+  } finally {
+    store.close();
+  }
+}
+
+/**
+ * Run a real debate against PiLlm and persist it. This spends money and touches
+ * the network — it is the one path no automated test exercises. Returns the id
+ * and terminal state; the caller prints them.
+ */
+export async function runDebateCommand(
+  opts: RunFlags & { topic: string; db?: string; genre?: string; personaA?: string; personaB?: string },
+): Promise<{ debate_id: string; state: string }> {
+  const dbPath = opts.db ?? DEFAULT_DB;
+  const genre = opts.genre ?? 'philosophy';
+  const config = validateConfig(flagsToRawConfig(opts));
+  const judgeBody = readFileSync(fileURLToPath(new URL('../prompts/philosophy/judge.md', import.meta.url)), 'utf-8');
+  const store = openStore(dbPath);
+  try {
+    const outcome = await runDebate({
+      store,
+      port: new PiLlm(),
+      debateId: randomUUID(),
+      topic: opts.topic,
+      genre,
+      config,
+      personas: {
+        debater_a: loadPersona(opts.personaA ?? 'socrates'),
+        debater_b: loadPersona(opts.personaB ?? 'nietzsche'),
+      },
+      judgePrompt: { path: 'prompts/philosophy/judge.md', body: judgeBody },
+    });
+    return outcome;
+  } finally {
+    store.close();
+  }
+}
+
+function buildCli() {
+  const cli = cac('debate');
+
+  cli
+    .command('run', 'Run a real debate against PiLlm and persist it (spends money)')
+    .option('--topic <topic>', 'The debate topic (required)')
+    .option('--db <path>', 'SQLite file to persist to', { default: DEFAULT_DB })
+    .option('--genre <genre>', 'Genre (selects the judge prompt set)', { default: 'philosophy' })
+    .option('--persona-a <slug>', 'Debater A persona slug', { default: 'socrates' })
+    .option('--persona-b <slug>', 'Debater B persona slug', { default: 'nietzsche' })
+    .option('--max-rounds <n>', 'Override max_rounds')
+    .option('--max-retries <n>', 'Override max_retries_per_turn')
+    .option('--turn-timeout-ms <n>', 'Override turn_timeout_ms')
+    .option('--max-turn-length <n>', 'Override max_turn_length')
+    .option('--no-judge', 'Disable the judge (no RFD)')
+    .option('--model-debater-a <m>', 'Override debater_a model')
+    .option('--model-debater-b <m>', 'Override debater_b model')
+    .option('--model-judge <m>', 'Override judge model')
+    .action(async (opts: Record<string, unknown>) => {
+      if (typeof opts.topic !== 'string' || opts.topic.length === 0) {
+        console.error('error: --topic is required');
+        process.exitCode = 1;
+        return;
+      }
+      console.error('WARNING: `run` calls a real LLM and spends money.');
+      const outcome = await runDebateCommand({
+        topic: opts.topic,
+        db: opts.db as string | undefined,
+        genre: opts.genre as string | undefined,
+        personaA: opts.personaA as string | undefined,
+        personaB: opts.personaB as string | undefined,
+        maxRounds: opts.maxRounds as string | undefined,
+        maxRetries: opts.maxRetries as string | undefined,
+        turnTimeoutMs: opts.turnTimeoutMs as string | undefined,
+        maxTurnLength: opts.maxTurnLength as string | undefined,
+        judge: opts.judge as boolean | undefined,
+        modelDebaterA: opts.modelDebaterA as string | undefined,
+        modelDebaterB: opts.modelDebaterB as string | undefined,
+        modelJudge: opts.modelJudge as string | undefined,
+      });
+      console.log(`debate ${outcome.debate_id} — ${outcome.state}`);
+      console.log(`replay it: npm run debate -- replay ${outcome.debate_id} --db ${opts.db as string}`);
+    });
+
+  cli
+    .command('replay <id>', 'Reconstruct and print a stored debate')
+    .option('--db <path>', 'SQLite file to read from', { default: DEFAULT_DB })
+    .action((id: string, opts: Record<string, unknown>) => {
+      console.log(runReplay(opts.db as string, id));
+    });
+
+  cli
+    .command('export <id>', 'Print a stored debate as JSON')
+    .option('--db <path>', 'SQLite file to read from', { default: DEFAULT_DB })
+    .action((id: string, opts: Record<string, unknown>) => {
+      console.log(runExport(opts.db as string, id));
+    });
+
+  cli.help();
+  return cli;
+}
+
+// Parse only when run as a script, never on import (tests import the helpers).
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  const cli = buildCli();
+  try {
+    cli.parse();
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exitCode = 1;
+  }
+}
