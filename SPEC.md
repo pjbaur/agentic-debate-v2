@@ -1,0 +1,124 @@
+# agentic-debate-v2 — SPEC
+
+The contract for the hardened debate core. Authoritative over prose docs; the
+executable schemas (`src/events/`, `src/store/schema.ts`) and this file win over
+any narrative. Capped at ~200 lines by intent: extension decisions stay out
+until something forces them.
+
+## 1. What it is
+
+An event-sourced system in which two debater agents argue a topic under a
+deterministic protocol engine, an optional judge renders one final evaluation,
+and every significant action is an immutable, validated event. The event stream
+is the system of record; transcript, replay, and export are reconstructions of
+it.
+
+## 2. Components
+
+- **Protocol engine** (`src/protocol/`) — the moderator. Plain TypeScript, no LLM
+  in the loop. Owns turn order, the retry loop, mechanical rejection, lifecycle,
+  and event persistence. Rejects a turn only for empty output, length exceeded,
+  or timeout — never on content.
+- **Debater roles** (`src/roles/debater.ts`) — pure builders of a completion
+  request from a persona and the accepted transcript.
+- **Judge role** (`src/roles/judge.ts`) — pure builder + parser. Observes
+  silently; renders one RFD at the end. There is no moderator LLM in the core.
+- **LLM port** (`src/llm/`) — `LlmPort.complete(req)`. `PiLlm` (real) and
+  `CannedLlm` (fixtures). `usage` is token counts only; no cost field.
+- **Event store** (`src/store/`) — SQLite, transaction-only writes, sequence
+  assigned inside the transaction.
+- **Replay / export** (`src/replay/`, `src/export/`) — read-only reconstructions.
+- **CLI** (`src/cli.ts`) — `run` (real), `replay <id>`, `export <id>`.
+
+## 3. Personas and genre
+
+Personas are Markdown (YAML-ish frontmatter + body) in `personas/`, read at
+runtime and snapshotted into `debate_started`. Frontmatter fields: `slug`,
+`version`, `name`, `genre`, `context`, `principles`. `genre` selects the prompt
+set `prompts/<genre>/judge.md`. The core ships `philosophy` with Socrates and
+Nietzsche, and `judge.md` only.
+
+## 4. Config
+
+Every field is one the core loop reads; a field without a proven runtime effect
+at every boundary is a bug (enforced by the config meta-test).
+
+| Field | Meaning | Boundary |
+|---|---|---|
+| `max_rounds` | rounds to run | integer ≥ 1 (0 rejected) |
+| `max_retries_per_turn` | max attempts per turn | integer ≥ 1 (0 rejected) |
+| `turn_timeout_ms` | per-turn deadline | integer ≥ 1 |
+| `max_turn_length` | max accepted turn chars | integer ≥ 1 |
+| `judge_enabled` | render an RFD or not | boolean |
+| `model.{debater_a,debater_b,judge}` | per-role model id | non-empty string (conventionally `provider/model`; a bare id defaults to the `zai` provider — no format is enforced) |
+
+Absent fields fall to `CONFIG_DEFAULTS`. Unknown top-level keys and unknown model
+roles are rejected loudly.
+
+## 5. Visibility
+
+Debaters and the judge see exactly the accepted-turn transcript, labeled by
+speaker name, and nothing else. Rejected attempts, the judge's RFD, and all
+internal state are excluded by construction (`buildDebaterContext` /
+`buildJudgeContext` read only `turn_accepted`). This is a hard rule.
+
+## 6. Protocol
+
+State machine: `pending → running → { completed | failed | aborted }`. Terminal
+states are terminal. Per round: `round_started`, then each debater turn, then
+`round_completed`. A turn retries up to `max_retries_per_turn`; each failed
+attempt is a `turn_rejected` with a typed `rejection_reason_code`
+(`empty_output` | `length_exceeded` | `timeout`). If a turn exhausts its
+attempts, the debate emits `debate_aborted` (state preserved) and stops. After
+the rounds, if `judge_enabled`, the judge makes one call; a parseable valid RFD
+is `final_result_recorded`, and an unparseable or invalid one is
+`judge_evaluation_failed` (typed `error_kind`) — either way the debate then
+emits `debate_completed`.
+
+## 7. Events
+
+`debate_started`, `round_started`, `turn_accepted`, `turn_rejected`,
+`round_completed`, `final_result_recorded`, `judge_evaluation_failed`,
+`debate_completed`, `debate_failed`, `debate_aborted`. Each has a TypeBox schema
+(`src/events/schemas/`); payload types derive from the schemas via `Static<>`.
+`validateEvent` dispatches on `event_type` and validates the payload; an invalid
+event never reaches the store. `final_result_recorded` and
+`judge_evaluation_failed` are `running → running` data events; only
+`debate_started` and the three terminal events move the lifecycle. See
+`SCHEMA.md` (generated) for payload shapes.
+
+## 8. Storage
+
+SQLite (better-sqlite3). `transact(fn)` is the only way to write; `appendEvent`
+and `setState` demand a transaction handle, so a non-atomic write is
+unrepresentable. `appendEvent` takes a branded `ValidatedEvent` and asserts
+registry membership at the boundary, so an unvalidated payload cannot be
+persisted. `sequence_number` is assigned inside the transaction (one writer, no
+gaps). CHECK constraints are generated from the enum unions. A `PRAGMA
+user_version` fingerprint rejects a database created against a different schema.
+
+## 9. Scoring
+
+Three KPIs per debater — Clash, Impact, Framework Integrity — each an integer
+1–5, summed unweighted. The RFD carries both debaters' KPIs and a rationale.
+
+## 10. Acceptance criteria
+
+1. Runs end-to-end against `CannedLlm`, deterministically, no network.
+2. Runs end-to-end against `PiLlm` (manual `npm run smoke`).
+3. Every persisted event validates against its schema.
+4. Replay reconstructs an identical transcript.
+5. JSON export is stable and complete.
+6. Retry exhaustion aborts cleanly with state preserved.
+7. Every config boundary either completes or aborts cleanly.
+8. `judge_enabled: true` records an RFD with KPI scores for both debaters.
+9. `judge_enabled: false` completes with no RFD and no judge invocation.
+10. Debaters never receive rejected attempts, judge reasoning, or internal state.
+11. Unparseable/invalid judge JSON yields `judge_evaluation_failed` then
+    `debate_completed`, never `debate_failed`.
+
+## 11. Out of scope (post-gate, separate decisions)
+
+Moderator LLM, observability, cost/pricing, redaction, retention, resumption,
+stats/rollups, extension flags, a second genre, multi-judge, streaming UI. None
+are precluded; none are built.

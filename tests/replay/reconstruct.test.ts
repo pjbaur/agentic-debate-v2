@@ -1,0 +1,136 @@
+import { describe, it, expect } from 'vitest';
+import { reconstruct, deriveState, ReplayError } from '@/replay/reconstruct.js';
+import type { StoredEvent } from '@/store/sqlite.js';
+
+const RFD = {
+  debater_a: { clash: 4, impact: 3, framework_integrity: 5 },
+  debater_b: { clash: 3, impact: 4, framework_integrity: 2 },
+  rationale: 'A engaged directly.',
+};
+const USAGE = {
+  total: { input_tokens: 42, output_tokens: 19 },
+  by_role: {
+    debater_a: { input_tokens: 10, output_tokens: 5 },
+    debater_b: { input_tokens: 12, output_tokens: 6 },
+    judge: { input_tokens: 20, output_tokens: 8 },
+  },
+  llm_call_count: 3,
+};
+
+let seq = 0;
+function ev(event_type: string, payload: unknown, actor_type = 'engine', actor_id: string | null = null): StoredEvent {
+  return { debate_id: 'd1', sequence_number: ++seq, event_type, actor_type, actor_id, payload, created_at: '2026-07-19T00:00:00.000Z' };
+}
+
+/** A complete, judged, one-round debate stream in order. */
+function completedStream(): StoredEvent[] {
+  seq = 0;
+  return [
+    ev('debate_started', {
+      topic: 'Is the examined life worth living?',
+      genre: 'philosophy',
+      config: { max_rounds: 1, max_retries_per_turn: 1, turn_timeout_ms: 1000, max_turn_length: 4000, judge_enabled: true, model: { debater_a: 'm', debater_b: 'm', judge: 'm' } },
+      personas: {
+        debater_a: { slug: 'socrates', version: 'v', name: 'Socrates', genre: 'philosophy', context: 'c', principles: ['p'], prompt: 'p' },
+        debater_b: { slug: 'nietzsche', version: 'v', name: 'Nietzsche', genre: 'philosophy', context: 'c', principles: ['p'], prompt: 'p' },
+      },
+      judge_prompt: { path: 'prompts/philosophy/judge.md', body: 'You are the judge.' },
+    }),
+    ev('round_started', { round: 1, speaker_order: ['debater_a', 'debater_b'] }),
+    ev('turn_accepted', { role_key: 'debater_a', round: 1, text: 'The examined life.', usage: { input_tokens: 10, output_tokens: 5 } }, 'debater', 'debater_a'),
+    ev('turn_accepted', { role_key: 'debater_b', round: 1, text: 'God is dead.', usage: { input_tokens: 12, output_tokens: 6 } }, 'debater', 'debater_b'),
+    ev('round_completed', { round: 1 }),
+    ev('final_result_recorded', { rfd: RFD }, 'judge', 'judge'),
+    ev('debate_completed', { usage_summary: USAGE }),
+  ];
+}
+
+describe('deriveState', () => {
+  it('is pending for an empty stream', () => {
+    expect(deriveState([])).toBe('pending');
+  });
+  it('is running after debate_started with no terminal event', () => {
+    seq = 0;
+    expect(deriveState([ev('debate_started', {} as unknown)])).toBe('running');
+  });
+  it('is completed / aborted / failed on the matching terminal event', () => {
+    seq = 0;
+    expect(deriveState([ev('debate_started', {}), ev('debate_completed', {})])).toBe('completed');
+    seq = 0;
+    expect(deriveState([ev('debate_started', {}), ev('debate_aborted', {})])).toBe('aborted');
+    seq = 0;
+    expect(deriveState([ev('debate_started', {}), ev('debate_failed', {})])).toBe('failed');
+  });
+});
+
+describe('reconstruct', () => {
+  it('rebuilds the labeled transcript from accepted turns only, in order', () => {
+    const r = reconstruct(completedStream());
+    expect(r.transcript).toBe('Socrates: The examined life.\n\nNietzsche: God is dead.');
+    expect(r.turns.map((t) => `${t.name}#${t.round}`)).toEqual(['Socrates#1', 'Nietzsche#1']);
+  });
+
+  it('carries topic, genre, terminal state, and usage summary', () => {
+    const r = reconstruct(completedStream());
+    expect(r.topic).toBe('Is the examined life worth living?');
+    expect(r.genre).toBe('philosophy');
+    expect(r.state).toBe('completed');
+    expect(r.usage_summary?.llm_call_count).toBe(3);
+  });
+
+  it('reports the RFD when one was recorded', () => {
+    const r = reconstruct(completedStream());
+    expect(r.result.kind).toBe('rfd');
+    if (r.result.kind === 'rfd') expect(r.result.rfd.debater_a.clash).toBe(4);
+  });
+
+  it('reports a judge failure instead of an RFD', () => {
+    seq = 0;
+    const stream: StoredEvent[] = [
+      ev('debate_started', completedStream()[0]!.payload),
+      ev('round_started', { round: 1, speaker_order: ['debater_a', 'debater_b'] }),
+      ev('turn_accepted', { role_key: 'debater_a', round: 1, text: 'A', usage: { input_tokens: 1, output_tokens: 1 } }, 'debater', 'debater_a'),
+      ev('turn_accepted', { role_key: 'debater_b', round: 1, text: 'B', usage: { input_tokens: 1, output_tokens: 1 } }, 'debater', 'debater_b'),
+      ev('round_completed', { round: 1 }),
+      ev('judge_evaluation_failed', { error_kind: 'parse_error', error_message: 'not json' }, 'judge', 'judge'),
+      ev('debate_completed', { usage_summary: USAGE }),
+    ];
+    const r = reconstruct(stream);
+    expect(r.result.kind).toBe('judge_failed');
+    if (r.result.kind === 'judge_failed') expect(r.result.error_kind).toBe('parse_error');
+  });
+
+  it('reports no result when the judge was disabled', () => {
+    seq = 0;
+    const stream: StoredEvent[] = [
+      ev('debate_started', completedStream()[0]!.payload),
+      ev('round_started', { round: 1, speaker_order: ['debater_a', 'debater_b'] }),
+      ev('turn_accepted', { role_key: 'debater_a', round: 1, text: 'A', usage: { input_tokens: 1, output_tokens: 1 } }, 'debater', 'debater_a'),
+      ev('turn_accepted', { role_key: 'debater_b', round: 1, text: 'B', usage: { input_tokens: 1, output_tokens: 1 } }, 'debater', 'debater_b'),
+      ev('round_completed', { round: 1 }),
+      ev('debate_completed', { usage_summary: USAGE }),
+    ];
+    expect(reconstruct(stream).result.kind).toBe('none');
+  });
+
+  it('excludes a rejected attempt from the transcript', () => {
+    seq = 0;
+    const stream: StoredEvent[] = [
+      ev('debate_started', completedStream()[0]!.payload),
+      ev('round_started', { round: 1, speaker_order: ['debater_a', 'debater_b'] }),
+      ev('turn_rejected', { role_key: 'debater_a', round: 1, attempt: 1, rejection_reason_code: 'empty_output' }, 'debater', 'debater_a'),
+      ev('turn_accepted', { role_key: 'debater_a', round: 1, text: 'Real Socrates turn', usage: { input_tokens: 1, output_tokens: 1 } }, 'debater', 'debater_a'),
+      ev('turn_accepted', { role_key: 'debater_b', round: 1, text: 'B', usage: { input_tokens: 1, output_tokens: 1 } }, 'debater', 'debater_b'),
+      ev('round_completed', { round: 1 }),
+      ev('debate_completed', { usage_summary: USAGE }),
+    ];
+    const r = reconstruct(stream);
+    expect(r.transcript).toContain('Real Socrates turn');
+    expect(r.transcript).not.toContain('empty_output');
+    expect(r.turns).toHaveLength(2);
+  });
+
+  it('throws ReplayError when the stream has no debate_started', () => {
+    expect(() => reconstruct([])).toThrow(ReplayError);
+  });
+});
