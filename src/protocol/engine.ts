@@ -6,6 +6,7 @@ import type { SqliteStore } from '../store/sqlite.js';
 import { buildDebaterContext, buildJudgeContext } from '../visibility/contexts.js';
 import { buildDebaterRequest, resolvePromptFlags } from '../roles/debater.js';
 import { buildJudgeRequest, parseJudgeResponse } from '../roles/judge.js';
+import { buildStallDetectionRequest, parseStallDetectionResult } from '../roles/moderator.js';
 import { classifyTurn, runWithDeadline, TurnTimeoutError } from './limits.js';
 import { persistEvent, persistStart } from './persist.js';
 import { nextAction, rebuildUsage } from './resume.js';
@@ -302,6 +303,13 @@ async function runTurn(
       if (obs.enabled) {
         obs.trace({ kind: 'turn_accepted', debate_id: debateId, round, role_key: roleKey, attempt, usage: turnUsage });
       }
+      // Phase 8a moderator stall detection: an OPTIONAL judgment call after each
+      // accepted turn (gated by `moderator_enabled`). The engine stays the
+      // moderator — this is judgment, not part of the mechanical rejection loop.
+      // Off by default, so the stream/prompt/usage are byte-identical to pre-8a.
+      if (config.moderator_enabled) {
+        state = await runModeratorStallCheck(params, obs, usage, speakerNames, state, round, roleKey);
+      }
       return { accepted: true, state };
     }
 
@@ -376,4 +384,59 @@ async function runJudge(
     actor_id: 'judge',
     payload: { error_kind: parsed.error_kind, error_message: parsed.error_message },
   });
+}
+
+/**
+ * One moderator stall-detection call after an accepted turn (Phase 8a,
+ * `moderator_enabled`). The moderator judges the accepted transcript for a stall.
+ * The call's usage is always recorded (it spent tokens); a `stall_detected`
+ * event is persisted only when the verdict is a genuine stall with a rationale.
+ * A confused/unparseable verdict degrades to "no stall" (roles/moderator parser)
+ * and produces no event. Like the judge, the call has no deadline; a provider
+ * throw propagates to runToTerminal's catch (debate_failed).
+ */
+async function runModeratorStallCheck(
+  params: RunDebateParams,
+  obs: ObsPort,
+  usage: UsageTracker,
+  speakerNames: Record<DebaterRoleKey, string>,
+  state: DebateState,
+  round: number,
+  roleKey: DebaterRoleKey,
+): Promise<DebateState> {
+  const { store, port, debateId, topic, config } = params;
+  const transcript = buildDebaterContext(store.readStream(debateId), speakerNames);
+  const request = buildStallDetectionRequest({
+    topic,
+    transcript,
+    roleKey,
+    round,
+    model: config.model.moderator,
+    speakerNames,
+  });
+  if (obs.enabled) {
+    obs.trace({ kind: 'moderator_started', debate_id: debateId, round, role_key: roleKey });
+  }
+  const result = await port.complete(request);
+  const modUsage: UsageTotals = {
+    input_tokens: result.usage.input_tokens,
+    output_tokens: result.usage.output_tokens,
+    cost: result.usage.cost ?? null,
+  };
+  usage.record('moderator', modUsage);
+
+  const verdict = parseStallDetectionResult(result.text);
+  if (obs.enabled) {
+    obs.trace({ kind: 'moderator_completed', debate_id: debateId, stalled: verdict.stalled });
+  }
+  if (verdict.stalled && verdict.rationale.trim().length > 0) {
+    return persistEvent(store, state, {
+      debate_id: debateId,
+      event_type: 'stall_detected',
+      actor_type: 'engine',
+      actor_id: null,
+      payload: { role_key: roleKey, round, rationale: verdict.rationale, usage: modUsage },
+    });
+  }
+  return state;
 }

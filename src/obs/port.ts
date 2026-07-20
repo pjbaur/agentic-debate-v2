@@ -54,6 +54,17 @@ export type TraceEvent =
       ok: boolean;
       error_kind?: JudgeErrorKind;
     }
+  | {
+      kind: 'moderator_started';
+      debate_id: string;
+      round: number;
+      role_key: DebaterRoleKey;
+    }
+  | {
+      kind: 'moderator_completed';
+      debate_id: string;
+      stalled: boolean;
+    }
   | { kind: 'round_completed'; debate_id: string; round: number }
   | { kind: 'debate_completed'; debate_id: string; usage_summary: UsageSummary }
   | { kind: 'debate_failed'; debate_id: string; reason: string }

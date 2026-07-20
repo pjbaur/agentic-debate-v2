@@ -39,12 +39,14 @@ export interface RunFlags {
   turnTimeoutMs?: string;
   maxTurnLength?: string;
   judge?: boolean;
+  moderatorEnabled?: boolean;
   genreHints?: boolean;
   strictCoreTextOnly?: boolean;
   applyModernContext?: boolean;
   modelDebaterA?: string;
   modelDebaterB?: string;
   modelJudge?: string;
+  modelModerator?: string;
   trace?: boolean;
   traceFile?: string;
   redactFile?: string;
@@ -92,6 +94,7 @@ export function flagsToRawConfig(f: RunFlags): RawConfig {
   if (f.turnTimeoutMs !== undefined) raw.turn_timeout_ms = Number(f.turnTimeoutMs);
   if (f.maxTurnLength !== undefined) raw.max_turn_length = Number(f.maxTurnLength);
   if (f.judge === false) raw.judge_enabled = false;
+  if (f.moderatorEnabled === true) raw.moderator_enabled = true;
   if (f.genreHints === true) raw.genre_hints_enabled = true;
   if (f.strictCoreTextOnly === true) raw.strict_core_text_only = true;
   if (f.applyModernContext === true) raw.apply_modern_context = true;
@@ -100,6 +103,7 @@ export function flagsToRawConfig(f: RunFlags): RawConfig {
   if (f.modelDebaterA !== undefined) model.debater_a = f.modelDebaterA;
   if (f.modelDebaterB !== undefined) model.debater_b = f.modelDebaterB;
   if (f.modelJudge !== undefined) model.judge = f.modelJudge;
+  if (f.modelModerator !== undefined) model.moderator = f.modelModerator;
   if (Object.keys(model).length > 0) raw.model = model;
 
   return raw;
@@ -340,12 +344,14 @@ function buildCli() {
     .option('--turn-timeout-ms <n>', 'Override turn_timeout_ms')
     .option('--max-turn-length <n>', 'Override max_turn_length')
     .option('--no-judge', 'Disable the judge (no RFD)')
+    .option('--moderator-enabled', 'Enable the moderator LLM stall-detection layer (moderator_enabled)')
     .option('--genre-hints', 'Append the per-genre hint to debater + judge prompts (genre_hints_enabled)')
     .option('--strict-core-text-only', 'Restrict each side to its core source material (strict_core_text_only)')
     .option('--apply-modern-context', 'Frame each side\'s arguments for a present-day reader (apply_modern_context)')
     .option('--model-debater-a <m>', 'Override debater_a model')
     .option('--model-debater-b <m>', 'Override debater_b model')
     .option('--model-judge <m>', 'Override judge model')
+    .option('--model-moderator <m>', 'Override moderator model (moderator stall-detection calls)')
     .option('--trace', 'Emit JSON-lines engine trace to stderr (operator side channel)')
     .option('--trace-file <path>', 'Write the JSON-lines engine trace to a file instead of stderr')
     .option('--redact-file <path>', 'Mask sensitive content in the trace via a RedactionPolicy JSON file (requires --trace)')
@@ -369,12 +375,14 @@ function buildCli() {
           turnTimeoutMs: opts.turnTimeoutMs as string | undefined,
           maxTurnLength: opts.maxTurnLength as string | undefined,
           judge: opts.judge as boolean | undefined,
+          moderatorEnabled: opts.moderatorEnabled as boolean | undefined,
           genreHints: opts.genreHints as boolean | undefined,
           strictCoreTextOnly: opts.strictCoreTextOnly as boolean | undefined,
           applyModernContext: opts.applyModernContext as boolean | undefined,
           modelDebaterA: opts.modelDebaterA as string | undefined,
           modelDebaterB: opts.modelDebaterB as string | undefined,
           modelJudge: opts.modelJudge as string | undefined,
+          modelModerator: opts.modelModerator as string | undefined,
           trace: opts.trace as boolean | undefined,
           traceFile: opts.traceFile as string | undefined,
           redactFile: opts.redactFile as string | undefined,

@@ -27,6 +27,7 @@ export class UsageTracker {
     debater_a: { input_tokens: 0, output_tokens: 0, cost: 0 },
     debater_b: { input_tokens: 0, output_tokens: 0, cost: 0 },
     judge: { input_tokens: 0, output_tokens: 0, cost: 0 },
+    moderator: { input_tokens: 0, output_tokens: 0, cost: 0 },
   };
   private callCount = 0;
 
@@ -61,6 +62,11 @@ export class UsageTracker {
       output_tokens: summary.by_role.judge.output_tokens,
       cost: summary.by_role.judge.cost ?? 0,
     };
+    this.byRole.moderator = {
+      input_tokens: summary.by_role.moderator?.input_tokens ?? 0,
+      output_tokens: summary.by_role.moderator?.output_tokens ?? 0,
+      cost: summary.by_role.moderator?.cost ?? 0,
+    };
     this.callCount = summary.llm_call_count;
   }
 
@@ -70,20 +76,24 @@ export class UsageTracker {
         input_tokens:
           this.byRole.debater_a.input_tokens +
           this.byRole.debater_b.input_tokens +
-          this.byRole.judge.input_tokens,
+          this.byRole.judge.input_tokens +
+          this.byRole.moderator.input_tokens,
         output_tokens:
           this.byRole.debater_a.output_tokens +
           this.byRole.debater_b.output_tokens +
-          this.byRole.judge.output_tokens,
+          this.byRole.judge.output_tokens +
+          this.byRole.moderator.output_tokens,
         cost:
           this.byRole.debater_a.cost +
           this.byRole.debater_b.cost +
-          this.byRole.judge.cost,
+          this.byRole.judge.cost +
+          this.byRole.moderator.cost,
       },
       by_role: {
         debater_a: { ...this.byRole.debater_a },
         debater_b: { ...this.byRole.debater_b },
         judge: { ...this.byRole.judge },
+        moderator: { ...this.byRole.moderator },
       },
       llm_call_count: this.callCount,
     };

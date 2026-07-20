@@ -4,7 +4,7 @@
 > Do NOT edit by hand. Run `npm run gen:schema` to regenerate. A meta-test
 > (`tests/docs/schema.test.ts`) fails if this file drifts from the schemas.
 
-Storage schema version (fingerprint of the DDL): `2050707878`
+Storage schema version (fingerprint of the DDL): `113559189`
 
 ## Enums
 
@@ -19,6 +19,7 @@ constraints, and the TypeScript types alike.
 - `turn_accepted`
 - `turn_rejected`
 - `round_completed`
+- `stall_detected`
 - `final_result_recorded`
 - `judge_evaluation_failed`
 - `debate_completed`
@@ -51,6 +52,7 @@ constraints, and the TypeScript types alike.
 - `debater_a`
 - `debater_b`
 - `judge`
+- `moderator`
 
 ### DEBATER_ROLE_KEYS
 
@@ -84,7 +86,7 @@ CREATE TABLE IF NOT EXISTS debates (
 CREATE TABLE IF NOT EXISTS events (
   debate_id        TEXT NOT NULL REFERENCES debates(id),
   sequence_number  INTEGER NOT NULL,
-  event_type       TEXT NOT NULL CHECK (event_type IN ('debate_started','round_started','turn_accepted','turn_rejected','round_completed','final_result_recorded','judge_evaluation_failed','debate_completed','debate_failed','debate_aborted','debate_resumed')),
+  event_type       TEXT NOT NULL CHECK (event_type IN ('debate_started','round_started','turn_accepted','turn_rejected','round_completed','stall_detected','final_result_recorded','judge_evaluation_failed','debate_completed','debate_failed','debate_aborted','debate_resumed')),
   actor_type       TEXT NOT NULL CHECK (actor_type IN ('engine','debater','judge')),
   actor_id         TEXT,
   payload          TEXT NOT NULL,
@@ -134,6 +136,7 @@ schema before it can be persisted.
         "turn_timeout_ms",
         "max_turn_length",
         "judge_enabled",
+        "moderator_enabled",
         "genre_hints_enabled",
         "strict_core_text_only",
         "apply_modern_context",
@@ -159,6 +162,9 @@ schema before it can be persisted.
         "judge_enabled": {
           "type": "boolean"
         },
+        "moderator_enabled": {
+          "type": "boolean"
+        },
         "genre_hints_enabled": {
           "type": "boolean"
         },
@@ -174,7 +180,8 @@ schema before it can be persisted.
           "required": [
             "debater_a",
             "debater_b",
-            "judge"
+            "judge",
+            "moderator"
           ],
           "properties": {
             "debater_a": {
@@ -186,6 +193,10 @@ schema before it can be persisted.
               "type": "string"
             },
             "judge": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "moderator": {
               "minLength": 1,
               "type": "string"
             }
@@ -503,6 +514,73 @@ schema before it can be persisted.
 }
 ```
 
+### `stall_detected`
+
+```json
+{
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "role_key",
+    "round",
+    "rationale",
+    "usage"
+  ],
+  "properties": {
+    "role_key": {
+      "anyOf": [
+        {
+          "const": "debater_a",
+          "type": "string"
+        },
+        {
+          "const": "debater_b",
+          "type": "string"
+        }
+      ]
+    },
+    "round": {
+      "minimum": 1,
+      "type": "integer"
+    },
+    "rationale": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "usage": {
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "input_tokens",
+        "output_tokens",
+        "cost"
+      ],
+      "properties": {
+        "input_tokens": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "output_tokens": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cost": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    }
+  }
+}
+```
+
 ### `final_result_recorded`
 
 ```json
@@ -670,7 +748,8 @@ schema before it can be persisted.
           "required": [
             "debater_a",
             "debater_b",
-            "judge"
+            "judge",
+            "moderator"
           ],
           "properties": {
             "debater_a": {
@@ -734,6 +813,36 @@ schema before it can be persisted.
               }
             },
             "judge": {
+              "additionalProperties": false,
+              "type": "object",
+              "required": [
+                "input_tokens",
+                "output_tokens",
+                "cost"
+              ],
+              "properties": {
+                "input_tokens": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "output_tokens": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "cost": {
+                  "anyOf": [
+                    {
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            },
+            "moderator": {
               "additionalProperties": false,
               "type": "object",
               "required": [
@@ -835,7 +944,8 @@ schema before it can be persisted.
           "required": [
             "debater_a",
             "debater_b",
-            "judge"
+            "judge",
+            "moderator"
           ],
           "properties": {
             "debater_a": {
@@ -899,6 +1009,36 @@ schema before it can be persisted.
               }
             },
             "judge": {
+              "additionalProperties": false,
+              "type": "object",
+              "required": [
+                "input_tokens",
+                "output_tokens",
+                "cost"
+              ],
+              "properties": {
+                "input_tokens": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "output_tokens": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "cost": {
+                  "anyOf": [
+                    {
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            },
+            "moderator": {
               "additionalProperties": false,
               "type": "object",
               "required": [
@@ -1000,7 +1140,8 @@ schema before it can be persisted.
           "required": [
             "debater_a",
             "debater_b",
-            "judge"
+            "judge",
+            "moderator"
           ],
           "properties": {
             "debater_a": {
@@ -1064,6 +1205,36 @@ schema before it can be persisted.
               }
             },
             "judge": {
+              "additionalProperties": false,
+              "type": "object",
+              "required": [
+                "input_tokens",
+                "output_tokens",
+                "cost"
+              ],
+              "properties": {
+                "input_tokens": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "output_tokens": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "cost": {
+                  "anyOf": [
+                    {
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            },
+            "moderator": {
               "additionalProperties": false,
               "type": "object",
               "required": [

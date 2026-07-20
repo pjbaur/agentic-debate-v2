@@ -45,6 +45,7 @@ describe('UsageTracker', () => {
         debater_a: { input_tokens: 10, output_tokens: 5, cost: 0.3 },
         debater_b: { input_tokens: 12, output_tokens: 6, cost: 0.4 },
         judge: { input_tokens: 8, output_tokens: 1, cost: 0.2 },
+        moderator: { input_tokens: 0, output_tokens: 0, cost: 0 },
       },
       llm_call_count: 3,
     });
@@ -84,6 +85,8 @@ describe('UsageTracker', () => {
         debater_b: { input_tokens: 0, output_tokens: 0 } as any,
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         judge: { input_tokens: 0, output_tokens: 0 } as any,
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        moderator: { input_tokens: 0, output_tokens: 0 } as any,
       },
       llm_call_count: 1,
     });

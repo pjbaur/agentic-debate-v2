@@ -10,7 +10,7 @@ import type { ConfigSnapshot, PersonaSnapshot } from '@/events/types.js';
 import type { DebateReplay } from '@/replay/reconstruct.js';
 
 const P = (name: string): PersonaSnapshot => ({ slug: name.toLowerCase(), version: 'v', name, genre: 'philosophy', context: 'c', principles: ['p'], prompt: `You are ${name}.` });
-const CONFIG: ConfigSnapshot = { max_rounds: 1, max_retries_per_turn: 1, turn_timeout_ms: 1000, max_turn_length: 4000, judge_enabled: true, genre_hints_enabled: false, strict_core_text_only: false, apply_modern_context: false, model: { debater_a: 'm', debater_b: 'm', judge: 'm' } };
+const CONFIG: ConfigSnapshot = { max_rounds: 1, max_retries_per_turn: 1, turn_timeout_ms: 1000, max_turn_length: 4000, judge_enabled: true, genre_hints_enabled: false, strict_core_text_only: false, apply_modern_context: false, moderator_enabled: false, model: { debater_a: 'm', debater_b: 'm', judge: 'm', moderator: 'm' } };
 const RFD = JSON.stringify({ debater_a: { clash: 4, impact: 3, framework_integrity: 5 }, debater_b: { clash: 3, impact: 4, framework_integrity: 2 }, rationale: 'ok' });
 
 describe('flagsToRawConfig', () => {
@@ -93,6 +93,7 @@ describe('formatReplay', () => {
           debater_a: { input_tokens: 10, output_tokens: 5, cost: 0.2 },
           debater_b: { input_tokens: 12, output_tokens: 6, cost: 0.22 },
           judge: { input_tokens: 8, output_tokens: 1, cost: 0 },
+          moderator: { input_tokens: 0, output_tokens: 0, cost: 0 },
         },
         llm_call_count: 3,
       },

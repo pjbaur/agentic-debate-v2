@@ -15,6 +15,7 @@ describe('enums', () => {
       'turn_accepted',
       'turn_rejected',
       'round_completed',
+      'stall_detected',
       'final_result_recorded',
       'judge_evaluation_failed',
       'debate_completed',
@@ -47,7 +48,7 @@ describe('enums', () => {
   });
 
   it('declares generic role keys, never persona- or genre-specific ones', () => {
-    expect([...ROLE_KEYS]).toEqual(['debater_a', 'debater_b', 'judge']);
+    expect([...ROLE_KEYS]).toEqual(['debater_a', 'debater_b', 'judge', 'moderator']);
   });
 
   it('has no duplicate members in any enum', () => {

@@ -22,8 +22,11 @@ only; a resolved item is deleted, not annotated).
 ## Architecture
 
 - The engine is the moderator: it owns turn order, the retry loop, mechanical
-  rejection (empty / length / timeout only), lifecycle, and persistence. No
-  moderator LLM exists in the core.
+  rejection (empty / length / timeout only), lifecycle, and persistence. An
+  optional moderator LLM makes *judgment* calls only (Phase 8: stall detection,
+  gated by `moderator_enabled`); the mechanical rejection loop and turn order
+  stay plain code. `moderator` is an LLM-routing role (model + usage bucket),
+  never an actor — its events are engine-authored.
 - Roles are pure functions: build a completion request, parse the judge's JSON.
   They never touch the store or a concrete port.
 - `protocol/` imports `llm/port.js` (the interface), never `llm/pi.js`.
@@ -79,10 +82,25 @@ only; a resolved item is deleted, not annotated).
   so it rides `config` (already snapshotted into `debate_started.config` and
   re-applied by resume) — no payload snapshot field (unlike `genre_hints`), no
   event/enum, no `user_version` bump. They never reach the transcript context.
+- The moderator LLM is an optional *judgment* layer, not the moderator itself
+  (Phase 8a). `moderator_enabled` (default off) gates one stall-detection call
+  after each accepted turn; a stall records an engine-authored `stall_detected`
+  event (`running → running`, `actor_type='engine'`, `actor_id=null`). The
+  engine still owns turn order + mechanical rejection — the moderator never
+  enters the rejection loop. `moderator` is a `RoleKey` for LLM routing only
+  (`config.model.moderator`, the `CompletionRequest.role`, a CannedLlm script
+  key, a `usage_summary.by_role` bucket) — never an `actor_id`. Stall detection
+  is engine-internal: it is NOT appended to `buildDebaterContext`/
+  `buildJudgeContext`, so the visibility invariant holds. A confused/unparseable
+  verdict degrades to "no stall" (no event); a provider throw propagates to the
+  engine's `debate_failed` catch. Adding `stall_detected` to `EVENT_TYPES` is a
+  `SCHEMA_DDL` change → `user_version` bumps; the `moderator` role + model field
+  + usage bucket are payload-only (no further bump). `protocol/` still imports
+  `llm/port.ts` only; `roles/moderator.ts` is pure.
 
 ## Scope (post-gate, NOT in the core)
 
-Moderator LLM, multi-judge, streaming UI. Do not add any of these
+Multi-judge, streaming UI. Do not add either of these
 without an explicit decision. (Observability landed in the core as a read
 side-channel — Phase 1; cost/pricing landed in Phase 2; retention landed in
 Phase 3 as an operator action, not a config field; redaction landed in Phase 4
@@ -90,7 +108,10 @@ as a read-time masking layer over export + the obs trace — never mutating the
 stored stream; stats landed in Phase 5 as a read-only cross-debate rollup —
 never writing, never a config field; a second genre (`science`) + the
 `genre_hints_enabled` prompt flag landed in Phase 6; the `strict_core_text_only`
-and `apply_modern_context` prompt flags landed in Phase 7.)
+and `apply_modern_context` prompt flags landed in Phase 7; a moderator LLM
+judgment layer — stall detection gated by `moderator_enabled` — landed in
+Phase 8a: the engine stays the moderator, the mechanical rejection loop stays
+plain code, and `moderator` is an LLM-routing role, never an actor.)
 
 ## Stack and commands
 
