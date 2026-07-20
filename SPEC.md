@@ -77,17 +77,23 @@ emits `debate_completed`. An uncaught error from any LLM call (e.g. a
 provider/network throw) records a terminal `debate_failed` (the error in
 `reason`) and rethrows, so a debate is never left `running`.
 
+A stopped debate — `running` (crashed), `failed`, or `aborted` — can be resumed:
+the engine reopens a terminal one with `debate_resumed` (`failed|aborted →
+running`), rehydrates config/personas/topic from `debate_started`, and continues
+from the position implied by the stream. `completed` debates are not resumable.
+
 ## 7. Events
 
 `debate_started`, `round_started`, `turn_accepted`, `turn_rejected`,
 `round_completed`, `final_result_recorded`, `judge_evaluation_failed`,
-`debate_completed`, `debate_failed`, `debate_aborted`. Each has a TypeBox schema
-(`src/events/schemas/`); payload types derive from the schemas via `Static<>`.
-`validateEvent` dispatches on `event_type` and validates the payload; an invalid
-event never reaches the store. `final_result_recorded` and
-`judge_evaluation_failed` are `running → running` data events; only
-`debate_started` and the three terminal events move the lifecycle. See
-`SCHEMA.md` (generated) for payload shapes.
+`debate_completed`, `debate_failed`, `debate_aborted`, `debate_resumed`. Each
+has a TypeBox schema (`src/events/schemas/`); payload types derive from the
+schemas via `Static<>`. `validateEvent` dispatches on `event_type` and
+validates the payload; an invalid event never reaches the store.
+`final_result_recorded` and `judge_evaluation_failed` are `running → running`
+data events; `debate_started` and the three terminal events move the
+lifecycle, and `debate_resumed` is the only `terminal → running` transition.
+See `SCHEMA.md` (generated) for payload shapes.
 
 ## 8. Storage
 
@@ -121,6 +127,6 @@ Three KPIs per debater — Clash, Impact, Framework Integrity — each an intege
 
 ## 11. Out of scope (post-gate, separate decisions)
 
-Moderator LLM, observability, cost/pricing, redaction, retention, resumption,
-stats/rollups, extension flags, a second genre, multi-judge, streaming UI. None
-are precluded; none are built.
+Moderator LLM, observability, cost/pricing, redaction, retention, stats/rollups,
+extension flags, a second genre, multi-judge, streaming UI. None are precluded;
+none are built.

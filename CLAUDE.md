@@ -43,9 +43,9 @@ only; a resolved item is deleted, not annotated).
 
 ## Scope (post-gate, NOT in the core)
 
-Moderator LLM, observability, cost/pricing, redaction, retention, resumption,
-stats/rollups, extension flags, a second genre, multi-judge, streaming UI. Do
-not add any of these without an explicit decision.
+Moderator LLM, observability, cost/pricing, redaction, retention, stats/rollups,
+extension flags, a second genre, multi-judge, streaming UI. Do not add any of
+these without an explicit decision.
 
 ## Stack and commands
 
