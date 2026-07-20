@@ -1,11 +1,11 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openStore, type SqliteStore } from '@/store/sqlite.js';
 import { runDebate } from '@/protocol/engine.js';
 import { CannedLlm } from '@/llm/canned.js';
-import { flagsToRawConfig, formatReplay, runReplay, runExport, resumeDebateCommand } from '@/cli.js';
+import { flagsToRawConfig, formatReplay, runReplay, runExport, resumeDebateCommand, buildObs } from '@/cli.js';
 import type { ConfigSnapshot, PersonaSnapshot } from '@/events/types.js';
 import type { DebateReplay } from '@/replay/reconstruct.js';
 
@@ -26,6 +26,33 @@ describe('flagsToRawConfig', () => {
   it('sets judge_enabled false only for --no-judge', () => {
     expect(flagsToRawConfig({ judge: false })).toEqual({ judge_enabled: false });
     expect(flagsToRawConfig({ judge: true })).toEqual({});
+  });
+});
+
+describe('buildObs', () => {
+  it('returns a disabled sink (no-op) when --trace is absent', () => {
+    expect(buildObs({}).enabled).toBe(false);
+    expect(buildObs({ traceFile: '/tmp/x' }).enabled).toBe(false); // file alone is not enough
+  });
+
+  it('returns an enabled JSON-lines sink for stderr when only --trace is set', () => {
+    expect(buildObs({ trace: true }).enabled).toBe(true);
+  });
+
+  it('routes --trace-file to a file-writing sink that appends JSON lines', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'debate-trace-'));
+    try {
+      const path = join(dir, 'trace.jsonl');
+      const obs = buildObs({ trace: true, traceFile: path });
+      expect(obs.enabled).toBe(true);
+      obs.trace({ kind: 'debate_started', debate_id: 'd', topic: 't', genre: 'g' });
+      obs.trace({ kind: 'round_started', debate_id: 'd', round: 1 });
+      const written = readFileSync(path, 'utf-8').split('\n').filter(Boolean);
+      expect(written).toHaveLength(2);
+      expect((JSON.parse(written[0]!) as { kind: string }).kind).toBe('debate_started');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

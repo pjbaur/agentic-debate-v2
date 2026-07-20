@@ -28,7 +28,12 @@ it.
 - **Event store** (`src/store/`) — SQLite, transaction-only writes, sequence
   assigned inside the transaction.
 - **Replay / export** (`src/replay/`, `src/export/`) — read-only reconstructions.
-- **CLI** (`src/cli.ts`) — `run` (real), `replay <id>`, `export <id>`.
+- **Observability** (`src/obs/`) — an optional `ObsPort` trace sink injected like
+  the LLM port; off by default (`NoopObs`), enabled via `JsonlObs`. A side
+  channel: traces never persist as debate events and never reach debater/judge
+  contexts.
+- **CLI** (`src/cli.ts`) — `run` (real; `--trace` / `--trace-file`), `resume
+  <id>`, `replay <id>`, `export <id>`.
 
 ## 3. Personas and genre
 
@@ -125,8 +130,26 @@ Three KPIs per debater — Clash, Impact, Framework Integrity — each an intege
 11. Unparseable/invalid judge JSON yields `judge_evaluation_failed` then
     `debate_completed`, never `debate_failed`.
 
-## 11. Out of scope (post-gate, separate decisions)
+## 11. Observability (post-gate, now built)
 
-Moderator LLM, observability, cost/pricing, redaction, retention, stats/rollups,
-extension flags, a second genre, multi-judge, streaming UI. None are precluded;
-none are built.
+A structured trace seam beside the engine loop. An `ObsPort` is injected through
+`RunDebateParams` / `ResumeDebateParams` exactly like the `LlmPort` — it is a
+runtime dependency, **not** config, so it is never snapshotted into a debate
+event. `NoopObs` (the default) reports `enabled: false` and the engine skips
+record construction entirely; `JsonlObs` emits one JSON line per transition. The
+CLI opts in with `--trace` (stderr) or `--trace-file <path>`.
+
+Hard rules for this seam:
+
+- Traces are **metadata only** (role/round/attempt/reason/usage/ok) — never turn
+  text or the RFD.
+- Trace records are **never persisted** and **never visible** to debaters or the
+  judge (verified: absent from the event stream and from contexts).
+- Observability is **not** a debate event and adds no schema/config/enum; it is a
+  read side-channel foundational to later stats and streaming phases.
+
+## 12. Out of scope (post-gate, separate decisions)
+
+Moderator LLM, cost/pricing, redaction, retention, stats/rollups, extension
+flags, a second genre, multi-judge, streaming UI. None are precluded; none are
+built.

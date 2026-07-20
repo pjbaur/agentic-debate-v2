@@ -40,12 +40,17 @@ only; a resolved item is deleted, not annotated).
 - Evaluation: three KPIs (Clash, Impact, Framework Integrity), each 1–5,
   unweighted sum.
 - No cost field anywhere. No module named `orchestrator`.
+- Observability is a side channel, not debate state: an `ObsPort` is injected
+  like the `LlmPort` (never a config field, never snapshotted into an event).
+  Traces are metadata only, are never persisted, and never reach debater/judge
+  contexts. Off by default; `--trace` opts in.
 
 ## Scope (post-gate, NOT in the core)
 
-Moderator LLM, observability, cost/pricing, redaction, retention, stats/rollups,
-extension flags, a second genre, multi-judge, streaming UI. Do not add any of
-these without an explicit decision.
+Moderator LLM, cost/pricing, redaction, retention, stats/rollups, extension
+flags, a second genre, multi-judge, streaming UI. Do not add any of these
+without an explicit decision. (Observability landed in the core as a read
+side-channel — Phase 1.)
 
 ## Stack and commands
 
