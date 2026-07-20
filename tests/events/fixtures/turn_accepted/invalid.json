@@ -1,8 +1,10 @@
 [
   {},
-  { "role_key": "debater_a", "round": 1, "text": "", "usage": { "input_tokens": 1, "output_tokens": 1 } },
-  { "role_key": "judge", "round": 1, "text": "t", "usage": { "input_tokens": 1, "output_tokens": 1 } },
+  { "role_key": "debater_a", "round": 1, "text": "", "usage": { "input_tokens": 1, "output_tokens": 1, "cost": null } },
+  { "role_key": "judge", "round": 1, "text": "t", "usage": { "input_tokens": 1, "output_tokens": 1, "cost": null } },
   { "role_key": "debater_a", "round": 1, "text": "t", "usage": { "input_tokens": 1, "output_tokens": 1, "cost_usd": 0.01 } },
-  { "role_key": "debater_a", "round": 1, "text": "t", "usage": { "input_tokens": -1, "output_tokens": 1 } },
+  { "role_key": "debater_a", "round": 1, "text": "t", "usage": { "input_tokens": -1, "output_tokens": 1, "cost": null } },
+  { "role_key": "debater_a", "round": 1, "text": "t", "usage": { "input_tokens": 1, "output_tokens": 1, "cost": -0.01 } },
+  { "role_key": "debater_a", "round": 1, "text": "t", "usage": { "input_tokens": 1, "output_tokens": 1, "cost": "0.01" } },
   { "role_key": "debater_a", "round": 1, "text": "t" }
 ]

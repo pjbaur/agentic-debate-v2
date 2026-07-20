@@ -3,7 +3,7 @@ import type { CompletionRequest, CompletionResult, LlmPort } from './port.js';
 
 export interface CannedResponse {
   text: string;
-  usage?: { input_tokens: number; output_tokens: number };
+  usage?: { input_tokens: number; output_tokens: number; cost?: number | null };
   /** Milliseconds to wait before resolving. Lets a test drive the engine's
    *  turn_timeout_ms without a real slow model. */
   delayMs?: number;

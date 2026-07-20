@@ -379,7 +379,8 @@ schema before it can be persisted.
       "type": "object",
       "required": [
         "input_tokens",
-        "output_tokens"
+        "output_tokens",
+        "cost"
       ],
       "properties": {
         "input_tokens": {
@@ -389,6 +390,17 @@ schema before it can be persisted.
         "output_tokens": {
           "minimum": 0,
           "type": "integer"
+        },
+        "cost": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       }
     }
@@ -603,7 +615,8 @@ schema before it can be persisted.
           "type": "object",
           "required": [
             "input_tokens",
-            "output_tokens"
+            "output_tokens",
+            "cost"
           ],
           "properties": {
             "input_tokens": {
@@ -613,6 +626,17 @@ schema before it can be persisted.
             "output_tokens": {
               "minimum": 0,
               "type": "integer"
+            },
+            "cost": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           }
         },
@@ -630,7 +654,8 @@ schema before it can be persisted.
               "type": "object",
               "required": [
                 "input_tokens",
-                "output_tokens"
+                "output_tokens",
+                "cost"
               ],
               "properties": {
                 "input_tokens": {
@@ -640,6 +665,17 @@ schema before it can be persisted.
                 "output_tokens": {
                   "minimum": 0,
                   "type": "integer"
+                },
+                "cost": {
+                  "anyOf": [
+                    {
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 }
               }
             },
@@ -648,7 +684,8 @@ schema before it can be persisted.
               "type": "object",
               "required": [
                 "input_tokens",
-                "output_tokens"
+                "output_tokens",
+                "cost"
               ],
               "properties": {
                 "input_tokens": {
@@ -658,6 +695,17 @@ schema before it can be persisted.
                 "output_tokens": {
                   "minimum": 0,
                   "type": "integer"
+                },
+                "cost": {
+                  "anyOf": [
+                    {
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 }
               }
             },
@@ -666,7 +714,8 @@ schema before it can be persisted.
               "type": "object",
               "required": [
                 "input_tokens",
-                "output_tokens"
+                "output_tokens",
+                "cost"
               ],
               "properties": {
                 "input_tokens": {
@@ -676,6 +725,17 @@ schema before it can be persisted.
                 "output_tokens": {
                   "minimum": 0,
                   "type": "integer"
+                },
+                "cost": {
+                  "anyOf": [
+                    {
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 }
               }
             }
@@ -720,7 +780,8 @@ schema before it can be persisted.
           "type": "object",
           "required": [
             "input_tokens",
-            "output_tokens"
+            "output_tokens",
+            "cost"
           ],
           "properties": {
             "input_tokens": {
@@ -730,6 +791,17 @@ schema before it can be persisted.
             "output_tokens": {
               "minimum": 0,
               "type": "integer"
+            },
+            "cost": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           }
         },
@@ -747,7 +819,8 @@ schema before it can be persisted.
               "type": "object",
               "required": [
                 "input_tokens",
-                "output_tokens"
+                "output_tokens",
+                "cost"
               ],
               "properties": {
                 "input_tokens": {
@@ -757,6 +830,17 @@ schema before it can be persisted.
                 "output_tokens": {
                   "minimum": 0,
                   "type": "integer"
+                },
+                "cost": {
+                  "anyOf": [
+                    {
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 }
               }
             },
@@ -765,7 +849,8 @@ schema before it can be persisted.
               "type": "object",
               "required": [
                 "input_tokens",
-                "output_tokens"
+                "output_tokens",
+                "cost"
               ],
               "properties": {
                 "input_tokens": {
@@ -775,6 +860,17 @@ schema before it can be persisted.
                 "output_tokens": {
                   "minimum": 0,
                   "type": "integer"
+                },
+                "cost": {
+                  "anyOf": [
+                    {
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 }
               }
             },
@@ -783,7 +879,8 @@ schema before it can be persisted.
               "type": "object",
               "required": [
                 "input_tokens",
-                "output_tokens"
+                "output_tokens",
+                "cost"
               ],
               "properties": {
                 "input_tokens": {
@@ -793,6 +890,17 @@ schema before it can be persisted.
                 "output_tokens": {
                   "minimum": 0,
                   "type": "integer"
+                },
+                "cost": {
+                  "anyOf": [
+                    {
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 }
               }
             }
@@ -837,7 +945,8 @@ schema before it can be persisted.
           "type": "object",
           "required": [
             "input_tokens",
-            "output_tokens"
+            "output_tokens",
+            "cost"
           ],
           "properties": {
             "input_tokens": {
@@ -847,6 +956,17 @@ schema before it can be persisted.
             "output_tokens": {
               "minimum": 0,
               "type": "integer"
+            },
+            "cost": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           }
         },
@@ -864,7 +984,8 @@ schema before it can be persisted.
               "type": "object",
               "required": [
                 "input_tokens",
-                "output_tokens"
+                "output_tokens",
+                "cost"
               ],
               "properties": {
                 "input_tokens": {
@@ -874,6 +995,17 @@ schema before it can be persisted.
                 "output_tokens": {
                   "minimum": 0,
                   "type": "integer"
+                },
+                "cost": {
+                  "anyOf": [
+                    {
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 }
               }
             },
@@ -882,7 +1014,8 @@ schema before it can be persisted.
               "type": "object",
               "required": [
                 "input_tokens",
-                "output_tokens"
+                "output_tokens",
+                "cost"
               ],
               "properties": {
                 "input_tokens": {
@@ -892,6 +1025,17 @@ schema before it can be persisted.
                 "output_tokens": {
                   "minimum": 0,
                   "type": "integer"
+                },
+                "cost": {
+                  "anyOf": [
+                    {
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 }
               }
             },
@@ -900,7 +1044,8 @@ schema before it can be persisted.
               "type": "object",
               "required": [
                 "input_tokens",
-                "output_tokens"
+                "output_tokens",
+                "cost"
               ],
               "properties": {
                 "input_tokens": {
@@ -910,6 +1055,17 @@ schema before it can be persisted.
                 "output_tokens": {
                   "minimum": 0,
                   "type": "integer"
+                },
+                "cost": {
+                  "anyOf": [
+                    {
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 }
               }
             }

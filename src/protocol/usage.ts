@@ -9,24 +9,33 @@ interface Tokens {
   output_tokens: number;
 }
 
+/** A call's usage as handed to `record`: tokens plus an optional cost. `cost`
+ *  is the provider-computed USD total; omitted/null (fixture ports, unpriced
+ *  models) contributes 0 to the aggregate. */
+interface CallUsage extends Tokens {
+  cost?: number | null;
+}
+
 /**
- * Accumulates per-role token counts and a global LLM call count across a debate,
- * producing the usage_summary the terminal event carries. Token counts only —
- * there is no cost in the core.
+ * Accumulates per-role token counts, a per-role cost, and a global LLM call
+ * count across a debate, producing the usage_summary the terminal event carries.
+ * The aggregate cost is a well-defined number: a null/absent call cost
+ * contributes 0.
  */
 export class UsageTracker {
-  private readonly byRole: Record<RoleKey, Tokens> = {
-    debater_a: { input_tokens: 0, output_tokens: 0 },
-    debater_b: { input_tokens: 0, output_tokens: 0 },
-    judge: { input_tokens: 0, output_tokens: 0 },
+  private readonly byRole: Record<RoleKey, Tokens & { cost: number }> = {
+    debater_a: { input_tokens: 0, output_tokens: 0, cost: 0 },
+    debater_b: { input_tokens: 0, output_tokens: 0, cost: 0 },
+    judge: { input_tokens: 0, output_tokens: 0, cost: 0 },
   };
   private callCount = 0;
 
   /** Record a completed call's usage against a role. */
-  record(role: RoleKey, usage: Tokens): void {
+  record(role: RoleKey, usage: CallUsage): void {
     this.callCount += 1;
     this.byRole[role].input_tokens += usage.input_tokens;
     this.byRole[role].output_tokens += usage.output_tokens;
+    this.byRole[role].cost += usage.cost ?? 0;
   }
 
   /** Record a call that produced no usable result (e.g. a timed-out turn). */
@@ -37,9 +46,21 @@ export class UsageTracker {
   /** Overwrite the accumulator from a prior summary — used to resume a debate
    *  so the final terminal event covers the whole run, not just the resumed part. */
   seedFrom(summary: UsageSummary): void {
-    this.byRole.debater_a = { ...summary.by_role.debater_a };
-    this.byRole.debater_b = { ...summary.by_role.debater_b };
-    this.byRole.judge = { ...summary.by_role.judge };
+    this.byRole.debater_a = {
+      input_tokens: summary.by_role.debater_a.input_tokens,
+      output_tokens: summary.by_role.debater_a.output_tokens,
+      cost: summary.by_role.debater_a.cost ?? 0,
+    };
+    this.byRole.debater_b = {
+      input_tokens: summary.by_role.debater_b.input_tokens,
+      output_tokens: summary.by_role.debater_b.output_tokens,
+      cost: summary.by_role.debater_b.cost ?? 0,
+    };
+    this.byRole.judge = {
+      input_tokens: summary.by_role.judge.input_tokens,
+      output_tokens: summary.by_role.judge.output_tokens,
+      cost: summary.by_role.judge.cost ?? 0,
+    };
     this.callCount = summary.llm_call_count;
   }
 
@@ -54,6 +75,10 @@ export class UsageTracker {
           this.byRole.debater_a.output_tokens +
           this.byRole.debater_b.output_tokens +
           this.byRole.judge.output_tokens,
+        cost:
+          this.byRole.debater_a.cost +
+          this.byRole.debater_b.cost +
+          this.byRole.judge.cost,
       },
       by_role: {
         debater_a: { ...this.byRole.debater_a },

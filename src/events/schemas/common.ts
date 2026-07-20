@@ -35,14 +35,19 @@ export const JudgeErrorKindSchema = literalUnion(JUDGE_ERROR_KINDS);
 export const ReopenableStateSchema = literalUnion(REOPENABLE_STATES);
 
 /**
- * Token counts only. No cost field: pi-ai reports a computed cost, but
- * surfacing it is a post-gate decision, so the core has no place to put it.
- * additionalProperties: false is what makes that a build-time fact.
+ * Token counts plus a nullable cost. `cost` is the USD total the provider
+ * already computed (pi-ai's `usage.cost.total`); `null` means unknown/unpriced
+ * (fixture ports, or any future port without pricing). Reused by the terminal
+ * `usage_summary` (total + per-role), where the aggregate is a well-defined
+ * number (a null call cost contributes 0). additionalProperties: false is what
+ * makes the shape a build-time fact. Reverses the prior "no cost field"
+ * convention (Phase 2).
  */
 export const UsageSchema = Type.Object(
   {
     input_tokens: Type.Integer({ minimum: 0 }),
     output_tokens: Type.Integer({ minimum: 0 }),
+    cost: Type.Union([Type.Number({ minimum: 0 }), Type.Null()]),
   },
   { additionalProperties: false },
 );

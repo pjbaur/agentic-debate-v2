@@ -40,8 +40,8 @@ function getDefaultModels(): Models {
  * The completion function and model resolver are injectable so the text/usage
  * mapping is unit-testable without a network call; the defaults are bound
  * methods of the real pi-ai `builtinModels()` collection, used by `npm run
- * smoke`. pi-ai reports a computed cost, which this adapter deliberately
- * discards — the core has no cost field.
+ * smoke`. pi-ai reports a computed cost (`usage.cost.total`, USD); this adapter
+ * surfaces it on the result so the engine can carry it into the persisted usage.
  */
 export class PiLlm implements LlmPort {
   private readonly completeFn: CompleteFn;
@@ -72,7 +72,11 @@ export class PiLlm implements LlmPort {
       .join('\n');
     return {
       text,
-      usage: { input_tokens: message.usage.input, output_tokens: message.usage.output },
+      usage: {
+        input_tokens: message.usage.input,
+        output_tokens: message.usage.output,
+        cost: message.usage.cost.total,
+      },
     };
   }
 }

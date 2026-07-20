@@ -24,7 +24,8 @@ it.
 - **Judge role** (`src/roles/judge.ts`) — pure builder + parser. Observes
   silently; renders one RFD at the end. There is no moderator LLM in the core.
 - **LLM port** (`src/llm/`) — `LlmPort.complete(req)`. `PiLlm` (real) and
-  `CannedLlm` (fixtures). `usage` is token counts only; no cost field.
+  `CannedLlm` (fixtures). `usage` carries token counts plus a nullable `cost`
+  (USD, from pi-ai's `usage.cost.total`; `null` when unpriced).
 - **Event store** (`src/store/`) — SQLite, transaction-only writes, sequence
   assigned inside the transaction.
 - **Replay / export** (`src/replay/`, `src/export/`) — read-only reconstructions.
@@ -150,6 +151,6 @@ Hard rules for this seam:
 
 ## 12. Out of scope (post-gate, separate decisions)
 
-Moderator LLM, cost/pricing, redaction, retention, stats/rollups, extension
+Moderator LLM, redaction, retention, stats/rollups, extension
 flags, a second genre, multi-judge, streaming UI. None are precluded; none are
 built.

@@ -32,10 +32,10 @@ describe('PiLlm.complete (injected completion fn — no network)', () => {
     const llm = new PiLlm({ completeFn: fakeComplete as never, modelResolver: fakeGetModel as never });
     const result = await llm.complete({ role: 'debater_a', model: 'zai/glm-5.1', system: 'sys', prompt: 'go' });
     expect(result.text).toBe('the answer\ncontinued');
-    expect(result.usage).toEqual({ input_tokens: 100, output_tokens: 40 });
+    expect(result.usage).toEqual({ input_tokens: 100, output_tokens: 40, cost: 0 });
   });
 
-  it('discards the pi-ai computed cost — no cost in the core', async () => {
+  it('surfaces the pi-ai computed cost (usage.cost.total) onto the result', async () => {
     const fakeComplete = async () => ({
       role: 'assistant',
       content: [{ type: 'text', text: 'x' }],
@@ -44,7 +44,8 @@ describe('PiLlm.complete (injected completion fn — no network)', () => {
     });
     const llm = new PiLlm({ completeFn: fakeComplete as never, modelResolver: (() => ({})) as never });
     const result = await llm.complete({ role: 'judge', model: 'm', system: 's', prompt: 'p' });
-    expect(Object.keys(result.usage)).toEqual(['input_tokens', 'output_tokens']);
+    expect(result.usage.cost).toBe(0.03);
+    expect(Object.keys(result.usage).sort()).toEqual(['cost', 'input_tokens', 'output_tokens']);
   });
 
   it('throws a clear error when the model resolver finds nothing', async () => {

@@ -93,7 +93,7 @@ describe('resumeDebate', () => {
     });
     state = persistEvent(store, state, {
       debate_id: 'd1', event_type: 'turn_accepted', actor_type: 'debater', actor_id: 'debater_a',
-      payload: { role_key: 'debater_a', round: 1, text: 'A', usage: { input_tokens: 1, output_tokens: 1 } },
+      payload: { role_key: 'debater_a', round: 1, text: 'A', usage: { input_tokens: 1, output_tokens: 1, cost: null } },
     });
     expect(store.readState('d1')).toBe('running');
 
