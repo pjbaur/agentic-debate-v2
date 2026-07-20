@@ -151,7 +151,7 @@ Hard rules for this seam:
 
 ## 12. Out of scope (post-gate, separate decisions)
 
-Moderator LLM, redaction, stats/rollups, extension
+Moderator LLM, stats/rollups, extension
 flags, a second genre, multi-judge, streaming UI. None are precluded; none are
 built.
 
@@ -172,3 +172,25 @@ prunes during a debate's own lifecycle.
 - **No `debate_pruned` event.** A pruned debate's stream is gone; audit is the
   CLI's printed plan and the operator's logs. No event type, enum, schema, or
   `user_version` change is introduced.
+
+## 14. Redaction (post-gate, now built)
+
+A read-time masking layer over the **export** and the **obs trace** — the two
+surfaces where free text leaves the trust boundary. An operator supplies a
+`RedactionPolicy` (ordered patterns; literal substring by default, regex opt-in)
+via `debate export --redact-file <path>`; `--redact-file` beside `--trace` masks
+the trace the same way.
+
+- **No mutation.** Masking builds a *copy*; the stored stream is byte-identical
+  before and after a masked export, and no write path is touched (not even
+  `transact`). The transform only replaces matched substrings — it never
+  synthesizes or restores content. Off by default: an export with no
+  `--redact-file` equals the pre-redaction output.
+- **Payload leaves only.** Masking recurses each event's `payload` strings;
+  structural fields (`debate_id`/`sequence_number`/`event_type`/`actor_type`/
+  `actor_id`/`created_at`) are identifiers, not content, and stay intact.
+- **Operator policy, not config; not an event.** `redaction` is the parameter set
+  of the export/trace action, NOT a `ConfigSnapshot` field. There is no
+  `content_redacted` event; no event type, enum, schema, or `user_version`
+  change is introduced (`gen:schema` no diff). The obs trace already carries
+  metadata only, so masking its `topic` is the sole leak surface it closes.

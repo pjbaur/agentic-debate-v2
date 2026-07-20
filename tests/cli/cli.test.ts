@@ -1,11 +1,11 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openStore, type SqliteStore } from '@/store/sqlite.js';
 import { runDebate } from '@/protocol/engine.js';
 import { CannedLlm } from '@/llm/canned.js';
-import { flagsToRawConfig, formatReplay, runReplay, runExport, resumeDebateCommand, buildObs, runPrune, pruneFlagsToPolicy } from '@/cli.js';
+import { flagsToRawConfig, formatReplay, runReplay, runExport, resumeDebateCommand, buildObs, runPrune, pruneFlagsToPolicy, loadRedactionPolicyFile } from '@/cli.js';
 import type { ConfigSnapshot, PersonaSnapshot } from '@/events/types.js';
 import type { DebateReplay } from '@/replay/reconstruct.js';
 
@@ -148,6 +148,89 @@ describe('runReplay / runExport against a seeded file store', () => {
 
   it('runExport throws for an unknown debate id', () => {
     expect(() => runExport(dbPath, 'does-not-exist')).toThrow();
+  });
+});
+
+describe('runExport --redact-file + loadRedactionPolicyFile', () => {
+  const SECRET = 'TOPSECRET-TOKEN';
+  let dir: string;
+  let dbPath: string;
+  let policyPath: string;
+
+  beforeEach(async () => {
+    dir = mkdtempSync(join(tmpdir(), 'debate-cli-redact-'));
+    dbPath = join(dir, 'debates.db');
+    policyPath = join(dir, 'policy.json');
+    writeFileSync(policyPath, JSON.stringify({ patterns: [{ match: SECRET }] }));
+    const store: SqliteStore = openStore(dbPath);
+    const port = new CannedLlm({
+      debater_a: [{ text: `leak ${SECRET} here` }],
+      debater_b: [{ text: 'clean' }],
+      judge: [{ text: JSON.stringify({ debater_a: { clash: 3, impact: 3, framework_integrity: 3 }, debater_b: { clash: 3, impact: 3, framework_integrity: 3 }, rationale: SECRET }) }],
+    });
+    await runDebate({
+      store, port, debateId: 'red-1', topic: `${SECRET} topic`, genre: 'philosophy', config: CONFIG,
+      personas: { debater_a: P('Socrates'), debater_b: P('Nietzsche') },
+      judgePrompt: { path: 'prompts/philosophy/judge.md', body: 'You are the judge.' },
+    });
+    store.close();
+  });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  it('masks the secret everywhere it appears in the export', () => {
+    const out = runExport(dbPath, 'red-1', policyPath);
+    expect(out).not.toContain(SECRET);
+    expect(out).toContain('[REDACTED]');
+  });
+
+  it('without a policy path the secret is still present (off by default)', () => {
+    expect(runExport(dbPath, 'red-1')).toContain(SECRET);
+  });
+
+  it('throws on a missing policy file', () => {
+    expect(() => runExport(dbPath, 'red-1', join(dir, 'nope.json'))).toThrow();
+  });
+
+  it('throws on a malformed policy file', () => {
+    const bad = join(dir, 'bad.json');
+    writeFileSync(bad, JSON.stringify({ patterns: [{ match: '' }] }));
+    expect(() => runExport(dbPath, 'red-1', bad)).toThrow();
+  });
+
+  it('loadRedactionPolicyFile parses a valid file into a policy', () => {
+    expect(loadRedactionPolicyFile(policyPath)).toEqual({
+      patterns: [{ match: SECRET }],
+    });
+  });
+});
+
+describe('buildObs --redact-file', () => {
+  it('masks the trace topic when --trace and --redact-file are both set', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'debate-trace-redact-'));
+    try {
+      const path = join(dir, 'trace.jsonl');
+      const policyPath = join(dir, 'policy.json');
+      writeFileSync(policyPath, JSON.stringify({ patterns: [{ match: 'secret' }] }));
+      const obs = buildObs({ trace: true, traceFile: path, redactFile: policyPath });
+      expect(obs.enabled).toBe(true);
+      obs.trace({ kind: 'debate_started', debate_id: 'd', topic: 'a secret topic', genre: 'g' });
+      const written = readFileSync(path, 'utf-8').split('\n').filter(Boolean);
+      const rec = JSON.parse(written[0]!) as { topic: string };
+      expect(rec.topic).toBe('a [REDACTED] topic');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('--redact-file without --trace stays disabled (file alone is not enough)', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'debate-trace-redact2-'));
+    try {
+      const policyPath = join(dir, 'policy.json');
+      writeFileSync(policyPath, JSON.stringify({ patterns: [{ match: 'x' }] }));
+      expect(buildObs({ redactFile: policyPath }).enabled).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

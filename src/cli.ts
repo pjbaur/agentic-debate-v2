@@ -20,9 +20,10 @@ import type { ModelConfig, RawConfig } from './config/defaults.js';
 import { loadPersona } from './personas/loader.js';
 import { runDebate, resumeDebate } from './protocol/engine.js';
 import { PiLlm } from './llm/pi.js';
-import { JsonlObs, NOOP_OBS, type ObsPort } from './obs/port.js';
+import { JsonlObs, NOOP_OBS, RedactingObs, type ObsPort } from './obs/port.js';
 import { openStore } from './store/sqlite.js';
 import { prune, selectForPrune, type RetentionPolicy } from './protocol/retention.js';
+import { parseRedactionPolicy, type RedactionPolicy } from './protocol/redaction.js';
 import { reconstruct, type DebateReplay } from './replay/reconstruct.js';
 import { buildExport, toJson } from './export/toJson.js';
 
@@ -39,6 +40,18 @@ export interface RunFlags {
   modelJudge?: string;
   trace?: boolean;
   traceFile?: string;
+  redactFile?: string;
+}
+
+/**
+ * Read and validate a `--redact-file` policy. The file is JSON matching
+ * `RedactionPolicy`; a missing/unreadable file or a malformed shape throws
+ * (the caller turns that into a CLI error). Reading eagerly means a bad policy
+ * fails the command before any LLM call or write, not silently at first emit.
+ */
+export function loadRedactionPolicyFile(path: string): RedactionPolicy {
+  const text = readFileSync(path, 'utf-8');
+  return parseRedactionPolicy(JSON.parse(text));
 }
 
 /**
@@ -46,14 +59,18 @@ export interface RunFlags {
  * records; `--trace-file <path>` directs them to a file (one append per line),
  * otherwise to stderr. Off by default returns the no-op sink. The sink is a side
  * channel — it never touches the store or the debate stream.
+ *
+ * `--redact-file <path>` masks the `topic` field of each trace record before it
+ * is emitted ("redact logs too", Phase 4); it requires `--trace` to do anything
+ * — without a sink to wrap, the flag is a no-op (file alone is not enough,
+ * matching `--trace-file`).
  */
-export function buildObs(flags: { trace?: boolean; traceFile?: string }): ObsPort {
+export function buildObs(flags: { trace?: boolean; traceFile?: string; redactFile?: string }): ObsPort {
   if (!flags.trace) return NOOP_OBS;
-  if (flags.traceFile) {
-    const path = flags.traceFile;
-    return new JsonlObs((line) => appendFileSync(path, line));
-  }
-  return new JsonlObs();
+  const base: ObsPort = flags.traceFile
+    ? new JsonlObs((line) => appendFileSync(flags.traceFile as string, line))
+    : new JsonlObs();
+  return flags.redactFile ? new RedactingObs(base, loadRedactionPolicyFile(flags.redactFile)) : base;
 }
 
 /**
@@ -122,15 +139,18 @@ export function runReplay(dbPath: string, id: string): string {
   }
 }
 
-/** Open the store, export the debate as JSON, and close. Read-only. */
-export function runExport(dbPath: string, id: string): string {
+/** Open the store, export the debate as JSON, and close. Read-only.
+ *  An optional `policyPath` masks free text in the exported events; the stored
+ *  stream is never mutated. */
+export function runExport(dbPath: string, id: string, policyPath?: string): string {
+  const policy = policyPath === undefined ? undefined : loadRedactionPolicyFile(policyPath);
   const store = openStore(dbPath);
   try {
     const events = store.readStream(id);
     if (!events.some((e) => e.event_type === 'debate_started')) {
       throw new Error(`no debate with id ${id} in ${dbPath}`);
     }
-    return toJson(buildExport(id, events));
+    return toJson(buildExport(id, events, policy));
   } finally {
     store.close();
   }
@@ -214,7 +234,7 @@ export async function runDebateCommand(
 /** Resume a stored debate by id against the real PiLlm. Rehydrates everything
  *  else from the stream. */
 export async function resumeDebateCommand(
-  opts: { id: string; db?: string; trace?: boolean; traceFile?: string },
+  opts: { id: string; db?: string; trace?: boolean; traceFile?: string; redactFile?: string },
 ): Promise<{ debate_id: string; state: string }> {
   const dbPath = opts.db ?? DEFAULT_DB;
   const store = openStore(dbPath);
@@ -245,6 +265,7 @@ function buildCli() {
     .option('--model-judge <m>', 'Override judge model')
     .option('--trace', 'Emit JSON-lines engine trace to stderr (operator side channel)')
     .option('--trace-file <path>', 'Write the JSON-lines engine trace to a file instead of stderr')
+    .option('--redact-file <path>', 'Mask sensitive content in the trace via a RedactionPolicy JSON file (requires --trace)')
     .action(async (opts: Record<string, unknown>) => {
       const topic = opts.topic === undefined || opts.topic === null ? '' : String(opts.topic);
       if (topic.length === 0) {
@@ -270,6 +291,7 @@ function buildCli() {
           modelJudge: opts.modelJudge as string | undefined,
           trace: opts.trace as boolean | undefined,
           traceFile: opts.traceFile as string | undefined,
+          redactFile: opts.redactFile as string | undefined,
         });
         console.log(`debate ${outcome.debate_id} — ${outcome.state}`);
         console.log(`replay it: npm run debate -- replay ${outcome.debate_id} --db ${opts.db as string}`);
@@ -284,6 +306,7 @@ function buildCli() {
     .option('--db <path>', 'SQLite file to read/persist', { default: DEFAULT_DB })
     .option('--trace', 'Emit JSON-lines engine trace to stderr (operator side channel)')
     .option('--trace-file <path>', 'Write the JSON-lines engine trace to a file instead of stderr')
+    .option('--redact-file <path>', 'Mask sensitive content in the trace via a RedactionPolicy JSON file (requires --trace)')
     .action(async (id: string, opts: Record<string, unknown>) => {
       try {
         console.error('WARNING: `resume` calls a real LLM and spends money.');
@@ -292,6 +315,7 @@ function buildCli() {
           db: opts.db as string | undefined,
           trace: opts.trace as boolean | undefined,
           traceFile: opts.traceFile as string | undefined,
+          redactFile: opts.redactFile as string | undefined,
         });
         console.log(`debate ${outcome.debate_id} — ${outcome.state}`);
         console.log(`replay it: npm run debate -- replay ${outcome.debate_id} --db ${opts.db as string}`);
@@ -311,8 +335,14 @@ function buildCli() {
   cli
     .command('export <id>', 'Print a stored debate as JSON')
     .option('--db <path>', 'SQLite file to read from', { default: DEFAULT_DB })
+    .option('--redact-file <path>', 'Mask sensitive content in the exported events via a RedactionPolicy JSON file')
     .action((id: string, opts: Record<string, unknown>) => {
-      console.log(runExport(opts.db as string, id));
+      try {
+        console.log(runExport(opts.db as string, id, opts.redactFile as string | undefined));
+      } catch (error) {
+        console.error(error instanceof Error ? error.message : String(error));
+        process.exitCode = 1;
+      }
     });
 
   cli

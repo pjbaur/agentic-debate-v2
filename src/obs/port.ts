@@ -4,6 +4,7 @@ import type {
   JudgeErrorKind,
   RejectionReasonCode,
 } from '../events/enums.js';
+import { redactText, type RedactionPolicy } from '../protocol/redaction.js';
 import type { UsageTotals } from '../events/types.js';
 import type { UsageSummary } from '../protocol/usage.js';
 
@@ -106,5 +107,32 @@ export class JsonlObs implements ObsPort {
   trace(event: TraceEvent): void {
     const line = JSON.stringify({ ts: new Date().toISOString(), ...event });
     this.sink(`${line}\n`);
+  }
+}
+
+/**
+ * Wrap an inner sink and mask the one content-bearing trace field (`topic`)
+ * before it is emitted. Trace records otherwise carry metadata only — no turn
+ * text, no RFD (see `TraceEvent`) — so `topic` is the sole residual leak surface
+ * in a trace line; this closes it ("redact logs too", Phase 4). The wrapper
+ * delegates to `inner` for everything else (including `enabled`, so the engine's
+ * off-by-default gate is unchanged) and never mutates the record it received.
+ */
+export class RedactingObs implements ObsPort {
+  constructor(
+    private readonly inner: ObsPort,
+    private readonly policy: RedactionPolicy,
+  ) {}
+
+  get enabled(): boolean {
+    return this.inner.enabled;
+  }
+
+  trace(event: TraceEvent): void {
+    if ('topic' in event) {
+      this.inner.trace({ ...event, topic: redactText(event.topic, this.policy) });
+    } else {
+      this.inner.trace(event);
+    }
   }
 }
