@@ -24,6 +24,7 @@ import { loadPersona } from './personas/loader.js';
 import { runDebate, resumeDebate } from './protocol/engine.js';
 import { PiLlm } from './llm/pi.js';
 import { JsonlObs, NOOP_OBS, RedactingObs, type ObsPort } from './obs/port.js';
+import { NOOP_FEED, SseFeed, type FeedPort } from './obs/feed.js';
 import { openStore } from './store/sqlite.js';
 import { prune, selectForPrune, type RetentionPolicy } from './protocol/retention.js';
 import { parseRedactionPolicy, type RedactionPolicy } from './protocol/redaction.js';
@@ -52,6 +53,8 @@ export interface RunFlags {
   trace?: boolean;
   traceFile?: string;
   redactFile?: string;
+  feed?: boolean;
+  feedFile?: string;
 }
 
 /**
@@ -82,6 +85,24 @@ export function buildObs(flags: { trace?: boolean; traceFile?: string; redactFil
     ? new JsonlObs((line) => appendFileSync(flags.traceFile as string, line))
     : new JsonlObs();
   return flags.redactFile ? new RedactingObs(base, loadRedactionPolicyFile(flags.redactFile)) : base;
+}
+
+/**
+ * Build the live client feed sink from CLI flags (Phase 10b). `--feed` emits the
+ * engine feed as Server-Sent-Events frames; `--feed-file <path>` directs them to
+ * a file (one append per frame), otherwise to stderr. Off by default returns the
+ * no-op feed. The feed is a side channel — an `ObsPort` variant — it never touches
+ * the store or the debate stream, and never reaches a debater/judge context.
+ *
+ * Enabling the feed is also what flips the engine onto the streaming completion
+ * path (`port.stream`) so it can forward accepted-turn text deltas; with the feed
+ * off the engine uses the batch `port.complete` path (byte-identical to pre-10b).
+ */
+export function buildFeed(flags: { feed?: boolean; feedFile?: string }): FeedPort {
+  if (!flags.feed) return NOOP_FEED;
+  return flags.feedFile
+    ? new SseFeed((frame) => appendFileSync(flags.feedFile as string, frame))
+    : new SseFeed();
 }
 
 /**
@@ -336,6 +357,7 @@ export async function runDebateCommand(
       store,
       port: new PiLlm(),
       obs: buildObs(opts),
+      feed: buildFeed(opts),
       debateId: randomUUID(),
       topic: opts.topic,
       genre,
@@ -356,12 +378,12 @@ export async function runDebateCommand(
 /** Resume a stored debate by id against the real PiLlm. Rehydrates everything
  *  else from the stream. */
 export async function resumeDebateCommand(
-  opts: { id: string; db?: string; trace?: boolean; traceFile?: string; redactFile?: string },
+  opts: { id: string; db?: string; trace?: boolean; traceFile?: string; redactFile?: string; feed?: boolean; feedFile?: string },
 ): Promise<{ debate_id: string; state: string }> {
   const dbPath = opts.db ?? DEFAULT_DB;
   const store = openStore(dbPath);
   try {
-    return await resumeDebate({ store, port: new PiLlm(), obs: buildObs(opts), debateId: opts.id });
+    return await resumeDebate({ store, port: new PiLlm(), obs: buildObs(opts), feed: buildFeed(opts), debateId: opts.id });
   } finally {
     store.close();
   }
@@ -395,6 +417,8 @@ function buildCli() {
     .option('--trace', 'Emit JSON-lines engine trace to stderr (operator side channel)')
     .option('--trace-file <path>', 'Write the JSON-lines engine trace to a file instead of stderr')
     .option('--redact-file <path>', 'Mask sensitive content in the trace via a RedactionPolicy JSON file (requires --trace)')
+    .option('--feed', 'Emit the live client feed (SSE) of engine transitions + accepted-turn deltas to stderr')
+    .option('--feed-file <path>', 'Write the live client feed (SSE) to a file instead of stderr')
     .action(async (opts: Record<string, unknown>) => {
       const topic = opts.topic === undefined || opts.topic === null ? '' : String(opts.topic);
       if (topic.length === 0) {
@@ -428,6 +452,8 @@ function buildCli() {
           trace: opts.trace as boolean | undefined,
           traceFile: opts.traceFile as string | undefined,
           redactFile: opts.redactFile as string | undefined,
+          feed: opts.feed as boolean | undefined,
+          feedFile: opts.feedFile as string | undefined,
         });
         console.log(`debate ${outcome.debate_id} — ${outcome.state}`);
         console.log(`replay it: npm run debate -- replay ${outcome.debate_id} --db ${opts.db as string}`);
@@ -443,6 +469,8 @@ function buildCli() {
     .option('--trace', 'Emit JSON-lines engine trace to stderr (operator side channel)')
     .option('--trace-file <path>', 'Write the JSON-lines engine trace to a file instead of stderr')
     .option('--redact-file <path>', 'Mask sensitive content in the trace via a RedactionPolicy JSON file (requires --trace)')
+    .option('--feed', 'Emit the live client feed (SSE) of engine transitions + accepted-turn deltas to stderr')
+    .option('--feed-file <path>', 'Write the live client feed (SSE) to a file instead of stderr')
     .action(async (id: string, opts: Record<string, unknown>) => {
       try {
         console.error('WARNING: `resume` calls a real LLM and spends money.');
@@ -452,6 +480,8 @@ function buildCli() {
           trace: opts.trace as boolean | undefined,
           traceFile: opts.traceFile as string | undefined,
           redactFile: opts.redactFile as string | undefined,
+          feed: opts.feed as boolean | undefined,
+          feedFile: opts.feedFile as string | undefined,
         });
         console.log(`debate ${outcome.debate_id} — ${outcome.state}`);
         console.log(`replay it: npm run debate -- replay ${outcome.debate_id} --db ${opts.db as string}`);

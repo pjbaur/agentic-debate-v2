@@ -179,8 +179,19 @@ batch `complete`, implemented by `PiLlm` (pi-ai `streamSimple`) and `CannedLlm`
 (chunked scripted deltas) — landed in Phase 10a: the batch path is byte-identical
 (`complete` zero-diff, engine unwired), the `done` chunk's result is
 shape-identical to `CompletionResult`, and there is no new event/config/schema/
-`user_version` change or persistence/visibility effect; the live feed (10b) +
-client UI (10c) remain.)
+`user_version` change or persistence/visibility effect. The live client feed — a
+`FeedPort` (an `ObsPort`-variant side channel, injected + off-by-default like the
+`ObsPort`/`LlmPort`, never debate state) carrying engine transitions + accepted-
+turn text deltas (`FeedEvent = TraceEvent | turn_delta`) — landed in Phase 10b:
+when a feed is attached the engine streams debater turns (`port.stream` +
+`collectStream`) and emits accepted-turn deltas ONLY post-acceptance (a rejected
+attempt's buffered deltas are discarded, so rejected text never leaks — SPEC §5
+accepted-turn-only holds for the live view); judge/moderator calls are lifecycle-
+status-only in the feed (RFD/rationale never streamed); the persisted stream is
+byte-identical to the batch run (10a `done`-equivalence), `feed.enabled` is the
+sole complete-vs-stream trigger (off = byte-identical `complete`), and there is no
+new event/config/schema/`user_version` change or persistence/visibility effect;
+the client UI (10c) remains.)
 
 ## Stack and commands
 

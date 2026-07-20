@@ -72,3 +72,35 @@ export async function* completeAsStream(
   const result = await port.complete(req);
   yield { type: 'done', result };
 }
+
+/**
+ * Consume a streaming completion to its terminal `done` chunk and return the
+ * result — the stream→result dual of {@link completeAsStream}. The `done.result`
+ * is authoritative (Phase 10a): it is the provider's joined text + usage, so a
+ * caller that streams + collects records the same result as one that used the
+ * batch {@link LlmPort.complete} path. Optional `onDelta` observes each non-empty
+ * `delta` chunk's text in arrival order WITHOUT buffering — Phase 10b's engine
+ * uses it as the hook to buffer accepted-turn deltas for the live feed (emitting
+ * them only after classification), and ignores the buffer on rejection.
+ *
+ * Throws if the stream ends without a `done` chunk (a malformed transport). A
+ * provider `error` is surfaced as a thrown Error by the port at the seam (per the
+ * 10a contract), so it propagates from here exactly as it would from `complete`.
+ */
+export async function collectStream(
+  chunks: AsyncIterable<CompletionChunk>,
+  onDelta?: (text: string) => void,
+): Promise<CompletionResult> {
+  let result: CompletionResult | null = null;
+  for await (const chunk of chunks) {
+    if (chunk.type === 'delta') {
+      if (chunk.text.length > 0) onDelta?.(chunk.text);
+    } else {
+      result = chunk.result;
+    }
+  }
+  if (result === null) {
+    throw new Error('collectStream: stream ended without a done chunk');
+  }
+  return result;
+}

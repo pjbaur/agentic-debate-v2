@@ -157,23 +157,179 @@ that, and only ends the loop after 10c.
 
 ---
 
-# Sub-phase 10b — Stream feed over engine turn events (spec stub)
+# Sub-phase 10b — Stream feed over engine turn events
 
-> Ships after 10a is QA-green. A live feed (SSE) of engine transitions + token
-> deltas, reusing the Phase 1 `ObsPort` seam (a streaming sink is an `ObsPort`
-> variant — injected, not debate state). The engine may optionally call
-> `port.stream` to forward live tokens; the persisted stream stays byte-identical
-> to the batch run. Surfaced content is accepted-turn-only per SPEC §5 (a rejected
-> attempt / RFD / internal state is never streamed). Deep spec brainstormed at
-> 10b entry.
+> Ships after 10a is QA-green. A live feed (SSE) of engine transitions + accepted-
+> turn token deltas, reusing the Phase 1 `ObsPort` injection posture (a streaming
+> sink is an injected side-channel, not debate state). The engine calls
+> `port.stream` (the 10a primitive) when a feed is attached and forwards accepted-
+> turn deltas; the persisted stream is byte-identical to the batch run. Surfaced
+> content is accepted-turn-only per SPEC §5 (a rejected attempt, the RFD, and
+> internal state are never streamed).
 
-## Scope decisions (10b, provisional — finalize at entry)
+## Goal
 
-- **Read/live-side only.** No new event/config/schema/user_version. The feed is a
-  runtime transport built on the obs seam + the 10a `stream` primitive.
-- **Accepted-turn visibility only.** Live deltas that are later rejected must not
-  leak (stream the delta only after the turn is accepted, or treat live deltas as
-  obs-metadata-only). This is the load-bearing 10b visibility decision.
+A live, client-facing feed of a debate in progress: engine transitions (round /
+turn / judge / lifecycle) plus accepted-turn text deltas. A 10c client (curl /
+small HTML page) consumes the SSE frames this sub-phase emits. The feed is a
+runtime transport — never a debate event, never persisted, never a config field,
+off by default.
+
+## Scope decisions (load-bearing; FLAG for QA)
+
+1. **The feed is an `ObsPort`-variant side channel, not debate state.** It is
+   injected through `RunDebateParams` / `ResumeDebateParams` exactly like `ObsPort`
+   — never snapshotted into a debate event. "ObsPort variant" means *same
+   injection posture* (injected, off-by-default, never persisted), not the same
+   type: the feed carries accepted-turn **text** deltas, which `TraceEvent` is
+   deliberately text-free to prevent ("even a misrouted sink cannot leak
+   transcript content"). So the feed is a sibling `FeedPort`, not an `ObsPort`
+   subtype. (FLAG: a literal `extends ObsPort` was rejected because it would force
+   text into the text-free trace contract.)
+2. **`FeedEvent = TraceEvent | turn_delta` — lifecycle markers are reused, text is
+   the one addition.** The feed reuses every `TraceEvent` lifecycle kind
+   (round/turn/judge/moderator/curveball/debate transitions) verbatim and adds
+   exactly one text-carrying kind: `turn_delta` (an accepted-turn text fragment).
+   This keeps one source of truth for lifecycle marker shapes (no drift between
+   the trace and the feed) and makes `turn_delta` the sole, auditable leak surface.
+3. **ACCEPTED-TURN-ONLY is the load-bearing 10b visibility decision (option (a):
+   buffer + emit post-acceptance).** The engine calls `port.stream`, **buffers**
+   the deltas for the in-progress turn, and emits them to the feed ONLY after
+   `classifyTurn` accepts the turn; a rejected (empty / length / timeout) attempt's
+   buffered deltas are discarded and never emitted. So a rejected attempt cannot
+   leak even though the provider streamed its tokens. The alternative — treating
+   live deltas as obs-metadata-only and streaming them in-progress with a
+   "provisional" contract — was rejected: the brief's hard rule is "a rejected
+   attempt is never streamed", and in-progress streaming of an un-classified turn
+   violates it by definition (classification happens after the full text arrives).
+   Consequence: the client sees an accepted turn's text stream out as deltas the
+   instant the turn is accepted (not token-by-token while the debater is still
+   generating); rejected turns show only a `turn_rejected` marker. This is the
+   spec-compliant live-view experience.
+4. **Judge + moderator calls are lifecycle-status-only in the feed — NO token
+   deltas.** The RFD, a curveball rationale, and a stall rationale are all excluded
+   by SPEC §5 / §17 and stay out of the feed exactly as they stay out of the trace.
+   So the feed emits `judge_started` / `judge_completed` (ok, error_kind),
+   `moderator_started` / `moderator_completed` (stalled),
+   `curveball_started` / `curveball_completed` (injected) — but never streams the
+   judge's or moderator's tokens. Only accepted **debater** turns carry `turn_delta`.
+   The engine therefore branches complete-vs-stream ONLY in `runTurn`; the judge
+   and moderator paths keep `port.complete` (no streaming, no delta surface).
+5. **`feed.enabled` is the SOLE trigger for the streaming path — so off =
+   byte-identical.** When `feed.enabled` is false (default), `runTurn` calls
+   `port.complete` exactly as pre-10b, allocates no `FeedEvent`, and the persisted
+   stream + obs trace are byte-identical to a pre-10b run. When true, `runTurn`
+   calls `port.stream` + `collectStream` (buffered) and records `done.result`
+   (≡ `complete` by the 10a `done`-equivalence) — so the persisted `turn_accepted`
+   is byte-identical whether the feed is on or off.
+6. **`collectStream` is the stream→result dual of `completeAsStream`.** A standalone
+   helper in `port.ts` consumes a `CompletionChunk` iterable to its terminal `done`
+   chunk and returns the result, with an optional `onDelta` observer (the engine's
+   buffer hook). The `done.result` is authoritative (the provider's joined text +
+   usage); a stream that ends without `done` throws (malformed transport); a
+   provider `error` surfaces as a throw at the seam (10a contract) and propagates
+   to `runToTerminal`'s `debate_failed` catch exactly as `complete`'s throw does.
+
+## Events / config touched (10b)
+
+- **None.** No new event, no enum, no config field, no schema DDL, no payload
+  change, no `user_version` bump. `gen:schema` is no-diff. `FeedEvent` is a side-
+  channel type (like `TraceEvent`), not a member of `EVENT_TYPES`. The config
+  meta-test field set is unchanged.
+
+## Code touched (10b)
+
+- `src/llm/port.ts` — `collectStream(chunks, onDelta?)` helper (stream→result dual
+  of `completeAsStream`).
+- `src/obs/feed.ts` (new) — `FeedEvent` (= `TraceEvent | turn_delta`); `FeedPort`
+  interface; `NoopFeed` / `NOOP_FEED`; `SseFeed` (SSE-framed `data: <json>\n\n`
+  emission to an injectable sink; sink owns time via an ISO `ts`, mirroring
+  `JsonlObs`).
+- `src/protocol/engine.ts` — `feed?: FeedPort` on `RunDebateParams` /
+  `ResumeDebateParams`; resolved `feed` threaded through `runToTerminal` → `drive`
+  → `runTurn` / `runJudge` / `runModeratorStallCheck` / `runModeratorCurveball`;
+  `feed.emit(...)` mirrors each `obs.trace(...)` lifecycle point; `runTurn`
+  branches `port.stream`+`collectStream` (buffered, deltas emitted post-acceptance)
+  vs `port.complete` on `feed.enabled`.
+- `src/cli.ts` — `--feed` / `--feed-file <path>` flags; `buildFeed(flags)` helper
+  (mirror `buildObs`); wired into `run` / `resume`.
+
+## Visibility (10b)
+
+**Accepted-turn-only, client-facing, side-channel.** The feed surfaces accepted
+debater-turn text deltas (post-acceptance) + lifecycle markers. It NEVER carries a
+rejected attempt's text, the RFD, a curveball rationale, or a stall rationale. It
+is a side channel like the obs trace — it never reaches `buildDebaterContext` /
+`buildJudgeContext` (`contexts.ts` is untouched); it is never persisted (no
+`FeedEvent` is written to the store). SPEC §5 (debater/judge visibility) is intact
+by construction: the feed is operator/client-facing telemetry, not a debater/judge
+context input. (FLAG: the feed carries the debate `topic` via the reused
+`debate_started` TraceEvent — the topic is the public debate subject, already in
+`debate_started`, not a §5 secret. Feed-side redaction of free text is a deferred
+follow-up, not added this sub-phase — the stored stream + export already own
+redaction.)
+
+## Acceptance criteria (10b)
+
+1. `FeedPort` (`{ enabled; emit(FeedEvent) }`) + `NoopFeed` (enabled=false) +
+   `SseFeed` (enabled=true, SSE frames) exist in `src/obs/feed.ts`; `FeedEvent`
+   reuses `TraceEvent` and adds `turn_delta`.
+2. The persisted stream is byte-identical whether the feed is off or on: a canned
+   debate run with no feed vs with a `CollectorFeed` produces deep-equal
+   `readStream` output (same events, same payloads, same sequence). The full
+   pre-10b canned suite stays green (the off path is the unchanged `complete`
+   path).
+3. With a feed attached, the engine emits the ordered lifecycle sequence
+   (debate_started, round_started, turn_started, turn_delta..., turn_accepted,
+   ..., judge_started, judge_completed, debate_completed) — mirroring the obs
+   trace kinds, with `turn_delta` interleaved before each `turn_accepted`.
+4. Accepted-turn deltas carry the provider's chunking: a `CannedLlm` response with
+   `chunks: ['He','llo']` yields two `turn_delta` events (`He`, `llo`) whose
+   join equals the persisted `turn_accepted.text`.
+5. A rejected attempt NEVER leaks: a turn rejected for `empty_output` /
+   `length_exceeded` / `timeout` emits NO `turn_delta` for that attempt (the
+   buffered deltas are discarded); only a `turn_rejected` marker fires.
+6. The RFD, a curveball rationale, and a stall rationale NEVER appear in the feed:
+   judge/moderator calls emit only lifecycle markers, no deltas and no result text.
+7. No `FeedEvent` is persisted: `readStream` contains zero feed records (no `ts`,
+   no `turn_delta`, no `turn_started`/`judge_started`-as-feed markers) — the
+   side-channel invariant.
+8. `collectStream`: consumes deltas + terminal `done`; returns `done.result`;
+  `onDelta` observes each non-empty delta; throws on a stream with no `done`;
+   a thrown provider error propagates.
+9. `SseFeed` emits `data: <json>\n\n` frames with a sink-stamped ISO `ts`.
+10. No new event/enum/config/schema/`user_version`; `gen:schema` no-diff; SPEC
+    ≤200; CLAUDE Phase 10 note updated (10b landed).
+11. Engine stays the moderator; `protocol/` imports `llm/port.ts` only; roles stay
+    pure; no `orchestrator` module; `contexts.ts` untouched.
+
+## QA checklist (PLAN §5) — 10b
+
+- [ ] `npm run test:run` green; `npx tsc --noEmit` clean.
+- [ ] `npm run gen:schema` → **no diff** (drift meta-test green).
+- [ ] **No new config field** → config meta-test field set unchanged (12); N/A.
+- [ ] **No new event** → N/A by construction (`FeedEvent` is a side-channel type,
+      not an `EVENT_TYPES` member).
+- [ ] **Event-sourcing intact** → schema.ts untouched, `user_version` legitimately
+      unchanged (no DDL/enum); persisted stream byte-identical feed-off-vs-on.
+- [ ] **Visibility intact** → rejected text / RFD / rationale absent from the feed;
+      feed absent from the persisted stream; `contexts.ts` untouched.
+- [ ] Batch path byte-identical when feed off: `runTurn` calls `port.complete`,
+      no `FeedEvent` allocated, pre-10b canned suite green.
+- [ ] `done`-equivalence carries 10a → 10b: the persisted `turn_accepted` from the
+      stream path ≡ the batch path for the same request.
+- [ ] Adversarial refute-lens on: (a) config-theater (N/A — no config), (b)
+      byte-identical-off (the central 10b invariant), (c) rejected-no-leak (the
+      load-bearing visibility decision), (d) RFD/rationale-no-leak, (e)
+      not-persisted (side-channel), (f) roles-pure / engine-is-moderator /
+      no-orchestrator / `protocol/`→`port.ts` only.
+- [ ] Docs: SPEC streaming note (≤200 cap held); CLAUDE Phase 10 reversal note.
+
+## Branch / commit (10b)
+
+Branch `pg-10b-stream-feed` (flat name, PLAN §8). Conventional WIP commit. Do
+**not** mark 10b done or advance `current_phase` — QA (Opus) does that, and only
+ends the loop after 10c.
 
 # Sub-phase 10c — Minimal client UI (spec stub)
 
