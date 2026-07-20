@@ -2,6 +2,8 @@
  * The debate CLI. Subcommands:
  *   run          — run a real debate against PiLlm (spends money) and persist it
  *   resume <id>  — resume a stopped debate against PiLlm (spends money)
+ *   live <topic> — run a debate and stream it live over a local SSE server
+ *                  (spends money); open the printed URL or `curl -N <url>feed`
  *   replay <id>  — reconstruct and print a stored debate's transcript and result
  *   export <id>  — print a stored debate's full event stream as JSON
  *   prune        — delete whole debate streams aged out of retention (operator
@@ -10,8 +12,8 @@
  *                  read-only, pure over the stored streams (--json for machine)
  *
  * A file-backed store (default ./debates.db, --db to override) persists a run so
- * a later replay/export can read it. Only `run`/`resume` touch the network; the
- * read paths and `prune`/`stats` are pure over the stored stream.
+ * a later replay/export can read it. Only `run`/`resume`/`live` touch the network;
+ * the read paths and `prune`/`stats` are pure over the stored stream.
  */
 import { randomUUID } from 'node:crypto';
 import { appendFileSync, readFileSync } from 'node:fs';
@@ -25,6 +27,7 @@ import { runDebate, resumeDebate } from './protocol/engine.js';
 import { PiLlm } from './llm/pi.js';
 import { JsonlObs, NOOP_OBS, RedactingObs, type ObsPort } from './obs/port.js';
 import { NOOP_FEED, SseFeed, type FeedPort } from './obs/feed.js';
+import { serveFeed } from './server/feed-server.js';
 import { openStore } from './store/sqlite.js';
 import { prune, selectForPrune, type RetentionPolicy } from './protocol/retention.js';
 import { parseRedactionPolicy, type RedactionPolicy } from './protocol/redaction.js';
@@ -389,6 +392,60 @@ export async function resumeDebateCommand(
   }
 }
 
+/**
+ * Run a real debate and stream it live over a local SSE server (Phase 10c).
+ * Spends money (real `PiLlm`, like `run`). The server serves a static HTML client
+ * at `/` and the live feed at `/feed`; the debate runs once, on the first `/feed`
+ * connection, with a `FanoutFeed` injected exactly as `--feed` injects an
+ * `SseFeed`. So the persisted stream is byte-identical to a `--feed` run — only
+ * the feed sink differs (HTTP fanout vs stderr/file). The server is a client/
+ * transport bridge: it forwards the engine's `FeedEvent`s and writes nothing to
+ * the store. `--trace` may be combined for the operator trace side channel.
+ */
+export async function runLiveCommand(
+  opts: RunFlags & { topic: string; db?: string; genre?: string; personaA?: string; personaB?: string; port?: string },
+): Promise<{ debate_id: string; state: string }> {
+  const dbPath = opts.db ?? DEFAULT_DB;
+  const genre = opts.genre ?? 'philosophy';
+  const config = validateConfig(flagsToRawConfig(opts));
+  const judgeBody = readFileSync(fileURLToPath(new URL(`../prompts/${genre}/judge.md`, import.meta.url)), 'utf-8');
+  const genreHints = resolveGenreHints(config, genre);
+  const html = readFileSync(fileURLToPath(new URL('../server/feed.html', import.meta.url)), 'utf-8');
+  const port = Number(opts.port ?? '8787');
+  const server = await serveFeed({
+    port,
+    html,
+    run: async (feed) => {
+      const store = openStore(dbPath);
+      try {
+        return await runDebate({
+          store,
+          port: new PiLlm(),
+          obs: buildObs(opts),
+          feed,
+          debateId: randomUUID(),
+          topic: opts.topic,
+          genre,
+          config,
+          personas: {
+            debater_a: loadPersona(opts.personaA ?? 'socrates'),
+            debater_b: loadPersona(opts.personaB ?? 'nietzsche'),
+          },
+          judgePrompt: { path: `prompts/${genre}/judge.md`, body: judgeBody },
+          genreHints,
+        });
+      } finally {
+        store.close();
+      }
+    },
+  });
+  console.error(`live debate: open ${server.url} (or: curl -N ${server.url}feed)`);
+  console.error('WARNING: `live` calls a real LLM and spends money; Ctrl-C to stop early.');
+  const outcome = await server.done;
+  await server.close();
+  return outcome;
+}
+
 function buildCli() {
   const cli = cac('debate');
 
@@ -485,6 +542,75 @@ function buildCli() {
         });
         console.log(`debate ${outcome.debate_id} — ${outcome.state}`);
         console.log(`replay it: npm run debate -- replay ${outcome.debate_id} --db ${opts.db as string}`);
+      } catch (error) {
+        console.error(error instanceof Error ? error.message : String(error));
+        process.exitCode = 1;
+      }
+    });
+
+  cli
+    .command('live <topic>', 'Run a debate and stream it live over a local SSE server (spends money)')
+    .option('--db <path>', 'SQLite file to persist to', { default: DEFAULT_DB })
+    .option('--genre <genre>', 'Genre (selects the judge prompt set)', { default: 'philosophy' })
+    .option('--persona-a <slug>', 'Debater A persona slug', { default: 'socrates' })
+    .option('--persona-b <slug>', 'Debater B persona slug', { default: 'nietzsche' })
+    .option('--port <n>', 'HTTP port for the live feed server', { default: '8787' })
+    .option('--max-rounds <n>', 'Override max_rounds')
+    .option('--max-retries <n>', 'Override max_retries_per_turn')
+    .option('--turn-timeout-ms <n>', 'Override turn_timeout_ms')
+    .option('--max-turn-length <n>', 'Override max_turn_length')
+    .option('--no-judge', 'Disable the judge (no RFD)')
+    .option('--judge-count <n>', 'Panel size: number of judges (judge_count; default 1 = single judge)')
+    .option('--moderator-enabled', 'Enable the moderator LLM stall-detection layer (moderator_enabled)')
+    .option('--question-round', 'After a detected stall, let the moderator inject a curveball question (question_round_enabled; requires --moderator-enabled)')
+    .option('--genre-hints', 'Append the per-genre hint to debater + judge prompts (genre_hints_enabled)')
+    .option('--strict-core-text-only', 'Restrict each side to its core source material (strict_core_text_only)')
+    .option('--apply-modern-context', 'Frame each side\'s arguments for a present-day reader (apply_modern_context)')
+    .option('--model-debater-a <m>', 'Override debater_a model')
+    .option('--model-debater-b <m>', 'Override debater_b model')
+    .option('--model-judge <m>', 'Override judge model')
+    .option('--model-moderator <m>', 'Override moderator model (moderator stall-detection calls)')
+    .option('--trace', 'Emit JSON-lines engine trace to stderr alongside the live feed (operator side channel)')
+    .option('--trace-file <path>', 'Write the JSON-lines engine trace to a file instead of stderr')
+    .option('--redact-file <path>', 'Mask sensitive content in the trace via a RedactionPolicy JSON file (requires --trace)')
+    .action(async (topic: string, opts: Record<string, unknown>) => {
+      const t = topic === undefined || topic === null ? '' : String(topic);
+      if (t.length === 0) {
+        console.error('error: <topic> is required');
+        process.exitCode = 1;
+        return;
+      }
+      try {
+        const outcome = await runLiveCommand({
+          topic: t,
+          db: opts.db as string | undefined,
+          genre: opts.genre as string | undefined,
+          personaA: opts.personaA as string | undefined,
+          personaB: opts.personaB as string | undefined,
+          port: opts.port as string | undefined,
+          maxRounds: opts.maxRounds as string | undefined,
+          maxRetries: opts.maxRetries as string | undefined,
+          turnTimeoutMs: opts.turnTimeoutMs as string | undefined,
+          maxTurnLength: opts.maxTurnLength as string | undefined,
+          judge: opts.judge as boolean | undefined,
+          judgeCount: opts.judgeCount as string | undefined,
+          moderatorEnabled: opts.moderatorEnabled as boolean | undefined,
+          questionRound: opts.questionRound as boolean | undefined,
+          genreHints: opts.genreHints as boolean | undefined,
+          strictCoreTextOnly: opts.strictCoreTextOnly as boolean | undefined,
+          applyModernContext: opts.applyModernContext as boolean | undefined,
+          modelDebaterA: opts.modelDebaterA as string | undefined,
+          modelDebaterB: opts.modelDebaterB as string | undefined,
+          modelJudge: opts.modelJudge as string | undefined,
+          modelModerator: opts.modelModerator as string | undefined,
+          trace: opts.trace as boolean | undefined,
+          traceFile: opts.traceFile as string | undefined,
+          redactFile: opts.redactFile as string | undefined,
+        });
+        console.log(`debate ${outcome.debate_id} — ${outcome.state}`);
+        if (outcome.debate_id) {
+          console.log(`replay it: npm run debate -- replay ${outcome.debate_id} --db ${opts.db as string}`);
+        }
       } catch (error) {
         console.error(error instanceof Error ? error.message : String(error));
         process.exitCode = 1;

@@ -190,8 +190,18 @@ accepted-turn-only holds for the live view); judge/moderator calls are lifecycle
 status-only in the feed (RFD/rationale never streamed); the persisted stream is
 byte-identical to the batch run (10a `done`-equivalence), `feed.enabled` is the
 sole complete-vs-stream trigger (off = byte-identical `complete`), and there is no
-new event/config/schema/`user_version` change or persistence/visibility effect;
-the client UI (10c) remains.)
+new event/config/schema/`user_version` change or persistence/visibility effect.
+The minimal client UI — a stdlib `node:http` SSE bridge (`src/server/feed-server.ts`
+`FanoutFeed` + `createFeedServer`/`serveFeed`, no framework, no new dependency) that
+fans the 10b `FeedEvent`s out to connected HTTP responses as the identical `feedFrame`,
+plus a static vanilla-`EventSource` HTML page (`src/server/feed.html`, no build) and a
+`debate live <topic>` CLI command — landed in Phase 10c: it is a client/transport
+bridge, not debate state (it forwards engine feed events unchanged and writes nothing
+to the store), so the 10b visibility invariants carry through verbatim, the persisted
+stream is byte-identical to a `--feed` run (only the sink differs), and there is no
+new event/config/schema/`user_version` change or persistence/visibility effect. All
+three streaming sub-phases (10a/10b/10c) are QA-green; the post-gate loop terminates
+SUCCESS here.)
 
 ## Stack and commands
 

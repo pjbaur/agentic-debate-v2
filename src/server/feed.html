@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>agentic-debate — live feed</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --a: #4a90d9;
+        --b: #d9764a;
+        --dim: #888;
+        --line: #3333;
+      }
+      body {
+        font-family: system-ui, -apple-system, sans-serif;
+        max-width: 52rem;
+        margin: 0 auto;
+        padding: 1.25rem;
+        line-height: 1.5;
+      }
+      header h1 { font-size: 1.3rem; margin: 0 0 0.25rem; }
+      header .meta { color: var(--dim); font-size: 0.85rem; margin-bottom: 1rem; }
+      #status { font-weight: 600; margin: 0.5rem 0; }
+      .turn { border-left: 3px solid var(--line); padding: 0.4rem 0 0.4rem 0.9rem; margin: 0.6rem 0; }
+      .turn.a { border-left-color: var(--a); }
+      .turn.b { border-left-color: var(--b); }
+      .turn .speaker { font-weight: 600; font-size: 0.8rem; text-transform: uppercase; }
+      .turn.a .speaker { color: var(--a); }
+      .turn.b .speaker { color: var(--b); }
+      .turn .text { white-space: pre-wrap; }
+      .marker { color: var(--dim); font-size: 0.82rem; }
+      .marker.event { font-family: ui-monospace, monospace; }
+      details summary { cursor: pointer; color: var(--dim); font-size: 0.82rem; margin-top: 1rem; }
+      #log { font-family: ui-monospace, monospace; font-size: 0.75rem; white-space: pre-wrap; }
+      .rejected { color: #c33; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1 id="topic">awaiting debate…</h1>
+      <div class="meta" id="meta"></div>
+      <div id="status">connecting…</div>
+    </header>
+
+    <main id="transcript"></main>
+
+    <details>
+      <summary>raw event log</summary>
+      <div id="log"></div>
+    </details>
+
+    <script>
+      // A minimal, framework-free client for the 10c live feed. Opens an SSE
+      // stream at /feed (served by feed-server.ts) and renders each FeedEvent.
+      // FeedEvent = TraceEvent | {kind:'turn_delta',...}; lifecycle kinds mirror
+      // the engine's obs trace; turn_delta carries accepted-turn text (a rejected
+      // attempt's deltas are discarded before any feed emit, so the live view
+      // honors accepted-turn-only visibility — SPEC §5 — for the client too).
+      const SPEAKER = { debater_a: 'debater a', debater_b: 'debater b' };
+      const topicEl = document.getElementById('topic');
+      const metaEl = document.getElementById('meta');
+      const statusEl = document.getElementById('status');
+      const transcriptEl = document.getElementById('transcript');
+      const logEl = document.getElementById('log');
+
+      // The in-progress turn block per speaker; turn_delta appends to it.
+      const blocks = { debater_a: null, debater_b: null };
+      function blockFor(roleKey) {
+        if (blocks[roleKey]) return blocks[roleKey];
+        const turn = document.createElement('div');
+        turn.className = `turn ${roleKey === 'debater_a' ? 'a' : 'b'}`;
+        const speaker = document.createElement('div');
+        speaker.className = 'speaker';
+        speaker.textContent = SPEAKER[roleKey] ?? roleKey;
+        const text = document.createElement('div');
+        text.className = 'text';
+        turn.appendChild(speaker);
+        turn.appendChild(text);
+        transcriptEl.appendChild(turn);
+        blocks[roleKey] = { turn, text };
+        return blocks[roleKey];
+      }
+      function marker(text, cls = 'marker') {
+        const el = document.createElement('div');
+        el.className = cls;
+        el.textContent = text;
+        transcriptEl.appendChild(el);
+      }
+      function logEvent(ev) {
+        const line = document.createElement('div');
+        line.className = 'event';
+        line.textContent = `${ev.kind} ${JSON.stringify(ev).replace(/^\{|\}$/g, '')}`;
+        logEl.appendChild(line);
+      }
+
+      function onEvent(ev) {
+        logEvent(ev);
+        switch (ev.kind) {
+          case 'debate_started':
+            topicEl.textContent = ev.topic;
+            metaEl.textContent = `genre: ${ev.genre} · debate ${ev.debate_id}`;
+            statusEl.textContent = 'live';
+            break;
+          case 'debate_resumed':
+            statusEl.textContent = `resumed (from ${ev.from_state})`;
+            break;
+          case 'round_started':
+            marker(`— round ${ev.round} —`);
+            break;
+          case 'round_completed':
+            marker(`round ${ev.round} complete`);
+            break;
+          case 'turn_started':
+            // Open (or reuse) the speaker's block; deltas append to its text.
+            blockFor(ev.role_key);
+            break;
+          case 'turn_delta': {
+            const { text } = blockFor(ev.role_key);
+            text.textContent += ev.text;
+            break;
+          }
+          case 'turn_accepted':
+            marker(`${SPEAKER[ev.role_key] ?? ev.role_key} turn accepted`);
+            break;
+          case 'turn_rejected':
+            marker(
+              `${SPEAKER[ev.role_key] ?? ev.role_key} turn rejected (${ev.rejection_reason_code})`,
+              'marker rejected',
+            );
+            break;
+          case 'judge_started':
+            marker('judge evaluating…');
+            break;
+          case 'judge_completed':
+            marker(ev.ok ? 'judge done' : `judge failed (${ev.error_kind ?? '?'})`);
+            break;
+          case 'moderator_started':
+            marker('moderator: checking for stall…');
+            break;
+          case 'moderator_completed':
+            marker(ev.stalled ? 'moderator: stall detected' : 'moderator: no stall');
+            break;
+          case 'curveball_started':
+            marker(`moderator: question for ${SPEAKER[ev.role_key] ?? ev.role_key}…`);
+            break;
+          case 'curveball_completed':
+            marker(ev.injected ? 'moderator: question injected' : 'moderator: no question');
+            break;
+          case 'debate_completed':
+            statusEl.textContent = `completed (${ev.usage_summary?.llm_call_count ?? '?'} calls)`;
+            break;
+          case 'debate_failed':
+            statusEl.textContent = `failed: ${ev.reason}`;
+            break;
+          case 'debate_aborted':
+            statusEl.textContent = `aborted: ${ev.reason}`;
+            break;
+          default:
+            marker(`(${ev.kind})`);
+        }
+      }
+
+      const es = new EventSource('/feed');
+      es.onmessage = (msg) => {
+        try {
+          onEvent(JSON.parse(msg.data));
+        } catch {
+          /* ignore a malformed frame; the next one renders fine */
+        }
+      };
+      es.onerror = () => {
+        statusEl.textContent = statusEl.textContent.includes('completed')
+          ? statusEl.textContent
+          : 'stream closed';
+      };
+    </script>
+  </body>
+</html>
