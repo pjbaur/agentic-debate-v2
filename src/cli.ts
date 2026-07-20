@@ -101,7 +101,9 @@ export function formatReplay(r: DebateReplay): string {
     lines.push('no RFD (judge disabled or not reached)');
   }
   if (r.usage_summary) {
-    lines.push('', `usage: ${r.usage_summary.llm_call_count} calls, ${r.usage_summary.total.input_tokens} in / ${r.usage_summary.total.output_tokens} out tokens`);
+    const cost = r.usage_summary.total.cost;
+    const costStr = typeof cost === 'number' ? `, $${cost} cost` : '';
+    lines.push('', `usage: ${r.usage_summary.llm_call_count} calls, ${r.usage_summary.total.input_tokens} in / ${r.usage_summary.total.output_tokens} out tokens${costStr}`);
   }
   return lines.join('\n');
 }

@@ -45,7 +45,7 @@ describe('engine trace — full happy path', () => {
     expect(started).toMatchObject({ kind: 'debate_started', topic: 'T', genre: 'philosophy' });
     const ta = events.find((e) => e.kind === 'turn_accepted') as Extract<TraceEvent, { kind: 'turn_accepted' }>;
     expect(ta.role_key).toBe('debater_a');
-    expect(ta.usage).toEqual({ input_tokens: 0, output_tokens: 0 });
+    expect(ta.usage).toEqual({ input_tokens: 0, output_tokens: 0, cost: null });
     const jc = events.find((e) => e.kind === 'judge_completed') as Extract<TraceEvent, { kind: 'judge_completed' }>;
     expect(jc.ok).toBe(true);
   });

@@ -1,5 +1,5 @@
 import { DEBATER_ROLE_KEYS, type DebateState, type DebaterRoleKey } from '../events/enums.js';
-import type { ConfigSnapshot, DebateStartedPayload, PersonaSnapshot } from '../events/types.js';
+import type { ConfigSnapshot, DebateStartedPayload, PersonaSnapshot, UsageTotals } from '../events/types.js';
 import type { LlmPort } from '../llm/port.js';
 import { NOOP_OBS, type ObsPort } from '../obs/port.js';
 import type { SqliteStore } from '../store/sqlite.js';
@@ -248,11 +248,17 @@ async function runTurn(
     });
 
     let text: string;
-    let turnUsage: { input_tokens: number; output_tokens: number };
+    let turnUsage: UsageTotals;
     try {
       const result = await runWithDeadline(port.complete(request), config.turn_timeout_ms);
       text = result.text;
-      turnUsage = result.usage;
+      // Single normalization site: a port that omits cost (CannedLlm, or any
+      // unpriced model) becomes an explicit null at the event boundary.
+      turnUsage = {
+        input_tokens: result.usage.input_tokens,
+        output_tokens: result.usage.output_tokens,
+        cost: result.usage.cost ?? null,
+      };
     } catch (error) {
       if (error instanceof TurnTimeoutError) {
         usage.recordCallOnly();

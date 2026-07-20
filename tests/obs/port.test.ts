@@ -20,7 +20,7 @@ describe('JsonlObs', () => {
     const obs = new JsonlObs((line) => lines.push(line));
 
     obs.trace({ kind: 'debate_started', debate_id: 'd1', topic: 't', genre: 'philosophy' });
-    obs.trace({ kind: 'turn_accepted', debate_id: 'd1', round: 1, role_key: 'debater_a', attempt: 1, usage: { input_tokens: 3, output_tokens: 4 } });
+    obs.trace({ kind: 'turn_accepted', debate_id: 'd1', round: 1, role_key: 'debater_a', attempt: 1, usage: { input_tokens: 3, output_tokens: 4, cost: null } });
 
     expect(lines).toHaveLength(2);
     expect(lines[0]?.endsWith('\n')).toBe(true);
@@ -36,7 +36,7 @@ describe('JsonlObs', () => {
 
     expect(second.kind).toBe('turn_accepted');
     expect(second.attempt).toBe(1);
-    expect(second.usage).toEqual({ input_tokens: 3, output_tokens: 4 });
+    expect(second.usage).toEqual({ input_tokens: 3, output_tokens: 4, cost: null });
     expect(second).not.toHaveProperty('text'); // metadata only — no turn text
   });
 

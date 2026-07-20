@@ -77,6 +77,41 @@ describe('runDebate — happy path', () => {
     expect(summary.total.input_tokens).toBe(42);
   });
 
+  it('threads scripted per-call cost into turn_accepted and the usage summary', async () => {
+    const port = new CannedLlm({
+      debater_a: [{ text: 'A', usage: { input_tokens: 10, output_tokens: 5, cost: 0.1 } }],
+      debater_b: [{ text: 'B', usage: { input_tokens: 12, output_tokens: 6, cost: 0.2 } }],
+      judge: [{ text: RFD, usage: { input_tokens: 20, output_tokens: 8, cost: 0.05 } }],
+    });
+    await runDebate(baseParams(store, port));
+    const accepted = store.readStream('d1').filter((e) => e.event_type === 'turn_accepted');
+    expect(accepted).toHaveLength(2);
+    // turn_accepted carries the per-call cost verbatim.
+    expect((accepted[0]?.payload as { usage: { cost: number } }).usage.cost).toBe(0.1);
+    expect((accepted[1]?.payload as { usage: { cost: number } }).usage.cost).toBe(0.2);
+    const completed = store.readStream('d1').find((e) => e.event_type === 'debate_completed');
+    const summary = (completed?.payload as { usage_summary: { total: { cost: number }; by_role: { judge: { cost: number } } } }).usage_summary;
+    // total cost sums all three roles (debater + judge); judge cost has no
+    // turn_accepted but still enters the summary.
+    expect(summary.total.cost).toBeCloseTo(0.35, 10);
+    expect(summary.by_role.judge.cost).toBeCloseTo(0.05, 10);
+  });
+
+  it('normalizes a port that omits cost to null on turn_accepted and 0 in the summary', async () => {
+    // CannedLlm with no scripted cost mirrors a fixture/unpriced port.
+    const port = new CannedLlm({
+      debater_a: [{ text: 'A', usage: { input_tokens: 10, output_tokens: 5 } }],
+      debater_b: [{ text: 'B', usage: { input_tokens: 12, output_tokens: 6 } }],
+      judge: [{ text: RFD, usage: { input_tokens: 20, output_tokens: 8 } }],
+    });
+    await runDebate(baseParams(store, port));
+    const accepted = store.readStream('d1').filter((e) => e.event_type === 'turn_accepted');
+    expect((accepted[0]?.payload as { usage: { cost: number | null } }).usage.cost).toBeNull();
+    const completed = store.readStream('d1').find((e) => e.event_type === 'debate_completed');
+    const summary = (completed?.payload as { usage_summary: { total: { cost: number } } }).usage_summary;
+    expect(summary.total.cost).toBe(0);
+  });
+
   it('runs exactly max_rounds rounds', async () => {
     const port = new CannedLlm({
       debater_a: [{ text: 'A1' }, { text: 'A2' }],

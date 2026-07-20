@@ -39,7 +39,9 @@ only; a resolved item is deleted, not annotated).
 - `rejection_reason_code` and `error_kind` are typed enums, never string matches.
 - Evaluation: three KPIs (Clash, Impact, Framework Integrity), each 1–5,
   unweighted sum.
-- No cost field anywhere. No module named `orchestrator`.
+- `usage` carries a nullable `cost` (USD, from the provider's computed total;
+  `null` when unpriced). This reverses the old "no cost field" rule (Phase 2).
+  No module named `orchestrator`.
 - Observability is a side channel, not debate state: an `ObsPort` is injected
   like the `LlmPort` (never a config field, never snapshotted into an event).
   Traces are metadata only, are never persisted, and never reach debater/judge
@@ -47,7 +49,7 @@ only; a resolved item is deleted, not annotated).
 
 ## Scope (post-gate, NOT in the core)
 
-Moderator LLM, cost/pricing, redaction, retention, stats/rollups, extension
+Moderator LLM, redaction, retention, stats/rollups, extension
 flags, a second genre, multi-judge, streaming UI. Do not add any of these
 without an explicit decision. (Observability landed in the core as a read
 side-channel — Phase 1.)

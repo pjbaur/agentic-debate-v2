@@ -13,10 +13,16 @@ export interface CompletionRequest {
   prompt: string;
 }
 
-/** The result of a completion. Token counts only — no cost anywhere in core. */
+/**
+ * The result of a completion. Token counts plus an optional cost. `cost` is the
+ * USD total the provider already computed (pi-ai's `usage.cost.total`); it is
+ * optional here so fixture ports (CannedLlm) and any unpriced model can omit it,
+ * and the engine normalizes the omission to an explicit `null` at the event
+ * boundary. Reverses the prior "no cost anywhere in core" convention (Phase 2).
+ */
 export interface CompletionResult {
   text: string;
-  usage: { input_tokens: number; output_tokens: number };
+  usage: { input_tokens: number; output_tokens: number; cost?: number | null };
 }
 
 /**

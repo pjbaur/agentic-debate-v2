@@ -36,6 +36,11 @@ describe('CannedLlm', () => {
     expect((await llm.complete(req('judge'))).usage).toEqual({ input_tokens: 9, output_tokens: 4 });
   });
 
+  it('passes through a scripted cost when supplied', async () => {
+    const llm = new CannedLlm({ judge: [{ text: 'x', usage: { input_tokens: 9, output_tokens: 4, cost: 0.0123 } }] });
+    expect((await llm.complete(req('judge'))).usage).toEqual({ input_tokens: 9, output_tokens: 4, cost: 0.0123 });
+  });
+
   it('throws when a role has no more scripted responses', async () => {
     const llm = new CannedLlm({ debater_a: [{ text: 'only' }] });
     await llm.complete(req('debater_a'));

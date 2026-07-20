@@ -10,11 +10,11 @@ function ev(event_type: string, payload: unknown, seq: number): StoredEvent {
 describe('rebuildUsage', () => {
   it('seeds exactly from the last terminal event summary', () => {
     const summary = {
-      total: { input_tokens: 42, output_tokens: 19 },
+      total: { input_tokens: 42, output_tokens: 19, cost: 0.4 },
       by_role: {
-        debater_a: { input_tokens: 10, output_tokens: 5 },
-        debater_b: { input_tokens: 12, output_tokens: 6 },
-        judge: { input_tokens: 20, output_tokens: 8 },
+        debater_a: { input_tokens: 10, output_tokens: 5, cost: 0.1 },
+        debater_b: { input_tokens: 12, output_tokens: 6, cost: 0.2 },
+        judge: { input_tokens: 20, output_tokens: 8, cost: 0.1 },
       },
       llm_call_count: 3,
     };
@@ -33,7 +33,7 @@ describe('rebuildUsage', () => {
       ev('turn_rejected', { role_key: 'debater_b', round: 1, attempt: 1, rejection_reason_code: 'empty_output' }, 4),
     ];
     const s = rebuildUsage(events).summary();
-    expect(s.by_role.debater_a).toEqual({ input_tokens: 10, output_tokens: 5 });
+    expect(s.by_role.debater_a).toEqual({ input_tokens: 10, output_tokens: 5, cost: 0 });
     expect(s.llm_call_count).toBe(2); // one accepted + one rejected call
   });
 
@@ -57,7 +57,7 @@ describe('rebuildUsage', () => {
     ];
     const s = rebuildUsage(events).summary();
     expect(s.llm_call_count).toBe(3); // 2 seeded + 1 post-terminal accepted turn
-    expect(s.by_role.debater_a).toEqual({ input_tokens: 15, output_tokens: 9 }); // 5+10, 5+4
+    expect(s.by_role.debater_a).toEqual({ input_tokens: 15, output_tokens: 9, cost: 0 }); // 5+10, 5+4
   });
 });
 

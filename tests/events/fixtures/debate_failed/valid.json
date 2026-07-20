@@ -2,11 +2,11 @@
   {
     "reason": "retry_exhausted: debater_a round 2 exceeded max_retries_per_turn=2",
     "usage_summary": {
-      "total": { "input_tokens": 300, "output_tokens": 100 },
+      "total": { "input_tokens": 300, "output_tokens": 100, "cost": 0.3 },
       "by_role": {
-        "debater_a": { "input_tokens": 200, "output_tokens": 60 },
-        "debater_b": { "input_tokens": 100, "output_tokens": 40 },
-        "judge": { "input_tokens": 0, "output_tokens": 0 }
+        "debater_a": { "input_tokens": 200, "output_tokens": 60, "cost": 0.2 },
+        "debater_b": { "input_tokens": 100, "output_tokens": 40, "cost": 0.1 },
+        "judge": { "input_tokens": 0, "output_tokens": 0, "cost": 0 }
       },
       "llm_call_count": 5
     }

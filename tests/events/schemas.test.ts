@@ -26,13 +26,29 @@ describe('EVENT_PAYLOAD_SCHEMAS', () => {
       role_key: 'debater_a',
       round: 1,
       text: 'Virtue is knowledge.',
-      usage: { input_tokens: 100, output_tokens: 50 },
+      usage: { input_tokens: 100, output_tokens: 50, cost: 0.02 },
     };
     expect(Value.Check(EVENT_PAYLOAD_SCHEMAS.turn_accepted, payload)).toBe(true);
   });
 
-  it('rejects a turn_accepted payload carrying a cost field', () => {
-    // The core has no cost anywhere. A closed schema is what enforces it.
+  it('accepts a turn_accepted usage with a null cost (unpriced/fixture)', () => {
+    const payload = {
+      role_key: 'debater_a', round: 1, text: 't',
+      usage: { input_tokens: 1, output_tokens: 1, cost: null },
+    };
+    expect(Value.Check(EVENT_PAYLOAD_SCHEMAS.turn_accepted, payload)).toBe(true);
+  });
+
+  it('rejects a turn_accepted usage with a negative or non-nullable cost', () => {
+    const base = { role_key: 'debater_a' as const, round: 1, text: 't' };
+    expect(Value.Check(EVENT_PAYLOAD_SCHEMAS.turn_accepted,
+      { ...base, usage: { input_tokens: 1, output_tokens: 1, cost: -0.01 } })).toBe(false);
+    expect(Value.Check(EVENT_PAYLOAD_SCHEMAS.turn_accepted,
+      { ...base, usage: { input_tokens: 1, output_tokens: 1, cost: '0.01' } })).toBe(false);
+  });
+
+  it('rejects a turn_accepted payload carrying an unknown cost_usd field', () => {
+    // The cost field is `cost`, not `cost_usd`. A closed schema rejects the typo.
     const payload = {
       role_key: 'debater_a',
       round: 1,
