@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { openStore, type SqliteStore } from '@/store/sqlite.js';
 import { runDebate } from '@/protocol/engine.js';
 import { CannedLlm } from '@/llm/canned.js';
-import { flagsToRawConfig, formatReplay, runReplay, runExport, resumeDebateCommand, buildObs, runPrune, pruneFlagsToPolicy, loadRedactionPolicyFile } from '@/cli.js';
+import { flagsToRawConfig, formatReplay, runReplay, runExport, resumeDebateCommand, buildObs, runPrune, pruneFlagsToPolicy, loadRedactionPolicyFile, formatStats, runStats } from '@/cli.js';
 import type { ConfigSnapshot, PersonaSnapshot } from '@/events/types.js';
 import type { DebateReplay } from '@/replay/reconstruct.js';
 
@@ -308,5 +308,113 @@ describe('runPrune against a seeded multi-debate file store', () => {
   it('refuses to run with no policy knob (no wipe)', () => {
     expect(() => runPrune(dbPath, {}, Date.now(), false)).toThrow(/max-age-ms or --max-count/);
     expect(() => runPrune(dbPath, {}, Date.now(), true)).toThrow(/max-age-ms or --max-count/);
+  });
+});
+
+describe('formatStats', () => {
+  it('renders a populated rollup with counts, wins, mean KPI, and totals', () => {
+    const out = formatStats({
+      debates: 3,
+      by_state: { pending: 0, running: 0, completed: 2, aborted: 1, failed: 0 },
+      adjudicated: 2,
+      judge_failed: 0,
+      wins: { debater_a: 1, debater_b: 1, draw: 0 },
+      mean_kpi: {
+        debater_a: { clash: 3, impact: 2.5, framework_integrity: 3.5 },
+        debater_b: { clash: 4, impact: 4.5, framework_integrity: 3.5 },
+      },
+      accepted_turns: 7,
+      total_cost: 0.5,
+      total_input_tokens: 300,
+      total_output_tokens: 110,
+      total_llm_calls: 9,
+    });
+    expect(out).toContain('stats — 3 debate');
+    expect(out).toContain('completed=2 aborted=1');
+    expect(out).toContain('wins: debater_a=1 debater_b=1 draw=0');
+    expect(out).toContain('mean KPI');
+    expect(out).toContain('$0.50 cost');
+  });
+
+  it('notes "none adjudicated" when mean_kpi is null', () => {
+    const out = formatStats({
+      debates: 0,
+      by_state: { pending: 0, running: 0, completed: 0, aborted: 0, failed: 0 },
+      adjudicated: 0,
+      judge_failed: 0,
+      wins: { debater_a: 0, debater_b: 0, draw: 0 },
+      mean_kpi: null,
+      accepted_turns: 0,
+      total_cost: 0,
+      total_input_tokens: 0,
+      total_output_tokens: 0,
+      total_llm_calls: 0,
+    });
+    expect(out).toContain('none adjudicated');
+    expect(out).toContain('$0 cost');
+  });
+});
+
+describe('runStats against a seeded multi-debate file store', () => {
+  let dir: string;
+  let dbPath: string;
+
+  beforeEach(async () => {
+    dir = mkdtempSync(join(tmpdir(), 'debate-cli-stats-'));
+    dbPath = join(dir, 'debates.db');
+    // Two adjudicated debates with different scripted RFDs (a-wins, b-wins),
+    // plus one judge-disabled debate (no RFD). created_at spaced for stable order.
+    const rfdA = JSON.stringify({ debater_a: { clash: 5, impact: 5, framework_integrity: 5 }, debater_b: { clash: 1, impact: 1, framework_integrity: 1 }, rationale: 'a' });
+    const rfdB = JSON.stringify({ debater_a: { clash: 1, impact: 1, framework_integrity: 1 }, debater_b: { clash: 5, impact: 5, framework_integrity: 5 }, rationale: 'b' });
+    const seed: Array<{ id: string; rfd: string | null }> = [
+      { id: 'a-win', rfd: rfdA },
+      { id: 'b-win', rfd: rfdB },
+      { id: 'no-judge', rfd: null },
+    ];
+    for (const { id, rfd } of seed) {
+      const store: SqliteStore = openStore(dbPath);
+      const judgeScript = rfd === null ? [] : [{ text: rfd }];
+      const port = new CannedLlm({ debater_a: [{ text: 'A.' }], debater_b: [{ text: 'B.' }], judge: judgeScript });
+      const config: ConfigSnapshot = rfd === null ? { ...CONFIG, judge_enabled: false } : CONFIG;
+      await runDebate({
+        store, port, debateId: id, topic: 'T', genre: 'philosophy', config,
+        personas: { debater_a: P('Socrates'), debater_b: P('Nietzsche') },
+        judgePrompt: { path: 'prompts/philosophy/judge.md', body: 'You are the judge.' },
+      });
+      store.close();
+      await new Promise((r) => setTimeout(r, 10));
+    }
+  });
+
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  it('prints a human rollup over all three debates', () => {
+    const out = runStats(dbPath);
+    expect(out).toContain('stats — 3 debate');
+    expect(out).toContain('completed=3');
+    expect(out).toContain('adjudicated: 2');
+    expect(out).toContain('wins: debater_a=1 debater_b=1 draw=0');
+  });
+
+  it('--json round-trips the same structured Stats', () => {
+    const parsed = JSON.parse(runStats(dbPath, { json: true })) as { debates: number; wins: { debater_a: number; debater_b: number; draw: number }; adjudicated: number; mean_kpi: unknown };
+    expect(parsed.debates).toBe(3);
+    expect(parsed.adjudicated).toBe(2);
+    expect(parsed.wins).toEqual({ debater_a: 1, debater_b: 1, draw: 0 });
+    expect(parsed.mean_kpi).not.toBeNull();
+  });
+
+  it('is read-only: every debate still exports after stats runs', () => {
+    runStats(dbPath);
+    for (const id of ['a-win', 'b-win', 'no-judge']) {
+      expect(() => runExport(dbPath, id)).not.toThrow();
+    }
+  });
+
+  it('rolls up an empty store to zero debates', () => {
+    const empty = join(dir, 'empty.db');
+    const out = runStats(empty);
+    expect(out).toContain('stats — 0 debate');
+    expect(out).toContain('none adjudicated');
   });
 });

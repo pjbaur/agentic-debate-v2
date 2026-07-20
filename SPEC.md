@@ -34,7 +34,7 @@ it.
   channel: traces never persist as debate events and never reach debater/judge
   contexts.
 - **CLI** (`src/cli.ts`) — `run` (real; `--trace` / `--trace-file`), `resume
-  <id>`, `replay <id>`, `export <id>`.
+  <id>`, `replay <id>`, `export <id>`, `stats` (`--json`).
 
 ## 3. Personas and genre
 
@@ -151,9 +151,8 @@ Hard rules for this seam:
 
 ## 12. Out of scope (post-gate, separate decisions)
 
-Moderator LLM, stats/rollups, extension
-flags, a second genre, multi-judge, streaming UI. None are precluded; none are
-built.
+Moderator LLM, extension flags, a second genre, multi-judge, streaming UI — not
+precluded, not built.
 
 ## 13. Retention (post-gate, now built)
 
@@ -182,15 +181,19 @@ via `debate export --redact-file <path>`; `--redact-file` beside `--trace` masks
 the trace the same way.
 
 - **No mutation.** Masking builds a *copy*; the stored stream is byte-identical
-  before and after a masked export, and no write path is touched (not even
-  `transact`). The transform only replaces matched substrings — it never
-  synthesizes or restores content. Off by default: an export with no
-  `--redact-file` equals the pre-redaction output.
+  and no write path (not even `transact`) is touched — it only replaces matched
+  substrings. Off by default: no `--redact-file` equals the pre-redaction output.
 - **Payload leaves only.** Masking recurses each event's `payload` strings;
-  structural fields (`debate_id`/`sequence_number`/`event_type`/`actor_type`/
-  `actor_id`/`created_at`) are identifiers, not content, and stay intact.
-- **Operator policy, not config; not an event.** `redaction` is the parameter set
-  of the export/trace action, NOT a `ConfigSnapshot` field. There is no
-  `content_redacted` event; no event type, enum, schema, or `user_version`
-  change is introduced (`gen:schema` no diff). The obs trace already carries
-  metadata only, so masking its `topic` is the sole leak surface it closes.
+  structural fields (`debate_id`/`sequence_number`/`event_type`/`actor_type`/`actor_id`/`created_at`) are identifiers, not content, and stay intact.
+- **Operator policy, not config; not an event.** `redaction` is NOT a
+  `ConfigSnapshot` field. There is no `content_redacted` event; no event type,
+  enum, schema, or `user_version` change (`gen:schema` no diff). The obs trace
+  carries metadata only, so masking its `topic` is the sole leak surface.
+
+## 15. Stats / rollups (post-gate, now built)
+
+`debate stats [--json]` — read-only cross-debate rollup over `readStream` (pure
+read-side like replay/export; never `transact`, never mutates): counts by state;
+per-role-slot wins/draws over recorded-RFD debates (higher unweighted KPI sum
+wins, equal sums draw); mean KPI per debater; total turns; and cost/token/call
+totals (null cost → 0). Winner is read-time derived — no `winner`/`stats` field, config, or schema change.
