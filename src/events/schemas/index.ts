@@ -26,6 +26,11 @@ export const DebateStartedSchema = Type.Object(
       { path: Type.String({ minLength: 1 }), body: Type.String({ minLength: 1 }) },
       closed,
     ),
+    /** The per-genre hint body snapshotted when `genre_hints_enabled` was on at
+     *  start (Phase 6); `null` when the flag was off. Mirrors `judge_prompt`:
+     *  a later edit to `prompts/<genre>/hints.md` cannot change what a past or
+     *  resumed debate saw. */
+    genre_hints: Type.Union([Type.String({ minLength: 1 }), Type.Null()]),
   },
   closed,
 );

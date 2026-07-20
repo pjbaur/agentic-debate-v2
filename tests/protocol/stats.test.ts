@@ -24,7 +24,7 @@ function ev(
 }
 
 const PERSONA = { slug: 's', version: 'v', name: 'S', genre: 'philosophy', context: 'c', principles: ['p'], prompt: 'You are S.' };
-const CONFIG = { max_rounds: 1, max_retries_per_turn: 1, turn_timeout_ms: 1000, max_turn_length: 4000, judge_enabled: true, model: { debater_a: 'm', debater_b: 'm', judge: 'm' } };
+const CONFIG = { max_rounds: 1, max_retries_per_turn: 1, turn_timeout_ms: 1000, max_turn_length: 4000, judge_enabled: true, genre_hints_enabled: false, model: { debater_a: 'm', debater_b: 'm', judge: 'm' } };
 
 function started(id: string, topic = 'T', genre = 'philosophy'): StoredEvent {
   return ev(id, 'debate_started', {
@@ -33,6 +33,7 @@ function started(id: string, topic = 'T', genre = 'philosophy'): StoredEvent {
     config: CONFIG,
     personas: { debater_a: { ...PERSONA, slug: 'a', name: 'A' }, debater_b: { ...PERSONA, slug: 'b', name: 'B' } },
     judge_prompt: { path: 'prompts/philosophy/judge.md', body: 'judge' },
+    genre_hints: null,
   });
 }
 

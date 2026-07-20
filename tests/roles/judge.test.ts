@@ -24,6 +24,18 @@ describe('buildJudgeRequest', () => {
     expect(req.prompt).toContain('"Socrates" is debater_a');
     expect(req.prompt).toContain('"Nietzsche" is debater_b');
   });
+
+  it('appends a non-empty genre hint to the system prompt (genre_hints_enabled)', () => {
+    const req = buildJudgeRequest({ judgeSystem: 'You are the judge.', topic: 'T', transcript: 'X', debaterNames: { debater_a: 'A', debater_b: 'B' }, model: 'm', genreHints: 'Prefer evidence.' });
+    expect(req.system).toBe('You are the judge.\n\nPrefer evidence.');
+  });
+
+  it('leaves the system prompt byte-identical when the hint is null/empty', () => {
+    for (const genreHints of [null, undefined, '', '   '] as (string | null | undefined)[]) {
+      const req = buildJudgeRequest({ judgeSystem: 'You are the judge.', topic: 'T', transcript: 'X', debaterNames: { debater_a: 'A', debater_b: 'B' }, model: 'm', genreHints });
+      expect(req.system).toBe('You are the judge.');
+    }
+  });
 });
 
 describe('parseJudgeResponse', () => {

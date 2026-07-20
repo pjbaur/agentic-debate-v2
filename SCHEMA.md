@@ -113,7 +113,8 @@ schema before it can be persisted.
     "genre",
     "config",
     "personas",
-    "judge_prompt"
+    "judge_prompt",
+    "genre_hints"
   ],
   "properties": {
     "topic": {
@@ -133,6 +134,7 @@ schema before it can be persisted.
         "turn_timeout_ms",
         "max_turn_length",
         "judge_enabled",
+        "genre_hints_enabled",
         "model"
       ],
       "properties": {
@@ -153,6 +155,9 @@ schema before it can be persisted.
           "type": "integer"
         },
         "judge_enabled": {
+          "type": "boolean"
+        },
+        "genre_hints_enabled": {
           "type": "boolean"
         },
         "model": {
@@ -299,6 +304,17 @@ schema before it can be persisted.
           "type": "string"
         }
       }
+    },
+    "genre_hints": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
     }
   }
 }

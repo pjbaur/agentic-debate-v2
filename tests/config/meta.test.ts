@@ -34,6 +34,7 @@ describe('config meta-test', () => {
   it('enumerates exactly the fields the schema declares', () => {
     // CONFIG_FIELDS must not drift from the schema it guards.
     expect([...CONFIG_FIELDS].sort()).toEqual([
+      'genre_hints_enabled',
       'judge_enabled',
       'max_retries_per_turn',
       'max_rounds',

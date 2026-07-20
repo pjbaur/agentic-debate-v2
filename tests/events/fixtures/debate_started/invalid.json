@@ -9,13 +9,15 @@
       "turn_timeout_ms": 60000,
       "max_turn_length": 4000,
       "judge_enabled": true,
+      "genre_hints_enabled": false,
       "model": { "debater_a": "m", "debater_b": "m", "judge": "m" }
     },
     "personas": {
       "debater_a": { "slug": "s", "version": "v", "name": "S", "genre": "philosophy", "context": "c", "principles": [], "prompt": "p" },
       "debater_b": { "slug": "n", "version": "v", "name": "N", "genre": "philosophy", "context": "c", "principles": [], "prompt": "p" }
     },
-    "judge_prompt": { "path": "p", "body": "b" }
+    "judge_prompt": { "path": "p", "body": "b" },
+    "genre_hints": null
   },
   {
     "topic": "t",
@@ -26,13 +28,15 @@
       "turn_timeout_ms": 60000,
       "max_turn_length": 4000,
       "judge_enabled": true,
+      "genre_hints_enabled": false,
       "model": { "debater_a": "m", "debater_b": "m", "judge": "m" }
     },
     "personas": {
       "debater_a": { "slug": "s", "version": "v", "name": "S", "genre": "philosophy", "context": "c", "principles": [], "prompt": "p" },
       "debater_b": { "slug": "n", "version": "v", "name": "N", "genre": "philosophy", "context": "c", "principles": [], "prompt": "p" }
     },
-    "judge_prompt": { "path": "p", "body": "b" }
+    "judge_prompt": { "path": "p", "body": "b" },
+    "genre_hints": null
   },
   {
     "topic": "t",
@@ -43,13 +47,15 @@
       "turn_timeout_ms": 60000,
       "max_turn_length": 4000,
       "judge_enabled": true,
+      "genre_hints_enabled": false,
       "model": { "debater_a": "m", "debater_b": "m", "judge": "m" }
     },
     "personas": {
       "debater_a": { "slug": "s", "version": "v", "name": "S", "genre": "philosophy", "context": "c", "principles": [], "prompt": "p" },
       "debater_b": { "slug": "n", "version": "v", "name": "N", "genre": "philosophy", "context": "c", "principles": [], "prompt": "p" }
     },
-    "judge_prompt": { "path": "p", "body": "b" }
+    "judge_prompt": { "path": "p", "body": "b" },
+    "genre_hints": null
   },
   {
     "topic": "t",
@@ -60,12 +66,52 @@
       "turn_timeout_ms": 60000,
       "max_turn_length": 4000,
       "judge_enabled": true,
+      "genre_hints_enabled": false,
       "model": { "debater_a": "m", "debater_b": "m", "judge": "m" }
     },
     "personas": {
       "debater_a": { "slug": "s", "version": "v", "name": "S", "genre": "philosophy", "era": "c", "principles": [], "prompt": "p" },
       "debater_b": { "slug": "n", "version": "v", "name": "N", "genre": "philosophy", "context": "c", "principles": [], "prompt": "p" }
     },
-    "judge_prompt": { "path": "p", "body": "b" }
+    "judge_prompt": { "path": "p", "body": "b" },
+    "genre_hints": null
+  },
+  {
+    "topic": "t",
+    "genre": "philosophy",
+    "config": {
+      "max_rounds": 3,
+      "max_retries_per_turn": 2,
+      "turn_timeout_ms": 60000,
+      "max_turn_length": 4000,
+      "judge_enabled": true,
+      "genre_hints_enabled": false,
+      "model": { "debater_a": "m", "debater_b": "m", "judge": "m" }
+    },
+    "personas": {
+      "debater_a": { "slug": "s", "version": "v", "name": "S", "genre": "philosophy", "context": "c", "principles": [], "prompt": "p" },
+      "debater_b": { "slug": "n", "version": "v", "name": "N", "genre": "philosophy", "context": "c", "principles": [], "prompt": "p" }
+    },
+    "judge_prompt": { "path": "p", "body": "b" },
+    "genre_hints": ""
+  },
+  {
+    "topic": "t",
+    "genre": "philosophy",
+    "config": {
+      "max_rounds": 3,
+      "max_retries_per_turn": 2,
+      "turn_timeout_ms": 60000,
+      "max_turn_length": 4000,
+      "judge_enabled": true,
+      "genre_hints_enabled": "yes",
+      "model": { "debater_a": "m", "debater_b": "m", "judge": "m" }
+    },
+    "personas": {
+      "debater_a": { "slug": "s", "version": "v", "name": "S", "genre": "philosophy", "context": "c", "principles": [], "prompt": "p" },
+      "debater_b": { "slug": "n", "version": "v", "name": "N", "genre": "philosophy", "context": "c", "principles": [], "prompt": "p" }
+    },
+    "judge_prompt": { "path": "p", "body": "b" },
+    "genre_hints": null
   }
 ]

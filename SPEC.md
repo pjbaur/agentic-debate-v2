@@ -41,8 +41,8 @@ it.
 Personas are Markdown (YAML-ish frontmatter + body) in `personas/`, read at
 runtime and snapshotted into `debate_started`. Frontmatter fields: `slug`,
 `version`, `name`, `genre`, `context`, `principles`. `genre` selects the prompt
-set `prompts/<genre>/judge.md`. The core ships `philosophy` with Socrates and
-Nietzsche, and `judge.md` only.
+set `prompts/<genre>/` (`judge.md`, and `hints.md` when `genre_hints_enabled`).
+The core ships `philosophy` (Socrates, Nietzsche) and `science` (Darwin, Curie).
 
 ## 4. Config
 
@@ -56,6 +56,7 @@ at every boundary is a bug (enforced by the config meta-test).
 | `turn_timeout_ms` | per-turn deadline | integer ≥ 1 |
 | `max_turn_length` | max accepted turn chars | integer ≥ 1 |
 | `judge_enabled` | render an RFD or not | boolean |
+| `genre_hints_enabled` | append the per-genre hint to debater + judge system prompts (Phase 6); off = byte-identical prompts | boolean |
 | `model.{debater_a,debater_b,judge}` | per-role model id | non-empty string (conventionally `provider/model`; a bare id defaults to the `zai` provider — no format is enforced) |
 
 Absent fields fall to `CONFIG_DEFAULTS`. Unknown top-level keys and unknown model
@@ -134,61 +135,51 @@ Three KPIs per debater — Clash, Impact, Framework Integrity — each an intege
 ## 11. Observability (post-gate, now built)
 
 A structured trace seam beside the engine loop. An `ObsPort` is injected through
-`RunDebateParams` / `ResumeDebateParams` exactly like the `LlmPort` — it is a
-runtime dependency, **not** config, so it is never snapshotted into a debate
-event. `NoopObs` (the default) reports `enabled: false` and the engine skips
-record construction entirely; `JsonlObs` emits one JSON line per transition. The
-CLI opts in with `--trace` (stderr) or `--trace-file <path>`.
-
-Hard rules for this seam:
-
-- Traces are **metadata only** (role/round/attempt/reason/usage/ok) — never turn
-  text or the RFD.
-- Trace records are **never persisted** and **never visible** to debaters or the
-  judge (verified: absent from the event stream and from contexts).
-- Observability is **not** a debate event and adds no schema/config/enum; it is a
-  read side-channel foundational to later stats and streaming phases.
+`RunDebateParams` / `ResumeDebateParams` exactly like the `LlmPort` — a runtime
+dependency, **not** config, never snapshotted into a debate event. `NoopObs` (the
+default) reports `enabled: false` and the engine skips record construction;
+`JsonlObs` emits one JSON line per transition. CLI: `--trace` (stderr) /
+`--trace-file <path>`. Hard rules: traces are **metadata only** (never turn text
+or the RFD), **never persisted** and **never visible** to debaters/judge; obs is
+**not** a debate event and adds no schema/config/enum — a read side-channel.
 
 ## 12. Out of scope (post-gate, separate decisions)
 
-Moderator LLM, extension flags, a second genre, multi-judge, streaming UI — not
-precluded, not built.
+Moderator LLM, the remaining prompt extension flags (`strict_core_text_only`,
+`apply_modern_context`), multi-judge, streaming UI — not precluded, not built.
+(`genre_hints_enabled` and the `science` genre landed in Phase 6.)
 
 ## 13. Retention (post-gate, now built)
 
 Whole-stream prune is the one sanctioned exception to "the stream is immutable"
-(SPEC §1). An operator invokes `debate prune` with a retention policy
-(`--max-age-ms` and/or `--max-count`, optional `--dry-run`); the engine never
-prunes during a debate's own lifecycle.
+(§1). An operator runs `debate prune` with `--max-age-ms` and/or `--max-count`
+(`--dry-run`); the engine never prunes during a debate's own lifecycle.
 
 - **Whole-stream only.** A debate row and every one of its events are deleted
-  together inside a single `transact` (the same `Tx`-branded handle as
-  `appendEvent`/`setState` — `transact` remains the only write path). No partial
-  delete is representable, so a surviving stream is never left with a sequence
-  gap.
-- **Operator policy, not config.** Retention is the parameter set of the prune
-  operation; it is NOT a `ConfigSnapshot` field (a debate never prunes itself).
-- **No `debate_pruned` event.** A pruned debate's stream is gone; audit is the
-  CLI's printed plan and the operator's logs. No event type, enum, schema, or
-  `user_version` change is introduced.
+  together in one `transact` (the same `Tx`-branded handle as `appendEvent`/
+  `setState`). No partial delete is representable, so a survivor keeps contiguous
+  sequence numbers.
+- **Operator policy, not config; no `debate_pruned` event.** Retention is NOT a
+  `ConfigSnapshot` field (a debate never prunes itself); a pruned stream is gone,
+  so audit is the CLI's printed plan. No event type/enum/schema/`user_version`.
 
 ## 14. Redaction (post-gate, now built)
 
 A read-time masking layer over the **export** and the **obs trace** — the two
 surfaces where free text leaves the trust boundary. An operator supplies a
-`RedactionPolicy` (ordered patterns; literal substring by default, regex opt-in)
-via `debate export --redact-file <path>`; `--redact-file` beside `--trace` masks
-the trace the same way.
+`RedactionPolicy` (ordered patterns; literal default, regex opt-in) via
+`debate export --redact-file <path>`; `--redact-file` beside `--trace` likewise.
 
 - **No mutation.** Masking builds a *copy*; the stored stream is byte-identical
-  and no write path (not even `transact`) is touched — it only replaces matched
-  substrings. Off by default: no `--redact-file` equals the pre-redaction output.
+  and no write path (not even `transact`) is touched. Off by default: no
+  `--redact-file` equals the pre-redaction output.
 - **Payload leaves only.** Masking recurses each event's `payload` strings;
-  structural fields (`debate_id`/`sequence_number`/`event_type`/`actor_type`/`actor_id`/`created_at`) are identifiers, not content, and stay intact.
+  structural fields (`debate_id`/`sequence_number`/`event_type`/`actor_type`/
+  `actor_id`/`created_at`) are identifiers, not content, and stay intact.
 - **Operator policy, not config; not an event.** `redaction` is NOT a
-  `ConfigSnapshot` field. There is no `content_redacted` event; no event type,
-  enum, schema, or `user_version` change (`gen:schema` no diff). The obs trace
-  carries metadata only, so masking its `topic` is the sole leak surface.
+  `ConfigSnapshot` field; no `content_redacted` event, no event/enum/schema/
+  `user_version` change. The obs trace is metadata only, so masking its `topic`
+  is the sole leak surface.
 
 ## 15. Stats / rollups (post-gate, now built)
 
@@ -197,3 +188,12 @@ read-side like replay/export; never `transact`, never mutates): counts by state;
 per-role-slot wins/draws over recorded-RFD debates (higher unweighted KPI sum
 wins, equal sums draw); mean KPI per debater; total turns; and cost/token/call
 totals (null cost → 0). Winner is read-time derived — no `winner`/`stats` field, config, or schema change.
+
+## 16. Genre hints (post-gate, now built)
+
+`genre_hints_enabled` (default off) appends the per-genre hint body
+(`prompts/<genre>/hints.md`) to the debater + judge **system** prompts; off leaves
+prompts byte-identical. The body is snapshotted into `debate_started.genre_hints`
+(`null` when off), mirroring `judge_prompt`, so a later edit to `hints.md` cannot
+change a past or resumed debate. A payload-field add + a `ConfigSnapshot` field —
+no new event/enum and no `user_version` change (Phase 2/4 reasoning).

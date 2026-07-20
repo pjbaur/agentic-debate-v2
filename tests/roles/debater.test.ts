@@ -36,4 +36,16 @@ describe('buildDebaterRequest', () => {
     expect(req.prompt).toContain('Socrates: An opening.');
     expect(req.prompt).toContain('The debate so far');
   });
+
+  it('appends a non-empty genre hint to the system prompt (genre_hints_enabled)', () => {
+    const req = buildDebaterRequest({ persona: PERSONA, roleKey: 'debater_a', topic: 'T', transcript: '', model: 'm', genreHints: 'Define your terms.' });
+    expect(req.system).toBe('You are Socrates.\n\nDefine your terms.');
+  });
+
+  it('leaves the system prompt byte-identical when the hint is null/empty/whitespace', () => {
+    for (const genreHints of [null, undefined, '', '   '] as (string | null | undefined)[]) {
+      const req = buildDebaterRequest({ persona: PERSONA, roleKey: 'debater_a', topic: 'T', transcript: '', model: 'm', genreHints });
+      expect(req.system).toBe('You are Socrates.');
+    }
+  });
 });

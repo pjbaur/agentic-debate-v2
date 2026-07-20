@@ -19,6 +19,7 @@ import { fileURLToPath } from 'node:url';
 import { cac } from 'cac';
 import { validateConfig } from './config/validate.js';
 import type { ModelConfig, RawConfig } from './config/defaults.js';
+import type { ConfigSnapshot } from './events/types.js';
 import { loadPersona } from './personas/loader.js';
 import { runDebate, resumeDebate } from './protocol/engine.js';
 import { PiLlm } from './llm/pi.js';
@@ -38,6 +39,7 @@ export interface RunFlags {
   turnTimeoutMs?: string;
   maxTurnLength?: string;
   judge?: boolean;
+  genreHints?: boolean;
   modelDebaterA?: string;
   modelDebaterB?: string;
   modelJudge?: string;
@@ -88,6 +90,7 @@ export function flagsToRawConfig(f: RunFlags): RawConfig {
   if (f.turnTimeoutMs !== undefined) raw.turn_timeout_ms = Number(f.turnTimeoutMs);
   if (f.maxTurnLength !== undefined) raw.max_turn_length = Number(f.maxTurnLength);
   if (f.judge === false) raw.judge_enabled = false;
+  if (f.genreHints === true) raw.genre_hints_enabled = true;
 
   const model: Partial<ModelConfig> = {};
   if (f.modelDebaterA !== undefined) model.debater_a = f.modelDebaterA;
@@ -96,6 +99,33 @@ export function flagsToRawConfig(f: RunFlags): RawConfig {
   if (Object.keys(model).length > 0) raw.model = model;
 
   return raw;
+}
+
+/**
+ * Collapse an absent/blank hint body to `null` so the snapshot path matches
+ * `withHint`'s "empty ⇒ no hint" contract: a whitespace-only `hints.md` becomes
+ * `null` (flag effectively off) rather than the empty string the closed
+ * `debate_started.genre_hints` schema (minLength 1) would reject at start.
+ */
+export function normalizeGenreHint(body: string | null | undefined): string | null {
+  const trimmed = body?.trim();
+  return trimmed ? trimmed : null;
+}
+
+/**
+ * Resolve the per-genre hint from the `genre_hints_enabled` flag — the flag's
+ * single causal effect. On → the normalized `prompts/<genre>/hints.md` body;
+ * off → `null` regardless of what the file holds. Extracted from
+ * `runDebateCommand` so the flag→hint coupling is unit-testable without a real
+ * (money-spending) LLM run: the meta-test's runtime-effect proof for
+ * `genre_hints_enabled` exercises this, not just the downstream `genreHints`
+ * param. The body is what the caller snapshots into `debate_started`.
+ */
+export function resolveGenreHints(config: ConfigSnapshot, genre: string): string | null {
+  if (!config.genre_hints_enabled) return null;
+  return normalizeGenreHint(
+    readFileSync(fileURLToPath(new URL(`../prompts/${genre}/hints.md`, import.meta.url)), 'utf-8'),
+  );
 }
 
 function formatKpis(label: string, k: { clash: number; impact: number; framework_integrity: number }): string {
@@ -249,6 +279,11 @@ export async function runDebateCommand(
   const genre = opts.genre ?? 'philosophy';
   const config = validateConfig(flagsToRawConfig(opts));
   const judgeBody = readFileSync(fileURLToPath(new URL(`../prompts/${genre}/judge.md`, import.meta.url)), 'utf-8');
+  // `--genre-hints` (config `genre_hints_enabled`) opts in to the per-genre hint;
+  // the resolved body is snapshotted into debate_started (null when off, or when
+  // hints.md is blank) so a later edit to hints.md cannot change what a past or
+  // resumed debate saw.
+  const genreHints = resolveGenreHints(config, genre);
   const store = openStore(dbPath);
   try {
     const outcome = await runDebate({
@@ -264,6 +299,7 @@ export async function runDebateCommand(
         debater_b: loadPersona(opts.personaB ?? 'nietzsche'),
       },
       judgePrompt: { path: `prompts/${genre}/judge.md`, body: judgeBody },
+      genreHints,
     });
     return outcome;
   } finally {
@@ -300,6 +336,7 @@ function buildCli() {
     .option('--turn-timeout-ms <n>', 'Override turn_timeout_ms')
     .option('--max-turn-length <n>', 'Override max_turn_length')
     .option('--no-judge', 'Disable the judge (no RFD)')
+    .option('--genre-hints', 'Append the per-genre hint to debater + judge prompts (genre_hints_enabled)')
     .option('--model-debater-a <m>', 'Override debater_a model')
     .option('--model-debater-b <m>', 'Override debater_b model')
     .option('--model-judge <m>', 'Override judge model')
@@ -326,6 +363,7 @@ function buildCli() {
           turnTimeoutMs: opts.turnTimeoutMs as string | undefined,
           maxTurnLength: opts.maxTurnLength as string | undefined,
           judge: opts.judge as boolean | undefined,
+          genreHints: opts.genreHints as boolean | undefined,
           modelDebaterA: opts.modelDebaterA as string | undefined,
           modelDebaterB: opts.modelDebaterB as string | undefined,
           modelJudge: opts.modelJudge as string | undefined,

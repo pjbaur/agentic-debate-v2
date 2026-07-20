@@ -17,6 +17,9 @@ export interface RawConfig {
   turn_timeout_ms?: number;
   max_turn_length?: number;
   judge_enabled?: boolean;
+  /** Opt-in (Phase 6): append the per-genre hint to the debater + judge system
+   *  prompts. Off by default, so prompts are byte-identical to the pre-flag run. */
+  genre_hints_enabled?: boolean;
   model?: Partial<ModelConfig>;
 }
 
@@ -32,6 +35,7 @@ export const CONFIG_DEFAULTS: ConfigSnapshot = {
   turn_timeout_ms: 60_000,
   max_turn_length: 4_000,
   judge_enabled: true,
+  genre_hints_enabled: false,
   model: {
     debater_a: DEFAULT_MODEL,
     debater_b: DEFAULT_MODEL,

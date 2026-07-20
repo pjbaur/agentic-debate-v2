@@ -20,6 +20,10 @@ export interface RunDebateParams {
   config: ConfigSnapshot;
   personas: { debater_a: PersonaSnapshot; debater_b: PersonaSnapshot };
   judgePrompt: { path: string; body: string };
+  /** Per-genre hint body (Phase 6 `genre_hints_enabled`). `null`/omitted = flag
+   *  off → no prompt change. When non-empty, appended to the debater + judge
+   *  system prompts and snapshotted into `debate_started.genre_hints`. */
+  genreHints?: string | null;
   /** Operator trace sink. Optional — defaults to a no-op sink (off). Never
    *  persisted; the engine skips record construction entirely when disabled. */
   obs?: ObsPort;
@@ -46,6 +50,7 @@ export async function runDebate(params: RunDebateParams): Promise<DebateOutcome>
     payload: {
       topic: params.topic, genre: params.genre, config: params.config,
       personas: params.personas, judge_prompt: params.judgePrompt,
+      genre_hints: params.genreHints ?? null,
     },
   });
   if (obs.enabled) {
@@ -94,6 +99,7 @@ export async function resumeDebate({ store, port, debateId, obs: injectedObs }: 
     topic: sp.topic, genre: sp.genre, config: sp.config,
     personas: sp.personas,
     judgePrompt: { path: sp.judge_prompt.path, body: sp.judge_prompt.body },
+    genreHints: sp.genre_hints ?? null,
   };
 
   let state: DebateState = current;
@@ -231,7 +237,7 @@ async function runTurn(
   round: number,
   roleKey: DebaterRoleKey,
 ): Promise<{ accepted: boolean; state: DebateState }> {
-  const { store, port, debateId, topic, config, personas } = params;
+  const { store, port, debateId, topic, config, personas, genreHints } = params;
   let state = startState;
 
   for (let attempt = 1; attempt <= config.max_retries_per_turn; attempt++) {
@@ -245,6 +251,7 @@ async function runTurn(
       topic,
       transcript,
       model: config.model[roleKey],
+      genreHints,
     });
 
     let text: string;
@@ -322,7 +329,7 @@ async function runJudge(
   speakerNames: Record<DebaterRoleKey, string>,
   startState: DebateState,
 ): Promise<DebateState> {
-  const { store, port, debateId, topic, config, judgePrompt } = params;
+  const { store, port, debateId, topic, config, judgePrompt, genreHints } = params;
   const transcript = buildJudgeContext(store.readStream(debateId), speakerNames);
   const request = buildJudgeRequest({
     judgeSystem: judgePrompt.body,
@@ -330,6 +337,7 @@ async function runJudge(
     transcript,
     debaterNames: speakerNames,
     model: config.model.judge,
+    genreHints,
   });
   if (obs.enabled) {
     obs.trace({ kind: 'judge_started', debate_id: debateId });

@@ -64,17 +64,26 @@ only; a resolved item is deleted, not annotated).
   cost/token/call totals. It never enters `transact`, never mutates a stream, is
   not a `ConfigSnapshot` field, emits no event, and adds no schema change. The
   winner is derived at read time (Phase 5).
+- Genre hints are an opt-in prompt extension, not a new event: the
+  `genre_hints_enabled` config flag (default off) appends the per-genre hint body
+  (`prompts/<genre>/hints.md`) to the debater + judge **system** prompts only. The
+  body is snapshotted into `debate_started.genre_hints` (`null` when off, mirroring
+  `judge_prompt`), so a later edit to `hints.md` cannot change a past/resumed
+  debate. It never reaches the transcript context, adds no event/enum, and needs no
+  `user_version` bump (a payload-field add + a `ConfigSnapshot` field — Phase 6).
+  The core ships two genres: `philosophy` and `science`.
 
 ## Scope (post-gate, NOT in the core)
 
-Moderator LLM, extension
-flags, a second genre, multi-judge, streaming UI. Do not add any of these
+Moderator LLM, the remaining prompt extension flags (`strict_core_text_only`,
+`apply_modern_context`), multi-judge, streaming UI. Do not add any of these
 without an explicit decision. (Observability landed in the core as a read
 side-channel — Phase 1; cost/pricing landed in Phase 2; retention landed in
 Phase 3 as an operator action, not a config field; redaction landed in Phase 4
 as a read-time masking layer over export + the obs trace — never mutating the
 stored stream; stats landed in Phase 5 as a read-only cross-debate rollup —
-never writing, never a config field.)
+never writing, never a config field; a second genre (`science`) + the
+`genre_hints_enabled` prompt flag landed in Phase 6.)
 
 ## Stack and commands
 
