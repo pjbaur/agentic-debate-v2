@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { CompletionChunk, CompletionRequest } from '@/llm/port.js';
-import { completeAsStream } from '@/llm/port.js';
+import { collectStream, completeAsStream } from '@/llm/port.js';
 import { CannedLlm, CannedExhaustedError } from '@/llm/canned.js';
 import { PiLlm } from '@/llm/pi.js';
 
@@ -200,5 +200,49 @@ describe('completeAsStream (batch→stream fallback)', () => {
     const llm = new CannedLlm({ judge: [{ text: 'only' }] });
     await llm.complete(req('judge'));
     await expect(drain(completeAsStream(llm, req('judge')))).rejects.toBeInstanceOf(CannedExhaustedError);
+  });
+});
+
+describe('collectStream (stream→result dual of completeAsStream)', () => {
+  it('returns the terminal done.result and observes deltas in arrival order', async () => {
+    const llm = new CannedLlm({
+      debater_a: [{ text: 'hello world', chunks: ['hello', ' ', 'world'], usage: { input_tokens: 2, output_tokens: 3, cost: 0.04 } }],
+    });
+    const seen: string[] = [];
+    const result = await collectStream(llm.stream(req('debater_a')), (d) => seen.push(d));
+    // done.result is authoritative: the provider's joined text + usage.
+    expect(result).toEqual({ text: 'hello world', usage: { input_tokens: 2, output_tokens: 3, cost: 0.04 } });
+    expect(seen).toEqual(['hello', ' ', 'world']);
+  });
+
+  it('is equivalent to complete for the same scripted response (10a done-equivalence)', async () => {
+    const stream = new CannedLlm({ judge: [{ text: 'batch-equiv', chunks: ['batch', '-equiv'], usage: { input_tokens: 5, output_tokens: 6 } }] });
+    const batch = new CannedLlm({ judge: [{ text: 'batch-equiv', chunks: ['batch', '-equiv'], usage: { input_tokens: 5, output_tokens: 6 } }] });
+    expect(await collectStream(stream.stream(req('judge')))).toEqual(await batch.complete(req('judge')));
+  });
+
+  it('ignores empty deltas (onDelta not called for empty fragments)', async () => {
+    const llm = new CannedLlm({ debater_a: [{ text: 'ab', chunks: ['a', '', 'b'] }] });
+    const seen: string[] = [];
+    await collectStream(llm.stream(req('debater_a')), (d) => seen.push(d));
+    expect(seen).toEqual(['a', 'b']);
+  });
+
+  it('works without an onDelta observer (returns the result only)', async () => {
+    const llm = new CannedLlm({ debater_a: [{ text: 'solo', chunks: ['so', 'lo'] }] });
+    expect(await collectStream(llm.stream(req('debater_a')))).toEqual({ text: 'solo', usage: { input_tokens: 0, output_tokens: 0 } });
+  });
+
+  it('throws when the stream ends without a done chunk (malformed transport)', async () => {
+    async function* noDone(): AsyncIterable<CompletionChunk> {
+      yield { type: 'delta', text: 'orphan' };
+    }
+    await expect(collectStream(noDone())).rejects.toThrow(/without a done chunk/);
+  });
+
+  it('propagates a provider throw (a port error surfaces as a throw at the seam)', async () => {
+    const llm = new CannedLlm({ debater_a: [{ text: 'only' }] });
+    await llm.complete(req('debater_a')); // exhaust the one scripted response (shared cursor)
+    await expect(collectStream(llm.stream(req('debater_a')))).rejects.toBeInstanceOf(CannedExhaustedError);
   });
 });
