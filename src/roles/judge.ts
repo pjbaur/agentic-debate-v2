@@ -1,7 +1,7 @@
 import { Value } from '@sinclair/typebox/value';
 import type { JudgeErrorKind } from '../events/enums.js';
 import { RfdSchema } from '../events/schemas/common.js';
-import type { Rfd } from '../events/types.js';
+import type { Kpis, Rfd } from '../events/types.js';
 import type { CompletionRequest } from '../llm/port.js';
 import { composeSystem } from './debater.js';
 
@@ -43,6 +43,36 @@ export function buildJudgeRequest(params: JudgeParams): CompletionRequest {
 export type JudgeResult =
   | { ok: true; rfd: Rfd }
   | { ok: false; error_kind: JudgeErrorKind; error_message: string };
+
+/**
+ * Fold a panel's successful judge RFDs into the single aggregate RFD carried by
+ * `final_result_recorded` (Phase 9a). Pure: no store/llm. A single input is
+ * returned EXACTLY (mean of one value rounded is itself; a join of one rationale
+ * is the rationale) — so the `judge_count === 1` fast path and the panel path
+ * agree, though the fast path never calls this. For >1: each KPI is the
+ * arithmetic mean `Math.round`-ed to an integer and clamped to 1–5; the
+ * rationale is each judge's rationale prefixed `Judge i:` and joined by a blank
+ * line. This is the minimal deterministic aggregate; 9b may finalize mean-vs-
+ * median / a synthesized rationale. No extra LLM call.
+ */
+export function aggregateRfd(rfds: Rfd[]): Rfd {
+  if (rfds.length === 1) return rfds[0]!;
+  const kpiKeys = ['clash', 'impact', 'framework_integrity'] as const;
+  const mean = (key: (typeof kpiKeys)[number], side: 'debater_a' | 'debater_b'): number => {
+    const sum = rfds.reduce((acc, r) => acc + r[side][key], 0);
+    const rounded = Math.round(sum / rfds.length);
+    return Math.min(5, Math.max(1, rounded));
+  };
+  const kpisFor = (side: 'debater_a' | 'debater_b'): Kpis => ({
+    clash: mean('clash', side),
+    impact: mean('impact', side),
+    framework_integrity: mean('framework_integrity', side),
+  });
+  const rationale = rfds
+    .map((r, i) => `Judge ${i + 1}: ${r.rationale}`)
+    .join('\n\n');
+  return { debater_a: kpisFor('debater_a'), debater_b: kpisFor('debater_b'), rationale };
+}
 
 /**
  * Strip a single surrounding Markdown code fence, if present. Models commonly

@@ -23,6 +23,8 @@ const raw: Record<EventType, { from: DebateState | readonly DebateState[]; to: D
   round_completed: { from: 'running', to: 'running' },
   stall_detected: { from: 'running', to: 'running' },
   curveball_injected: { from: 'running', to: 'running' },
+  judge_result_recorded: { from: 'running', to: 'running' },
+  judge_result_failed: { from: 'running', to: 'running' },
   final_result_recorded: { from: 'running', to: 'running' },
   judge_evaluation_failed: { from: 'running', to: 'running' },
   debate_completed: { from: 'running', to: 'completed' },

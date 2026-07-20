@@ -1,11 +1,11 @@
 import { DEBATER_ROLE_KEYS, type DebateState, type DebaterRoleKey } from '../events/enums.js';
-import type { ConfigSnapshot, DebateStartedPayload, PersonaSnapshot, UsageTotals } from '../events/types.js';
+import type { ConfigSnapshot, DebateStartedPayload, JudgeResultFailedPayload, JudgeResultRecordedPayload, PersonaSnapshot, UsageTotals } from '../events/types.js';
 import type { LlmPort } from '../llm/port.js';
 import { NOOP_OBS, type ObsPort } from '../obs/port.js';
 import type { SqliteStore } from '../store/sqlite.js';
 import { buildDebaterContext, buildJudgeContext } from '../visibility/contexts.js';
 import { buildDebaterRequest, resolvePromptFlags } from '../roles/debater.js';
-import { buildJudgeRequest, parseJudgeResponse } from '../roles/judge.js';
+import { aggregateRfd, buildJudgeRequest, parseJudgeResponse } from '../roles/judge.js';
 import {
   buildCurveballRequest,
   buildStallDetectionRequest,
@@ -343,11 +343,20 @@ async function runTurn(
 }
 
 /**
- * Run the single judge evaluation. One port call, not wrapped in a deadline.
- * An unparseable or invalid JSON response becomes a judge_evaluation_failed
- * data event and the debate still completes. A provider throw from the port is
- * not handled here: it propagates to runDebate's catch, which records a terminal
- * debate_failed and rethrows.
+ * Run one step of the judge phase (Phase 9 panel). The engine still owns the
+ * judge phase — `nextAction` returns `run_judge` until an aggregate event
+ * (`final_result_recorded` / `judge_evaluation_failed`) exists. Each call either
+ * runs the NEXT panel judge (emitting a per-judge detail event) or, once the
+ * panel is complete, emits the aggregate. `judge_count === 1` is a byte-
+ * identical fast path: the single judge's result becomes the aggregate directly,
+ * with NO per-judge event — so the default stream is identical to pre-Phase-9.
+ *
+ * `judge_count > 1`: each success is `judge_result_recorded`, each failure
+ * `judge_result_failed`; after the Nth judge, the successes are folded
+ * (`aggregateRfd`) into one `final_result_recorded`. A failed judge is non-fatal;
+ * only when ALL N fail does the engine emit `judge_evaluation_failed` (acceptance
+ * #11 preserved — the debate still completes). A provider throw from any judge
+ * call propagates to runToTerminal's catch (debate_failed), as before.
  */
 async function runJudge(
   params: RunDebateParams,
@@ -369,23 +378,104 @@ async function runJudge(
     strictCoreText: flags.strictCoreText,
     modernContext: flags.modernContext,
   });
+
+  // How many panel judges have already adjudicated (each emits one detail event).
+  const stream = store.readStream(debateId);
+  const doneCount = stream.filter(
+    (e) => e.event_type === 'judge_result_recorded' || e.event_type === 'judge_result_failed',
+  ).length;
+
+  // Panel complete: emit the aggregate. Reached only at judge_count > 1 (the
+  // judge_count === 1 fast path below emits the aggregate on its first call, and
+  // nextAction stops calling run_judge once an aggregate event exists).
+  if (doneCount >= config.judge_count) {
+    const successes = stream
+      .filter((e) => e.event_type === 'judge_result_recorded')
+      .map((e) => (e.payload as JudgeResultRecordedPayload).rfd);
+    if (successes.length >= 1) {
+      if (obs.enabled) {
+        obs.trace({ kind: 'judge_completed', debate_id: debateId, ok: true });
+      }
+      return persistEvent(store, startState, {
+        debate_id: debateId,
+        event_type: 'final_result_recorded',
+        actor_type: 'judge',
+        actor_id: 'judge',
+        payload: { rfd: aggregateRfd(successes) },
+      });
+    }
+    // All N judges failed → judge_evaluation_failed (no aggregate RFD possible).
+    const failures = stream.filter((e) => e.event_type === 'judge_result_failed');
+    const first = (failures[0]!.payload as JudgeResultFailedPayload);
+    if (obs.enabled) {
+      obs.trace({ kind: 'judge_completed', debate_id: debateId, ok: false, error_kind: first.error_kind });
+    }
+    return persistEvent(store, startState, {
+      debate_id: debateId,
+      event_type: 'judge_evaluation_failed',
+      actor_type: 'judge',
+      actor_id: 'judge',
+      payload: {
+        error_kind: first.error_kind,
+        error_message: `${doneCount}/${config.judge_count} panel judges failed. First: ${first.error_message}`,
+      },
+    });
+  }
+
+  // Run the next panel judge (index = doneCount). One port call, no deadline.
+  const judgeIndex = doneCount;
   if (obs.enabled) {
     obs.trace({ kind: 'judge_started', debate_id: debateId });
   }
   const result = await port.complete(request);
-  usage.record('judge', result.usage);
-
+  const judgeUsage: UsageTotals = {
+    input_tokens: result.usage.input_tokens,
+    output_tokens: result.usage.output_tokens,
+    cost: result.usage.cost ?? null,
+  };
+  usage.record('judge', judgeUsage);
   const parsed = parseJudgeResponse(result.text);
+
+  // judge_count === 1 fast path: byte-identical to pre-Phase-9. Emit the
+  // aggregate straight from the single judge's result; no per-judge detail event.
+  if (config.judge_count === 1) {
+    if (parsed.ok) {
+      if (obs.enabled) {
+        obs.trace({ kind: 'judge_completed', debate_id: debateId, ok: true });
+      }
+      return persistEvent(store, startState, {
+        debate_id: debateId,
+        event_type: 'final_result_recorded',
+        actor_type: 'judge',
+        actor_id: 'judge',
+        payload: { rfd: parsed.rfd },
+      });
+    }
+    if (obs.enabled) {
+      obs.trace({ kind: 'judge_completed', debate_id: debateId, ok: false, error_kind: parsed.error_kind });
+    }
+    return persistEvent(store, startState, {
+      debate_id: debateId,
+      event_type: 'judge_evaluation_failed',
+      actor_type: 'judge',
+      actor_id: 'judge',
+      payload: { error_kind: parsed.error_kind, error_message: parsed.error_message },
+    });
+  }
+
+  // judge_count > 1: persist this judge's per-judge detail event. A failed judge
+  // is non-fatal — the loop continues to the next index, and the aggregate folds
+  // only the successes.
   if (parsed.ok) {
     if (obs.enabled) {
       obs.trace({ kind: 'judge_completed', debate_id: debateId, ok: true });
     }
     return persistEvent(store, startState, {
       debate_id: debateId,
-      event_type: 'final_result_recorded',
+      event_type: 'judge_result_recorded',
       actor_type: 'judge',
       actor_id: 'judge',
-      payload: { rfd: parsed.rfd },
+      payload: { judge_index: judgeIndex, rfd: parsed.rfd, usage: judgeUsage },
     });
   }
   if (obs.enabled) {
@@ -393,10 +483,10 @@ async function runJudge(
   }
   return persistEvent(store, startState, {
     debate_id: debateId,
-    event_type: 'judge_evaluation_failed',
+    event_type: 'judge_result_failed',
     actor_type: 'judge',
     actor_id: 'judge',
-    payload: { error_kind: parsed.error_kind, error_message: parsed.error_message },
+    payload: { judge_index: judgeIndex, error_kind: parsed.error_kind, error_message: parsed.error_message, usage: judgeUsage },
   });
 }
 

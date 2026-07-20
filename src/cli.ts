@@ -39,6 +39,7 @@ export interface RunFlags {
   turnTimeoutMs?: string;
   maxTurnLength?: string;
   judge?: boolean;
+  judgeCount?: string;
   moderatorEnabled?: boolean;
   questionRound?: boolean;
   genreHints?: boolean;
@@ -95,6 +96,7 @@ export function flagsToRawConfig(f: RunFlags): RawConfig {
   if (f.turnTimeoutMs !== undefined) raw.turn_timeout_ms = Number(f.turnTimeoutMs);
   if (f.maxTurnLength !== undefined) raw.max_turn_length = Number(f.maxTurnLength);
   if (f.judge === false) raw.judge_enabled = false;
+  if (f.judgeCount !== undefined) raw.judge_count = Number(f.judgeCount);
   if (f.moderatorEnabled === true) raw.moderator_enabled = true;
   if (f.questionRound === true) raw.question_round_enabled = true;
   if (f.genreHints === true) raw.genre_hints_enabled = true;
@@ -346,6 +348,7 @@ function buildCli() {
     .option('--turn-timeout-ms <n>', 'Override turn_timeout_ms')
     .option('--max-turn-length <n>', 'Override max_turn_length')
     .option('--no-judge', 'Disable the judge (no RFD)')
+    .option('--judge-count <n>', 'Panel size: number of judges (judge_count; default 1 = single judge)')
     .option('--moderator-enabled', 'Enable the moderator LLM stall-detection layer (moderator_enabled)')
     .option('--question-round', 'After a detected stall, let the moderator inject a curveball question (question_round_enabled; requires --moderator-enabled)')
     .option('--genre-hints', 'Append the per-genre hint to debater + judge prompts (genre_hints_enabled)')
@@ -378,6 +381,7 @@ function buildCli() {
           turnTimeoutMs: opts.turnTimeoutMs as string | undefined,
           maxTurnLength: opts.maxTurnLength as string | undefined,
           judge: opts.judge as boolean | undefined,
+          judgeCount: opts.judgeCount as string | undefined,
           moderatorEnabled: opts.moderatorEnabled as boolean | undefined,
           questionRound: opts.questionRound as boolean | undefined,
           genreHints: opts.genreHints as boolean | undefined,

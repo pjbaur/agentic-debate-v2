@@ -222,3 +222,44 @@ describe('buildJudgeContext — curveball never reaches the judge (Phase 8c)', (
     );
   });
 });
+
+// Phase 9a — per-judge panel events are engine/judge-internal adjudication
+// detail. Neither a judge_result_recorded RFD/rationale nor a judge_result_failed
+// error message may reach a debater or judge context (the panel aggregates into
+// final_result_recorded, which the contexts already exclude). contexts.ts is
+// untouched this phase; this pins that the new event types surface to NO context.
+const JRR_RATIONALE = 'panel judge private rationale TOKEN_RRR';
+const JRF_MESSAGE = 'panel judge private parse error TOKEN_RFF';
+const WITH_PANEL: StoredEvent[] = [
+  stored(1, 'debate_started', {}),
+  stored(2, 'round_started', { round: 1, speaker_order: ['debater_a', 'debater_b'] }),
+  stored(3, 'turn_accepted', { role_key: 'debater_a', round: 1, text: 'The examined life.', usage: { input_tokens: 1, output_tokens: 1 } }),
+  stored(4, 'turn_accepted', { role_key: 'debater_b', round: 1, text: 'God is dead.', usage: { input_tokens: 1, output_tokens: 1 } }),
+  stored(5, 'judge_result_recorded', { judge_index: 0, rfd: { debater_a: { clash: 4, impact: 3, framework_integrity: 5 }, debater_b: { clash: 3, impact: 4, framework_integrity: 2 }, rationale: JRR_RATIONALE }, usage: { input_tokens: 1, output_tokens: 1 } }),
+  stored(6, 'judge_result_failed', { judge_index: 1, error_kind: 'parse_error', error_message: JRF_MESSAGE, usage: { input_tokens: 1, output_tokens: 1 } }),
+];
+
+describe('per-judge panel events never reach a context (Phase 9a)', () => {
+  it('buildDebaterContext excludes the per-judge RFD rationale and the failure message', () => {
+    const context = buildDebaterContext(WITH_PANEL, NAMES);
+    expect(context).not.toContain(JRR_RATIONALE);
+    expect(context).not.toContain('TOKEN_RRR');
+    expect(context).not.toContain(JRF_MESSAGE);
+    expect(context).not.toContain('TOKEN_RFF');
+    expect(context).not.toContain('judge_result');
+  });
+
+  it('buildJudgeContext excludes the per-judge RFD rationale and the failure message', () => {
+    const context = buildJudgeContext(WITH_PANEL, NAMES);
+    expect(context).not.toContain(JRR_RATIONALE);
+    expect(context).not.toContain('TOKEN_RRR');
+    expect(context).not.toContain(JRF_MESSAGE);
+    expect(context).not.toContain('TOKEN_RFF');
+  });
+
+  it('both contexts still render exactly the accepted-turn transcript', () => {
+    const expected = 'Socrates: The examined life.\n\nNietzsche: God is dead.';
+    expect(buildDebaterContext(WITH_PANEL, NAMES)).toBe(expected);
+    expect(buildJudgeContext(WITH_PANEL, NAMES)).toBe(expected);
+  });
+});

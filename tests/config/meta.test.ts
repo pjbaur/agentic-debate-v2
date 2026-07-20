@@ -36,6 +36,7 @@ describe('config meta-test', () => {
     expect([...CONFIG_FIELDS].sort()).toEqual([
       'apply_modern_context',
       'genre_hints_enabled',
+      'judge_count',
       'judge_enabled',
       'max_retries_per_turn',
       'max_rounds',

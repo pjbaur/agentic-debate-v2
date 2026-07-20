@@ -97,6 +97,12 @@ export const ConfigSnapshotSchema = Type.Object(
     turn_timeout_ms: Type.Integer({ minimum: 1 }),
     max_turn_length: Type.Integer({ minimum: 1 }),
     judge_enabled: Type.Boolean(),
+    /** Opt-in (Phase 9): panel size. `1` (default) = single judge,
+     *  byte-identical to pre-Phase-9. `>1` runs N judges (each routed through
+     *  the `judge` role + `config.model.judge` + the `judge` usage bucket) whose
+     *  per-judge RFDs are aggregated into the single `final_result_recorded.rfd`.
+     *  Inert without `judge_enabled`. */
+    judge_count: Type.Integer({ minimum: 1 }),
     moderator_enabled: Type.Boolean(),
     /** Opt-in (Phase 8b): when a stall is detected (requires moderator_enabled),
      *  the moderator authors a curveball question, persisted as a
