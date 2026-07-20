@@ -39,7 +39,7 @@
       "total": { "input_tokens": 1, "output_tokens": 1, "cost": 0 },
       "by_role": {
         "debater_a": { "input_tokens": 1, "output_tokens": 1, "cost": 0 },
-        "moderator": { "input_tokens": 1, "output_tokens": 1, "cost": 0 },
+        "audience": { "input_tokens": 1, "output_tokens": 1, "cost": 0 },
         "debater_b": { "input_tokens": 1, "output_tokens": 1, "cost": 0 },
         "judge": { "input_tokens": 1, "output_tokens": 1, "cost": 0 }
       },

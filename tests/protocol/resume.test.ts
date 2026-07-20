@@ -15,6 +15,7 @@ describe('rebuildUsage', () => {
         debater_a: { input_tokens: 10, output_tokens: 5, cost: 0.1 },
         debater_b: { input_tokens: 12, output_tokens: 6, cost: 0.2 },
         judge: { input_tokens: 20, output_tokens: 8, cost: 0.1 },
+        moderator: { input_tokens: 0, output_tokens: 0, cost: 0 },
       },
       llm_call_count: 3,
     };
@@ -35,6 +36,25 @@ describe('rebuildUsage', () => {
     const s = rebuildUsage(events).summary();
     expect(s.by_role.debater_a).toEqual({ input_tokens: 10, output_tokens: 5, cost: 0 });
     expect(s.llm_call_count).toBe(2); // one accepted + one rejected call
+  });
+
+  it('reconstructs the moderator bucket from stall_detected events (Phase 8a)', () => {
+    // A stalled moderator call carries its own usage on the stall_detected event,
+    // so a resumed run rebuilds the moderator bucket (and the total) from it — the
+    // only reconstruction path for moderator tokens (a non-stalled call leaves no
+    // event and is lossy, like a rejected attempt). No terminal event: splitIdx=0.
+    const events = [
+      ev('debate_started', {}, 1),
+      ev('round_started', { round: 1 }, 2),
+      ev('turn_accepted', { role_key: 'debater_a', round: 1, text: 'A', usage: { input_tokens: 10, output_tokens: 5, cost: 0.25 } }, 3),
+      ev('stall_detected', { role_key: 'debater_a', round: 1, rationale: 'circular', usage: { input_tokens: 8, output_tokens: 4, cost: 0.5 } }, 4),
+    ];
+    const s = rebuildUsage(events).summary();
+    expect(s.by_role.moderator).toEqual({ input_tokens: 8, output_tokens: 4, cost: 0.5 });
+    // total folds the moderator bucket in alongside debater_a.
+    expect(s.total).toEqual({ input_tokens: 18, output_tokens: 9, cost: 0.75 });
+    // one accepted turn call + one moderator (stall) call.
+    expect(s.llm_call_count).toBe(2);
   });
 
   it('composes seed + post-terminal work on a nested resume-then-crash', () => {
@@ -63,7 +83,7 @@ describe('rebuildUsage', () => {
 
 const cfg = (over: Partial<ConfigSnapshot> = {}): ConfigSnapshot => ({
   max_rounds: 2, max_retries_per_turn: 2, turn_timeout_ms: 1000, max_turn_length: 4000,
-  judge_enabled: true, genre_hints_enabled: false, strict_core_text_only: false, apply_modern_context: false, model: { debater_a: 'm', debater_b: 'm', judge: 'm' }, ...over,
+  judge_enabled: true, genre_hints_enabled: false, strict_core_text_only: false, apply_modern_context: false, moderator_enabled: false, model: { debater_a: 'm', debater_b: 'm', judge: 'm', moderator: 'm' }, ...over,
 });
 const rs = (round: number, seq: number) => ev('round_started', { round, speaker_order: ['debater_a', 'debater_b'] }, seq);
 const ta = (role: 'debater_a' | 'debater_b', round: number, seq: number) =>

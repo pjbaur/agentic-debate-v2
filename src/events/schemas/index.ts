@@ -72,6 +72,25 @@ export const RoundCompletedSchema = Type.Object(
   closed,
 );
 
+/**
+ * A moderator stall-detection judgment that found the exchange stalled (Phase 8a,
+ * `moderator_enabled`). Authored by the engine (`actor_type='engine'`,
+ * `actor_id=null`) — the moderator is the engine wearing a judgment hat, not an
+ * actor. `role_key`/`round` identify the turn that triggered detection; `usage`
+ * is the moderator call's cost (reconstructable on resume, like `turn_accepted`).
+ * A `running → running` data event: it carries information without moving the
+ * lifecycle, and it never reaches a debater/judge context (visibility intact).
+ */
+export const StallDetectedSchema = Type.Object(
+  {
+    role_key: DebaterRoleKeySchema,
+    round: Type.Integer({ minimum: 1 }),
+    rationale: Type.String({ minLength: 1 }),
+    usage: UsageSchema,
+  },
+  closed,
+);
+
 export const FinalResultRecordedSchema = Type.Object({ rfd: RfdSchema }, closed);
 
 export const JudgeEvaluationFailedSchema = Type.Object(
@@ -90,6 +109,7 @@ const UsageSummarySchema = Type.Object(
         debater_a: UsageSchema,
         debater_b: UsageSchema,
         judge: UsageSchema,
+        moderator: UsageSchema,
       },
       closed,
     ),
@@ -134,6 +154,7 @@ export const EVENT_PAYLOAD_SCHEMAS: Record<EventType, TSchema> = {
   turn_accepted: TurnAcceptedSchema,
   turn_rejected: TurnRejectedSchema,
   round_completed: RoundCompletedSchema,
+  stall_detected: StallDetectedSchema,
   final_result_recorded: FinalResultRecordedSchema,
   judge_evaluation_failed: JudgeEvaluationFailedSchema,
   debate_completed: DebateCompletedSchema,

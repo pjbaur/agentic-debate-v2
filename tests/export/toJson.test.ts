@@ -7,7 +7,7 @@ import type { RedactionPolicy } from '@/protocol/redaction.js';
 import type { ConfigSnapshot, PersonaSnapshot } from '@/events/types.js';
 
 const P = (name: string): PersonaSnapshot => ({ slug: name.toLowerCase(), version: 'v', name, genre: 'philosophy', context: 'c', principles: ['p'], prompt: `You are ${name}.` });
-const CONFIG: ConfigSnapshot = { max_rounds: 1, max_retries_per_turn: 1, turn_timeout_ms: 1000, max_turn_length: 4000, judge_enabled: true, genre_hints_enabled: false, strict_core_text_only: false, apply_modern_context: false, model: { debater_a: 'm', debater_b: 'm', judge: 'm' } };
+const CONFIG: ConfigSnapshot = { max_rounds: 1, max_retries_per_turn: 1, turn_timeout_ms: 1000, max_turn_length: 4000, judge_enabled: true, genre_hints_enabled: false, strict_core_text_only: false, apply_modern_context: false, moderator_enabled: false, model: { debater_a: 'm', debater_b: 'm', judge: 'm', moderator: 'm' } };
 const RFD = JSON.stringify({ debater_a: { clash: 3, impact: 3, framework_integrity: 3 }, debater_b: { clash: 3, impact: 3, framework_integrity: 3 }, rationale: 'ok' });
 
 async function seed(store: SqliteStore): Promise<void> {

@@ -22,7 +22,8 @@ it.
 - **Debater roles** (`src/roles/debater.ts`) — pure builders of a completion
   request from a persona and the accepted transcript.
 - **Judge role** (`src/roles/judge.ts`) — pure builder + parser. Observes
-  silently; renders one RFD at the end. There is no moderator LLM in the core.
+  silently; renders one RFD at the end.
+- **Moderator role** (`src/roles/moderator.ts`) — pure builder + parser for optional LLM *judgment* calls (Phase 8: stall detection), gated by `moderator_enabled`. Never an actor (its events are engine-authored); the mechanical rejection loop and turn order stay plain code (§17).
 - **LLM port** (`src/llm/`) — `LlmPort.complete(req)`. `PiLlm` (real) and
   `CannedLlm` (fixtures). `usage` carries token counts plus a nullable `cost`
   (USD, from pi-ai's `usage.cost.total`; `null` when unpriced).
@@ -58,7 +59,8 @@ at every boundary is a bug (enforced by the config meta-test).
 | `judge_enabled` | render an RFD or not | boolean |
 | `genre_hints_enabled` | append the per-genre hint to debater + judge system prompts (Phase 6); off = byte-identical prompts | boolean |
 | `strict_core_text_only`, `apply_modern_context` | append the strict-core-text / modern-context instruction to debater + judge system prompts (Phase 7); off = byte-identical | boolean |
-| `model.{debater_a,debater_b,judge}` | per-role model id | non-empty string (conventionally `provider/model`; a bare id defaults to the `zai` provider — no format is enforced) |
+| `moderator_enabled` | enable the moderator LLM stall-detection layer (Phase 8); off = no moderator call, byte-identical stream | boolean |
+| `model.{debater_a,debater_b,judge,moderator}` | per-role model id | non-empty string (conventionally `provider/model`; a bare id defaults to the `zai` provider — no format is enforced) |
 
 Absent fields fall to `CONFIG_DEFAULTS`. Unknown top-level keys and unknown model
 roles are rejected loudly.
@@ -146,7 +148,7 @@ or the RFD), **never persisted** and **never visible** to debaters/judge; obs is
 
 ## 12. Out of scope (post-gate, separate decisions)
 
-Moderator LLM, multi-judge, streaming UI — not precluded, not built.
+Multi-judge, streaming UI — not precluded, not built. (A moderator LLM judgment layer landed in Phase 8.)
 
 ## 13. Retention (post-gate, now built)
 
@@ -190,10 +192,8 @@ totals (null cost → 0). Winner is read-time derived — no `winner`/`stats` fi
 
 ## 16. Prompt extension flags (post-gate, now built)
 
-Opt-in `ConfigSnapshot` booleans (default off) appending a fixed instruction to
-debater + judge **system** prompts; off = byte-identical. They ride `config`
-(snapshotted into `debate_started.config`, so resume re-applies them): no new
-event/enum or `user_version` change. `genre_hints_enabled` appends the per-genre
-hint body (`prompts/<genre>/hints.md`), snapshotted into `debate_started.genre_hints`
-(`null` when off) since that body is a file. `strict_core_text_only` (core source
-material only) and `apply_modern_context` (present-day frame) append constant bodies.
+Opt-in `ConfigSnapshot` booleans (default off) appending a fixed instruction to debater + judge **system** prompts; off = byte-identical. They ride `config` (snapshotted into `debate_started.config`; resume re-applies): no new event/enum or `user_version` change. `genre_hints_enabled` appends `prompts/<genre>/hints.md` (snapshotted into `debate_started.genre_hints`, `null` when off, since that body is a file); `strict_core_text_only` and `apply_modern_context` append constant bodies.
+
+## 17. Moderator LLM (post-gate, now built — Phase 8a)
+
+Reverses "no moderator LLM in the core": an optional moderator LLM makes *judgment* calls (Phase 8a: stall detection after each accepted turn, gated by `moderator_enabled`, recording an engine-authored `stall_detected` event). The engine remains the moderator — mechanical rejection (empty/length/timeout) and turn order stay plain code; `moderator` is an LLM-routing role (model + usage bucket), never an actor. Stall detection is engine-internal (never in a debater/judge context); a confused verdict degrades to "no stall" (no event). New `EVENT_TYPES` member → `user_version` bumped; a `moderator` bucket joins `usage_summary.by_role`.

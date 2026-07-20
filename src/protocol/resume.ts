@@ -1,7 +1,7 @@
 import type { StoredEvent } from '../store/sqlite.js';
 import { DEBATER_ROLE_KEYS, type DebaterRoleKey } from '../events/enums.js';
 import type {
-  ConfigSnapshot, RoundStartedPayload, RoundCompletedPayload, TurnAcceptedPayload,
+  ConfigSnapshot, RoundStartedPayload, RoundCompletedPayload, StallDetectedPayload, TurnAcceptedPayload,
 } from '../events/types.js';
 import { UsageTracker, type UsageSummary } from './usage.js';
 
@@ -37,6 +37,13 @@ export function rebuildUsage(events: StoredEvent[]): UsageTracker {
     if (e.event_type === 'turn_accepted') {
       const p = e.payload as TurnAcceptedPayload;
       tracker.record(p.role_key, p.usage);
+    } else if (e.event_type === 'stall_detected') {
+      // A moderator stall-detection call that found a stall carries its own
+      // usage (Phase 8a); fold it into the moderator bucket. A non-stalled
+      // moderator call leaves no event, so its tokens are lossy on resume — the
+      // same lossy-resume model already documented above for rejected attempts.
+      const p = e.payload as StallDetectedPayload;
+      tracker.record('moderator', p.usage);
     } else if (
       e.event_type === 'turn_rejected'
       || e.event_type === 'final_result_recorded'

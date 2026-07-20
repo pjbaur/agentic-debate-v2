@@ -24,7 +24,7 @@ function ev(
 }
 
 const PERSONA = { slug: 's', version: 'v', name: 'S', genre: 'philosophy', context: 'c', principles: ['p'], prompt: 'You are S.' };
-const CONFIG = { max_rounds: 1, max_retries_per_turn: 1, turn_timeout_ms: 1000, max_turn_length: 4000, judge_enabled: true, genre_hints_enabled: false, strict_core_text_only: false, apply_modern_context: false, model: { debater_a: 'm', debater_b: 'm', judge: 'm' } };
+const CONFIG = { max_rounds: 1, max_retries_per_turn: 1, turn_timeout_ms: 1000, max_turn_length: 4000, judge_enabled: true, genre_hints_enabled: false, strict_core_text_only: false, apply_modern_context: false, moderator_enabled: false, model: { debater_a: 'm', debater_b: 'm', judge: 'm', moderator: 'm' } };
 
 function started(id: string, topic = 'T', genre = 'philosophy'): StoredEvent {
   return ev(id, 'debate_started', {

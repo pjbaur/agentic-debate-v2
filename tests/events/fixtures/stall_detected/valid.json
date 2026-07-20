@@ -1,0 +1,14 @@
+[
+  {
+    "role_key": "debater_a",
+    "round": 1,
+    "rationale": "Repeats the opening claim without engaging the opponent's counter.",
+    "usage": { "input_tokens": 64, "output_tokens": 12, "cost": 0.001 }
+  },
+  {
+    "role_key": "debater_b",
+    "round": 3,
+    "rationale": "Argument has gone circular; no new clash.",
+    "usage": { "input_tokens": 0, "output_tokens": 0, "cost": null }
+  }
+]

@@ -8,6 +8,8 @@ export interface ModelConfig {
   debater_a: string;
   debater_b: string;
   judge: string;
+  /** Model for the optional moderator LLM judgment calls (Phase 8). */
+  moderator: string;
 }
 
 /** A raw, user-supplied config: every field optional, filled from defaults. */
@@ -17,6 +19,10 @@ export interface RawConfig {
   turn_timeout_ms?: number;
   max_turn_length?: number;
   judge_enabled?: boolean;
+  /** Opt-in (Phase 8): enable the moderator LLM judgment layer. When true the
+   *  engine makes a moderator call after each accepted turn to detect stalls.
+   *  Off by default → no moderator call, byte-identical stream. */
+  moderator_enabled?: boolean;
   /** Opt-in (Phase 6): append the per-genre hint to the debater + judge system
    *  prompts. Off by default, so prompts are byte-identical to the pre-flag run. */
   genre_hints_enabled?: boolean;
@@ -41,6 +47,7 @@ export const CONFIG_DEFAULTS: ConfigSnapshot = {
   turn_timeout_ms: 60_000,
   max_turn_length: 4_000,
   judge_enabled: true,
+  moderator_enabled: false,
   genre_hints_enabled: false,
   strict_core_text_only: false,
   apply_modern_context: false,
@@ -48,5 +55,6 @@ export const CONFIG_DEFAULTS: ConfigSnapshot = {
     debater_a: DEFAULT_MODEL,
     debater_b: DEFAULT_MODEL,
     judge: DEFAULT_MODEL,
+    moderator: DEFAULT_MODEL,
   },
 };

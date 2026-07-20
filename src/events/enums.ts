@@ -18,6 +18,7 @@ export const EVENT_TYPES = [
   'turn_accepted',
   'turn_rejected',
   'round_completed',
+  'stall_detected',
   'final_result_recorded',
   'judge_evaluation_failed',
   'debate_completed',
@@ -46,7 +47,12 @@ export const REJECTION_REASON_CODES = [
 ] as const;
 export type RejectionReasonCode = (typeof REJECTION_REASON_CODES)[number];
 
-export const ROLE_KEYS = ['debater_a', 'debater_b', 'judge'] as const;
+// `moderator` (Phase 8) is an LLM-routing role only — model selection
+// (`config.model.moderator`), the CannedLlm script key, the CompletionRequest
+// role value, and a usage bucket. It is NEVER an `actor_id`: a moderator
+// judgment is authored by `actor_type='engine'` (the engine wearing a judgment
+// hat), so it does not appear in ACTOR_TYPES.
+export const ROLE_KEYS = ['debater_a', 'debater_b', 'judge', 'moderator'] as const;
 export type RoleKey = (typeof ROLE_KEYS)[number];
 
 /** The two role keys that take debate turns, in fixed alternating order. */

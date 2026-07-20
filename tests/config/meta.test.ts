@@ -41,6 +41,7 @@ describe('config meta-test', () => {
       'max_rounds',
       'max_turn_length',
       'model',
+      'moderator_enabled',
       'strict_core_text_only',
       'turn_timeout_ms',
     ]);

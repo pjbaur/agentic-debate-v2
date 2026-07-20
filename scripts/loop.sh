@@ -40,14 +40,19 @@ stamp() {
 
 # --- provider-failure detection ----------------------------------------------
 # Model passes can't report their own provider dying. Inspect claude output.
-looks_like_quota() { grep -qiE 'rate.?limit|quota|usage limit|insufficient|balance|402|429|overloaded' "$1"; }
+looks_like_quota() { grep -qiE 'rate.?limit|quota|usage limit|session limit|hit your (session|usage|limit)|reset[s]? [0-9]|reset[s]? (at|in)|insufficient|balance|402|429|overloaded' "$1"; }
 looks_like_auth()  { grep -qiE 'unauthor|forbidden|invalid.*(key|token|credential)|401|403|oauth' "$1"; }
 
 set_block() {  # $1=reason
-  local reason="$1"
+  local reason="$1" prior; prior="$(field status)"
+  # Preserve the pass we were mid-flight in so --continue resumes it (a quota-killed
+  # QA pass must resume as 'qa', never restart the already-done implement pass).
+  if [ "$prior" != blocked ]; then
+    sed -i.bak -E "s|^resume_status:.*|resume_status: $prior|" "$LEDGER" && rm -f "$LEDGER.bak"
+  fi
   sed -i.bak -E "s|^status:.*|status: blocked|; s|^blocked_reason:.*|blocked_reason: $reason|" "$LEDGER" && rm -f "$LEDGER.bak"
   stamp
-  log "BLOCKED reason=$reason — wrote ledger, halting. Fix, then: scripts/loop.sh --continue"
+  log "BLOCKED reason=$reason (was: $prior) — wrote ledger, halting. Fix, then: scripts/loop.sh --continue"
 }
 
 # --- prompts -----------------------------------------------------------------
@@ -84,7 +89,12 @@ ROLE: IMPLEMENTER = GLM 5.2. You are working PHASE $1.
 2. If docs/post-gate/phases/${1}-*.md does not exist yet, FIRST brainstorm the
    detailed phase spec into it (goal, scope, events/config touched, acceptance
    criteria, QA checklist, sub-phase split if the phase is size L), per PLAN §3.3.
-3. Create/switch to the per-phase branch post-gate/${1}-<slug> (PLAN §8).
+   SPLIT PHASE: if the ledger shows sub-phase rows (e.g. ${1}a/${1}b/${1}c) and
+   earlier ones are already done, implement the NEXT unfinished sub-phase only —
+   never restart a completed one.
+3. Create/switch to the per-phase branch pg-${1}-<slug> (flat name, PLAN §8; for a
+   split phase use the sub-phase slug, e.g. pg-${1}a-<slug>). NOTE: 'post-gate/*'
+   is impossible — the 'post-gate' branch ref blocks that namespace.
 4. Implement code + tests for the phase. Self-check: run
    'mise exec -- npm run test:run' and 'mise exec -- npx tsc --noEmit --pretty false'.
    Iterate until both are green.
@@ -115,11 +125,18 @@ every item is green:
   9. docs: SPEC.md (~200-line cap), CLAUDE.md on any reversal, SCHEMA.md regen,
      docs/ISSUES.md for new open items
  10. clean git: conventional commits, no stray *.db or scratch files
-When ALL green: merge post-gate/${1}-<slug> into post-gate, mark phase $1 [x] done
-in the ledger with its commit, set 'current_phase: $(( $1 + 1 ))', 'status: pending',
-'qa_iteration: 0', append a Log line 'OPUS phase$1 qa iter$2: <verdict>; done'.
-If phase $1 was the last ($LAST_PHASE), instead append 'LOOP COMPLETE' and leave
-status as done. Then STOP.
+SPLIT PHASE: if the ledger shows sub-phase rows (e.g. ${1}a/${1}b/${1}c), this pass
+QAs only the CURRENT sub-phase. When its gate is green, merge its sub-phase branch
+(pg-${1}a-<slug>) into post-gate and mark that sub-phase row done. Advance
+current_phase ONLY after the FINAL sub-phase is green; otherwise keep
+'current_phase: $1' and set 'status: pending' so the next implement pass builds the
+next sub-phase. Never advance current_phase mid-split.
+
+When ALL green (phase, or its final sub-phase): merge branch pg-${1}-<slug> into
+post-gate, mark phase $1 [x] done in the ledger with its commit, set
+'current_phase: $(( $1 + 1 ))', 'status: pending', 'qa_iteration: 0', append a Log
+line 'OPUS phase$1 qa iter$2: <verdict>; done'. If phase $1 was the last
+($LAST_PHASE), instead append 'LOOP COMPLETE' and leave status as done. Then STOP.
 EOF
 }
 
@@ -179,10 +196,15 @@ main() {
 
   if [ "$do_continue" = 1 ]; then
     sed -i.bak -E "s|^blocked_reason:.*|blocked_reason: none|" "$LEDGER" && rm -f "$LEDGER.bak"
-    # if we were blocked, resume from the recorded status (implementing->implement, qa->qa)
-    local st; st="$(field status)"
-    [ "$st" = "blocked" ] && sed -i.bak -E "s|^status:.*|status: pending|" "$LEDGER" && rm -f "$LEDGER.bak"
-    log "--continue: cleared block, resuming"
+    local st rs; st="$(field status)"; rs="$(field resume_status)"
+    if [ "$st" = "blocked" ]; then
+      # restore the pass that was interrupted (set_block saved it); fall back to pending
+      local target="$rs"; { [ -z "$target" ] || [ "$target" = "none" ] || [ "$target" = "blocked" ]; } && target="pending"
+      sed -i.bak -E "s|^status:.*|status: $target|; s|^resume_status:.*|resume_status: none|" "$LEDGER" && rm -f "$LEDGER.bak"
+      log "--continue: cleared block, resuming at status=$target"
+    else
+      log "--continue: cleared block (status=$st)"
+    fi
   fi
 
   local start_phase; start_phase="$(field current_phase)"
