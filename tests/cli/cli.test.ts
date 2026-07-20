@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { openStore, type SqliteStore } from '@/store/sqlite.js';
 import { runDebate } from '@/protocol/engine.js';
 import { CannedLlm } from '@/llm/canned.js';
-import { flagsToRawConfig, formatReplay, runReplay, runExport } from '@/cli.js';
+import { flagsToRawConfig, formatReplay, runReplay, runExport, resumeDebateCommand } from '@/cli.js';
 import type { ConfigSnapshot, PersonaSnapshot } from '@/events/types.js';
 import type { DebateReplay } from '@/replay/reconstruct.js';
 
@@ -89,5 +89,12 @@ describe('runReplay / runExport against a seeded file store', () => {
 
   it('runExport throws for an unknown debate id', () => {
     expect(() => runExport(dbPath, 'does-not-exist')).toThrow();
+  });
+});
+
+describe('resumeDebateCommand', () => {
+  it('resumeDebateCommand refuses an unknown debate id', async () => {
+    const db = join(tmpdir(), `resume-${Math.random().toString(36).slice(2)}.sqlite`);
+    await expect(resumeDebateCommand({ id: 'does-not-exist', db })).rejects.toThrow();
   });
 });

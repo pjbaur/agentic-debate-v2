@@ -15,7 +15,7 @@ import { cac } from 'cac';
 import { validateConfig } from './config/validate.js';
 import type { ModelConfig, RawConfig } from './config/defaults.js';
 import { loadPersona } from './personas/loader.js';
-import { runDebate } from './protocol/engine.js';
+import { runDebate, resumeDebate } from './protocol/engine.js';
 import { PiLlm } from './llm/pi.js';
 import { openStore } from './store/sqlite.js';
 import { reconstruct, type DebateReplay } from './replay/reconstruct.js';
@@ -145,6 +145,20 @@ export async function runDebateCommand(
   }
 }
 
+/** Resume a stored debate by id against the real PiLlm. Rehydrates everything
+ *  else from the stream. */
+export async function resumeDebateCommand(
+  opts: { id: string; db?: string },
+): Promise<{ debate_id: string; state: string }> {
+  const dbPath = opts.db ?? DEFAULT_DB;
+  const store = openStore(dbPath);
+  try {
+    return await resumeDebate({ store, port: new PiLlm(), debateId: opts.id });
+  } finally {
+    store.close();
+  }
+}
+
 function buildCli() {
   const cli = cac('debate');
 
@@ -187,6 +201,21 @@ function buildCli() {
           modelDebaterB: opts.modelDebaterB as string | undefined,
           modelJudge: opts.modelJudge as string | undefined,
         });
+        console.log(`debate ${outcome.debate_id} — ${outcome.state}`);
+        console.log(`replay it: npm run debate -- replay ${outcome.debate_id} --db ${opts.db as string}`);
+      } catch (error) {
+        console.error(error instanceof Error ? error.message : String(error));
+        process.exitCode = 1;
+      }
+    });
+
+  cli
+    .command('resume <id>', 'Resume a stopped debate (running/failed/aborted) against PiLlm (spends money)')
+    .option('--db <path>', 'SQLite file to read/persist', { default: DEFAULT_DB })
+    .action(async (id: string, opts: Record<string, unknown>) => {
+      try {
+        console.error('WARNING: `resume` calls a real LLM and spends money.');
+        const outcome = await resumeDebateCommand({ id, db: opts.db as string | undefined });
         console.log(`debate ${outcome.debate_id} — ${outcome.state}`);
         console.log(`replay it: npm run debate -- replay ${outcome.debate_id} --db ${opts.db as string}`);
       } catch (error) {
