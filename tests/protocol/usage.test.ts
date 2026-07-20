@@ -36,4 +36,22 @@ describe('UsageTracker', () => {
     t.record('judge', { input_tokens: 1, output_tokens: 1 });
     expect(first.total).toEqual({ input_tokens: 0, output_tokens: 0 });
   });
+
+  it('seedFrom replaces totals and call count', () => {
+    const t = new UsageTracker();
+    t.seedFrom({
+      total: { input_tokens: 30, output_tokens: 12 },
+      by_role: {
+        debater_a: { input_tokens: 10, output_tokens: 5 },
+        debater_b: { input_tokens: 12, output_tokens: 6 },
+        judge: { input_tokens: 8, output_tokens: 1 },
+      },
+      llm_call_count: 3,
+    });
+    t.record('judge', { input_tokens: 1, output_tokens: 1 });
+    const s = t.summary();
+    expect(s.llm_call_count).toBe(4);
+    expect(s.total.input_tokens).toBe(31);
+    expect(s.by_role.judge.input_tokens).toBe(9);
+  });
 });

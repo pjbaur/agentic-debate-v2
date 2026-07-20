@@ -34,6 +34,15 @@ export class UsageTracker {
     this.callCount += 1;
   }
 
+  /** Overwrite the accumulator from a prior summary — used to resume a debate
+   *  so the final terminal event covers the whole run, not just the resumed part. */
+  seedFrom(summary: UsageSummary): void {
+    this.byRole.debater_a = { ...summary.by_role.debater_a };
+    this.byRole.debater_b = { ...summary.by_role.debater_b };
+    this.byRole.judge = { ...summary.by_role.judge };
+    this.callCount = summary.llm_call_count;
+  }
+
   summary(): UsageSummary {
     return {
       total: {
