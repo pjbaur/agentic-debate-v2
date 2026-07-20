@@ -121,7 +121,7 @@ export function reconstruct(events: StoredEvent[]): DebateReplay {
     result = { kind: 'judge_failed', error_kind: p.error_kind, error_message: p.error_message };
   }
 
-  const terminal = events.find((e) => TERMINAL_EVENT_TYPES.has(e.event_type));
+  const terminal = [...events].reverse().find((e) => TERMINAL_EVENT_TYPES.has(e.event_type));
   const usage_summary = terminal
     ? (terminal.payload as { usage_summary: UsageSummary }).usage_summary
     : null;

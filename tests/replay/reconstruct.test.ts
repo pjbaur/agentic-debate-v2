@@ -141,4 +141,18 @@ describe('reconstruct', () => {
   it('throws ReplayError when the stream has no debate_started', () => {
     expect(() => reconstruct([])).toThrow(ReplayError);
   });
+
+  it('reports the last terminal usage_summary across a resume', () => {
+    const usageA = { total: { input_tokens: 1, output_tokens: 1 }, by_role: { debater_a: { input_tokens: 1, output_tokens: 1 }, debater_b: { input_tokens: 0, output_tokens: 0 }, judge: { input_tokens: 0, output_tokens: 0 } }, llm_call_count: 1 };
+    const usageB = { total: { input_tokens: 9, output_tokens: 9 }, by_role: { debater_a: { input_tokens: 3, output_tokens: 3 }, debater_b: { input_tokens: 3, output_tokens: 3 }, judge: { input_tokens: 3, output_tokens: 3 } }, llm_call_count: 3 };
+    const events = [
+      { debate_id: 'd1', sequence_number: 1, event_type: 'debate_started', actor_type: 'engine', actor_id: null, created_at: 't',
+        payload: { topic: 'T', genre: 'g', config: {}, personas: { debater_a: { name: 'A' }, debater_b: { name: 'B' } }, judge_prompt: { path: 'p', body: 'b' } } },
+      { debate_id: 'd1', sequence_number: 2, event_type: 'debate_aborted', actor_type: 'engine', actor_id: null, created_at: 't', payload: { reason: 'r', usage_summary: usageA } },
+      { debate_id: 'd1', sequence_number: 3, event_type: 'debate_resumed', actor_type: 'engine', actor_id: null, created_at: 't', payload: { from_state: 'aborted' } },
+      { debate_id: 'd1', sequence_number: 4, event_type: 'debate_completed', actor_type: 'engine', actor_id: null, created_at: 't', payload: { usage_summary: usageB } },
+    ] as unknown as StoredEvent[];
+    expect(reconstruct(events).usage_summary).toEqual(usageB);
+    expect(reconstruct(events).state).toBe('completed');
+  });
 });
