@@ -38,6 +38,7 @@ export interface RunFlags {
   turnTimeoutMs?: string;
   maxTurnLength?: string;
   judge?: boolean;
+  genreHints?: boolean;
   modelDebaterA?: string;
   modelDebaterB?: string;
   modelJudge?: string;
@@ -88,6 +89,7 @@ export function flagsToRawConfig(f: RunFlags): RawConfig {
   if (f.turnTimeoutMs !== undefined) raw.turn_timeout_ms = Number(f.turnTimeoutMs);
   if (f.maxTurnLength !== undefined) raw.max_turn_length = Number(f.maxTurnLength);
   if (f.judge === false) raw.judge_enabled = false;
+  if (f.genreHints === true) raw.genre_hints_enabled = true;
 
   const model: Partial<ModelConfig> = {};
   if (f.modelDebaterA !== undefined) model.debater_a = f.modelDebaterA;
@@ -249,6 +251,12 @@ export async function runDebateCommand(
   const genre = opts.genre ?? 'philosophy';
   const config = validateConfig(flagsToRawConfig(opts));
   const judgeBody = readFileSync(fileURLToPath(new URL(`../prompts/${genre}/judge.md`, import.meta.url)), 'utf-8');
+  // `--genre-hints` (config `genre_hints_enabled`) opts in to the per-genre hint;
+  // the body is snapshotted into debate_started (null when off) so a later edit
+  // to hints.md cannot change what a past/resumed debate saw.
+  const genreHints = config.genre_hints_enabled
+    ? readFileSync(fileURLToPath(new URL(`../prompts/${genre}/hints.md`, import.meta.url)), 'utf-8').trim()
+    : null;
   const store = openStore(dbPath);
   try {
     const outcome = await runDebate({
@@ -264,6 +272,7 @@ export async function runDebateCommand(
         debater_b: loadPersona(opts.personaB ?? 'nietzsche'),
       },
       judgePrompt: { path: `prompts/${genre}/judge.md`, body: judgeBody },
+      genreHints,
     });
     return outcome;
   } finally {
@@ -300,6 +309,7 @@ function buildCli() {
     .option('--turn-timeout-ms <n>', 'Override turn_timeout_ms')
     .option('--max-turn-length <n>', 'Override max_turn_length')
     .option('--no-judge', 'Disable the judge (no RFD)')
+    .option('--genre-hints', 'Append the per-genre hint to debater + judge prompts (genre_hints_enabled)')
     .option('--model-debater-a <m>', 'Override debater_a model')
     .option('--model-debater-b <m>', 'Override debater_b model')
     .option('--model-judge <m>', 'Override judge model')
@@ -326,6 +336,7 @@ function buildCli() {
           turnTimeoutMs: opts.turnTimeoutMs as string | undefined,
           maxTurnLength: opts.maxTurnLength as string | undefined,
           judge: opts.judge as boolean | undefined,
+          genreHints: opts.genreHints as boolean | undefined,
           modelDebaterA: opts.modelDebaterA as string | undefined,
           modelDebaterB: opts.modelDebaterB as string | undefined,
           modelJudge: opts.modelJudge as string | undefined,

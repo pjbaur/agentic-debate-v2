@@ -14,7 +14,7 @@ const RFD = JSON.stringify({ debater_a: { clash: 3, impact: 3, framework_integri
 
 const config = (over: Partial<ConfigSnapshot> = {}): ConfigSnapshot => ({
   max_rounds: 1, max_retries_per_turn: 1, turn_timeout_ms: 1000, max_turn_length: 4000,
-  judge_enabled: true, model: { debater_a: 'm', debater_b: 'm', judge: 'm' }, ...over,
+  judge_enabled: true, genre_hints_enabled: false, model: { debater_a: 'm', debater_b: 'm', judge: 'm' }, ...over,
 });
 const params = (store: SqliteStore, port: LlmPort, over: Partial<RunDebateParams> = {}): RunDebateParams => ({
   store, port, debateId: 'd1', topic: 'T', genre: 'philosophy', config: config(),
@@ -85,7 +85,7 @@ describe('resumeDebate', () => {
     // Simulate a hard crash: persist a partial running stream directly, no terminal event.
     let state = persistStart(store, {
       debate_id: 'd1', event_type: 'debate_started', actor_type: 'engine', actor_id: null,
-      payload: { topic: 'T', genre: 'philosophy', config: config(), personas: { debater_a: SOC, debater_b: NIE }, judge_prompt: { path: 'p', body: 'You are the judge.' } },
+      payload: { topic: 'T', genre: 'philosophy', config: config(), personas: { debater_a: SOC, debater_b: NIE }, judge_prompt: { path: 'p', body: 'You are the judge.' }, genre_hints: null },
     });
     state = persistEvent(store, state, {
       debate_id: 'd1', event_type: 'round_started', actor_type: 'engine', actor_id: null,

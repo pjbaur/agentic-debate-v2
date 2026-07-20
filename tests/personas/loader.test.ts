@@ -137,6 +137,23 @@ describe('loadPersona', () => {
     expect(Value.Check(PersonaSnapshotSchema, n)).toBe(true);
   });
 
+  it('loads the bundled Darwin persona (science genre) and it validates', () => {
+    const d = loadPersona('darwin', PERSONAS_DIR);
+    expect(d.slug).toBe('darwin');
+    expect(d.name).toBe('Charles Darwin');
+    expect(d.genre).toBe('science');
+    expect(d.principles.length).toBeGreaterThan(0);
+    expect(Value.Check(PersonaSnapshotSchema, d)).toBe(true);
+  });
+
+  it('loads the bundled Curie persona (science genre) and it validates', () => {
+    const c = loadPersona('curie', PERSONAS_DIR);
+    expect(c.slug).toBe('curie');
+    expect(c.name).toBe('Marie Curie');
+    expect(c.genre).toBe('science');
+    expect(Value.Check(PersonaSnapshotSchema, c)).toBe(true);
+  });
+
   it('throws for an unknown slug', () => {
     expect(() => loadPersona('nonexistent', PERSONAS_DIR)).toThrow(PersonaParseError);
   });

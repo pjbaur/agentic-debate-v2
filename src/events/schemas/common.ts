@@ -97,6 +97,7 @@ export const ConfigSnapshotSchema = Type.Object(
     turn_timeout_ms: Type.Integer({ minimum: 1 }),
     max_turn_length: Type.Integer({ minimum: 1 }),
     judge_enabled: Type.Boolean(),
+    genre_hints_enabled: Type.Boolean(),
     model: Type.Object(
       {
         debater_a: Type.String({ minLength: 1 }),

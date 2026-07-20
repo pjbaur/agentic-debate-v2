@@ -29,12 +29,13 @@ function completedStream(): StoredEvent[] {
     ev('debate_started', {
       topic: 'Is the examined life worth living?',
       genre: 'philosophy',
-      config: { max_rounds: 1, max_retries_per_turn: 1, turn_timeout_ms: 1000, max_turn_length: 4000, judge_enabled: true, model: { debater_a: 'm', debater_b: 'm', judge: 'm' } },
+      config: { max_rounds: 1, max_retries_per_turn: 1, turn_timeout_ms: 1000, max_turn_length: 4000, judge_enabled: true, genre_hints_enabled: false, model: { debater_a: 'm', debater_b: 'm', judge: 'm' } },
       personas: {
         debater_a: { slug: 'socrates', version: 'v', name: 'Socrates', genre: 'philosophy', context: 'c', principles: ['p'], prompt: 'p' },
         debater_b: { slug: 'nietzsche', version: 'v', name: 'Nietzsche', genre: 'philosophy', context: 'c', principles: ['p'], prompt: 'p' },
       },
       judge_prompt: { path: 'prompts/philosophy/judge.md', body: 'You are the judge.' },
+      genre_hints: null,
     }),
     ev('round_started', { round: 1, speaker_order: ['debater_a', 'debater_b'] }),
     ev('turn_accepted', { role_key: 'debater_a', round: 1, text: 'The examined life.', usage: { input_tokens: 10, output_tokens: 5 } }, 'debater', 'debater_a'),

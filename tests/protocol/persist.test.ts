@@ -18,6 +18,7 @@ const STARTED: DebateEvent<'debate_started'> = {
       turn_timeout_ms: 1000,
       max_turn_length: 100,
       judge_enabled: true,
+      genre_hints_enabled: false,
       model: { debater_a: 'm', debater_b: 'm', judge: 'm' },
     },
     personas: {
@@ -25,6 +26,7 @@ const STARTED: DebateEvent<'debate_started'> = {
       debater_b: { slug: 'n', version: 'v', name: 'N', genre: 'philosophy', context: 'c', principles: ['p'], prompt: 'p' },
     },
     judge_prompt: { path: 'prompts/philosophy/judge.md', body: 'You are the judge.' },
+    genre_hints: null,
   },
 };
 
