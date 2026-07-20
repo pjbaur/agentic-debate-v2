@@ -148,6 +148,56 @@ describe('SqliteStore', () => {
     expect(created).toBeTruthy();
     expect(() => new Date(created as string).toISOString()).not.toThrow();
   });
+
+  it('deleteStream removes the debate row and every one of its events', () => {
+    store.transact((tx) => {
+      store.createDebate(tx, 'd2', 'pending');
+      store.appendEvent(tx, roundCompleted('d1', 1));
+      store.appendEvent(tx, roundCompleted('d1', 2));
+      store.appendEvent(tx, roundCompleted('d2', 1));
+    });
+    store.transact((tx) => store.deleteStream(tx, 'd1'));
+    expect(store.readStream('d1')).toEqual([]);
+    expect(store.readState('d1')).toBeNull();
+    // d2 is untouched: a surviving stream keeps its events and its row.
+    expect(store.readStream('d2')).toHaveLength(1);
+    expect(store.readState('d2')).toBe('pending');
+  });
+
+  it('deleteStream is idempotent for an unknown id (no throw)', () => {
+    // An operator re-running prune after a partial failure must not abort.
+    expect(() => store.transact((tx) => store.deleteStream(tx, 'never-existed'))).not.toThrow();
+  });
+
+  it('deleteStream refuses to run outside a transaction', () => {
+    // Same transact-only discipline as appendEvent/setState: a non-atomic delete
+    // is unrepresentable.
+    expect(() => store.deleteStream({} as never, 'd1')).toThrow(
+      /outside a transaction/,
+    );
+  });
+
+  it('listDebates returns every debate ordered by created_at ASC', async () => {
+    // created_at is stamped inside createDebate from a real clock, so inject a
+    // small gap so the ASC order is unambiguous across the three debates.
+    const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    store.transact((tx) => store.createDebate(tx, 'a', 'pending'));
+    await wait(5);
+    store.transact((tx) => store.createDebate(tx, 'b', 'pending'));
+    await wait(5);
+    const store2 = store;
+    store2.transact((tx) => store2.setState(tx, 'b', 'running'));
+
+    const rows = store.listDebates();
+    expect(rows.map((r) => r.id)).toEqual(['d1', 'a', 'b']);
+    // d1 from beforeEach; all present. created_at ASC: a before b.
+    expect(rows[1]!.id).toBe('a');
+    expect(rows[2]!.id).toBe('b');
+    // state + updated_at are carried; d1/a never had setState, so updated_at null.
+    expect(rows[1]!.updated_at).toBeNull();
+    expect(rows[2]!.state).toBe('running');
+    expect(rows[2]!.updated_at).toBeTruthy();
+  });
 });
 
 describe('openStore', () => {

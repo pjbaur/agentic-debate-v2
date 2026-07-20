@@ -46,13 +46,20 @@ only; a resolved item is deleted, not annotated).
   like the `LlmPort` (never a config field, never snapshotted into an event).
   Traces are metadata only, are never persisted, and never reach debater/judge
   contexts. Off by default; `--trace` opts in.
+- Retention is the one sanctioned exception to stream immutability: an operator
+  `debate prune` deletes whole streams (`--max-age-ms` / `--max-count`,
+  `--dry-run`) inside the same `transact`-only write path. Whole-stream only —
+  never a partial delete — so surviving streams keep contiguous sequence numbers.
+  It is operator policy, not a `ConfigSnapshot` field, and emits no event
+  (Phase 3).
 
 ## Scope (post-gate, NOT in the core)
 
-Moderator LLM, redaction, retention, stats/rollups, extension
+Moderator LLM, redaction, stats/rollups, extension
 flags, a second genre, multi-judge, streaming UI. Do not add any of these
 without an explicit decision. (Observability landed in the core as a read
-side-channel — Phase 1.)
+side-channel — Phase 1; cost/pricing landed in Phase 2; retention landed in
+Phase 3 as an operator action, not a config field.)
 
 ## Stack and commands
 

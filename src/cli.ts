@@ -1,12 +1,15 @@
 /**
- * The debate CLI. Three subcommands:
+ * The debate CLI. Subcommands:
  *   run          — run a real debate against PiLlm (spends money) and persist it
+ *   resume <id>  — resume a stopped debate against PiLlm (spends money)
  *   replay <id>  — reconstruct and print a stored debate's transcript and result
  *   export <id>  — print a stored debate's full event stream as JSON
+ *   prune        — delete whole debate streams aged out of retention (operator
+ *                  action; --max-age-ms / --max-count, --dry-run)
  *
  * A file-backed store (default ./debates.db, --db to override) persists a run so
- * a later replay/export can read it. Only `run` touches the network; the read
- * paths are pure over the stored stream.
+ * a later replay/export can read it. Only `run`/`resume` touch the network; the
+ * read paths and `prune` are pure over the stored stream.
  */
 import { randomUUID } from 'node:crypto';
 import { appendFileSync, readFileSync } from 'node:fs';
@@ -19,6 +22,7 @@ import { runDebate, resumeDebate } from './protocol/engine.js';
 import { PiLlm } from './llm/pi.js';
 import { JsonlObs, NOOP_OBS, type ObsPort } from './obs/port.js';
 import { openStore } from './store/sqlite.js';
+import { prune, selectForPrune, type RetentionPolicy } from './protocol/retention.js';
 import { reconstruct, type DebateReplay } from './replay/reconstruct.js';
 import { buildExport, toJson } from './export/toJson.js';
 
@@ -127,6 +131,47 @@ export function runExport(dbPath: string, id: string): string {
       throw new Error(`no debate with id ${id} in ${dbPath}`);
     }
     return toJson(buildExport(id, events));
+  } finally {
+    store.close();
+  }
+}
+
+export interface PruneFlags {
+  db?: string;
+  maxAgeMs?: string;
+  maxCount?: string;
+  dryRun?: boolean;
+}
+
+/** Parse the retention knobs from string CLI flags into a policy (or throw). */
+export function pruneFlagsToPolicy(f: PruneFlags): RetentionPolicy {
+  const policy: RetentionPolicy = {};
+  if (f.maxAgeMs !== undefined) policy.max_age_ms = Number(f.maxAgeMs);
+  if (f.maxCount !== undefined) policy.max_count = Number(f.maxCount);
+  return policy;
+}
+
+/**
+ * Plan and (unless --dry-run) execute a whole-stream prune. Requires at least
+ * one policy knob: an empty policy would be a footgun (wipe everything that is
+ * old enough, with no bound), so the CLI rejects it. `--dry-run` runs the pure
+ * selector only and deletes nothing. Returns the planned and (when not dry-run)
+ * pruned ids, oldest-first.
+ */
+export function runPrune(
+  dbPath: string,
+  policy: RetentionPolicy,
+  nowMs: number,
+  dryRun: boolean,
+): { planned: string[]; pruned: string[] } {
+  if (policy.max_age_ms === undefined && policy.max_count === undefined) {
+    throw new Error('prune requires --max-age-ms or --max-count (refusing to wipe with no bound)');
+  }
+  const store = openStore(dbPath);
+  try {
+    const planned = selectForPrune(store.listDebates(), policy, nowMs);
+    const pruned = dryRun ? [] : prune(store, policy, nowMs);
+    return { planned, pruned };
   } finally {
     store.close();
   }
@@ -268,6 +313,35 @@ function buildCli() {
     .option('--db <path>', 'SQLite file to read from', { default: DEFAULT_DB })
     .action((id: string, opts: Record<string, unknown>) => {
       console.log(runExport(opts.db as string, id));
+    });
+
+  cli
+    .command('prune', 'Delete whole debate streams that aged out of retention (operator action)')
+    .option('--db <path>', 'SQLite file to prune', { default: DEFAULT_DB })
+    .option('--max-age-ms <n>', 'Prune debates older than this many ms (by created_at)')
+    .option('--max-count <n>', 'Keep at most the newest N debates; prune the rest')
+    .option('--dry-run', 'List what would be pruned without deleting anything')
+    .action((opts: Record<string, unknown>) => {
+      try {
+        const policy = pruneFlagsToPolicy({
+          maxAgeMs: opts.maxAgeMs as string | undefined,
+          maxCount: opts.maxCount as string | undefined,
+        });
+        const dryRun = opts.dryRun === true;
+        const { planned, pruned } = runPrune(
+          opts.db as string,
+          policy,
+          Date.now(),
+          dryRun,
+        );
+        const verb = dryRun ? 'would prune' : 'pruned';
+        const ids = dryRun ? planned : pruned;
+        for (const id of ids) console.log(`${verb} ${id}`);
+        console.log(`${dryRun ? 'would prune' : 'pruned'} ${ids.length} debate(s)`);
+      } catch (error) {
+        console.error(error instanceof Error ? error.message : String(error));
+        process.exitCode = 1;
+      }
     });
 
   cli.help();
