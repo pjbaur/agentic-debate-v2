@@ -1,5 +1,5 @@
 import { DEBATER_ROLE_KEYS, type DebateState, type DebaterRoleKey } from '../events/enums.js';
-import type { ConfigSnapshot, PersonaSnapshot } from '../events/types.js';
+import type { ConfigSnapshot, DebateStartedPayload, PersonaSnapshot } from '../events/types.js';
 import type { LlmPort } from '../llm/port.js';
 import type { SqliteStore } from '../store/sqlite.js';
 import { buildDebaterContext, buildJudgeContext } from '../visibility/contexts.js';
@@ -7,7 +7,7 @@ import { buildDebaterRequest } from '../roles/debater.js';
 import { buildJudgeRequest, parseJudgeResponse } from '../roles/judge.js';
 import { classifyTurn, runWithDeadline, TurnTimeoutError } from './limits.js';
 import { persistEvent, persistStart } from './persist.js';
-import { nextAction } from './resume.js';
+import { nextAction, rebuildUsage } from './resume.js';
 import { UsageTracker } from './usage.js';
 
 export interface RunDebateParams {
@@ -44,6 +44,58 @@ export async function runDebate(params: RunDebateParams): Promise<DebateOutcome>
     },
   });
   return runToTerminal(params, new UsageTracker(), state);
+}
+
+export interface ResumeDebateParams {
+  store: SqliteStore;
+  port: LlmPort;
+  debateId: string;
+}
+
+export class ResumeError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ResumeError';
+  }
+}
+
+/**
+ * Resume a stopped debate. Rehydrates the original params from debate_started,
+ * brings the debate back to 'running' (reopening a terminal one with a
+ * debate_resumed event), seeds usage from the stream so the final summary covers
+ * the whole run, then drives to a terminal state via the same loop as a fresh
+ * run. Refuses a completed debate or an unknown id.
+ */
+export async function resumeDebate({ store, port, debateId }: ResumeDebateParams): Promise<DebateOutcome> {
+  const events = store.readStream(debateId);
+  const started = events.find((e) => e.event_type === 'debate_started');
+  const current = store.readState(debateId);
+  if (!started || current === null) {
+    throw new ResumeError(`no debate to resume: ${debateId}`);
+  }
+  if (current === 'completed') {
+    throw new ResumeError(`debate ${debateId} is already completed`);
+  }
+
+  const sp = started.payload as DebateStartedPayload;
+  const params: RunDebateParams = {
+    store, port, debateId,
+    topic: sp.topic, genre: sp.genre, config: sp.config,
+    personas: sp.personas,
+    judgePrompt: { path: sp.judge_prompt.path, body: sp.judge_prompt.body },
+  };
+
+  let state: DebateState = current;
+  if (current === 'failed' || current === 'aborted') {
+    state = persistEvent(store, state, {
+      debate_id: debateId,
+      event_type: 'debate_resumed',
+      actor_type: 'engine',
+      actor_id: null,
+      payload: { from_state: current },
+    });
+  }
+  return runToTerminal(params, rebuildUsage(events), state);
 }
 
 /** Wraps the driver so any uncaught throw (typically a provider/network error)
