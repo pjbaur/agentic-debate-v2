@@ -1,6 +1,7 @@
 import { DEBATER_ROLE_KEYS, type DebateState, type DebaterRoleKey } from '../events/enums.js';
 import type { ConfigSnapshot, DebateStartedPayload, PersonaSnapshot } from '../events/types.js';
 import type { LlmPort } from '../llm/port.js';
+import { NOOP_OBS, type ObsPort } from '../obs/port.js';
 import type { SqliteStore } from '../store/sqlite.js';
 import { buildDebaterContext, buildJudgeContext } from '../visibility/contexts.js';
 import { buildDebaterRequest } from '../roles/debater.js';
@@ -19,6 +20,9 @@ export interface RunDebateParams {
   config: ConfigSnapshot;
   personas: { debater_a: PersonaSnapshot; debater_b: PersonaSnapshot };
   judgePrompt: { path: string; body: string };
+  /** Operator trace sink. Optional — defaults to a no-op sink (off). Never
+   *  persisted; the engine skips record construction entirely when disabled. */
+  obs?: ObsPort;
 }
 
 export interface DebateOutcome {
@@ -33,6 +37,7 @@ export interface DebateOutcome {
  * LLM call before opening a (synchronous) transaction.
  */
 export async function runDebate(params: RunDebateParams): Promise<DebateOutcome> {
+  const obs = params.obs ?? NOOP_OBS;
   const state = persistStart(params.store, {
     debate_id: params.debateId,
     event_type: 'debate_started',
@@ -43,13 +48,18 @@ export async function runDebate(params: RunDebateParams): Promise<DebateOutcome>
       personas: params.personas, judge_prompt: params.judgePrompt,
     },
   });
-  return runToTerminal(params, new UsageTracker(), state);
+  if (obs.enabled) {
+    obs.trace({ kind: 'debate_started', debate_id: params.debateId, topic: params.topic, genre: params.genre });
+  }
+  return runToTerminal(params, obs, new UsageTracker(), state);
 }
 
 export interface ResumeDebateParams {
   store: SqliteStore;
   port: LlmPort;
   debateId: string;
+  /** Operator trace sink for the resumed run. Optional — off by default. */
+  obs?: ObsPort;
 }
 
 export class ResumeError extends Error {
@@ -66,7 +76,8 @@ export class ResumeError extends Error {
  * the whole run, then drives to a terminal state via the same loop as a fresh
  * run. Refuses a completed debate or an unknown id.
  */
-export async function resumeDebate({ store, port, debateId }: ResumeDebateParams): Promise<DebateOutcome> {
+export async function resumeDebate({ store, port, debateId, obs: injectedObs }: ResumeDebateParams): Promise<DebateOutcome> {
+  const obs = injectedObs ?? NOOP_OBS;
   const events = store.readStream(debateId);
   const started = events.find((e) => e.event_type === 'debate_started');
   const current = store.readState(debateId);
@@ -94,8 +105,11 @@ export async function resumeDebate({ store, port, debateId }: ResumeDebateParams
       actor_id: null,
       payload: { from_state: current },
     });
+    if (obs.enabled) {
+      obs.trace({ kind: 'debate_resumed', debate_id: debateId, from_state: current });
+    }
   }
-  return runToTerminal(params, rebuildUsage(events), state);
+  return runToTerminal(params, obs, rebuildUsage(events), state);
 }
 
 /** Wraps the driver so any uncaught throw (typically a provider/network error)
@@ -103,11 +117,12 @@ export async function resumeDebate({ store, port, debateId }: ResumeDebateParams
  *  'running'. Shared by fresh runs and resumes. */
 async function runToTerminal(
   params: RunDebateParams,
+  obs: ObsPort,
   usage: UsageTracker,
   state: DebateState,
 ): Promise<DebateOutcome> {
   try {
-    return await drive(params, usage, state);
+    return await drive(params, obs, usage, state);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     try {
@@ -118,6 +133,9 @@ async function runToTerminal(
         actor_id: null,
         payload: { reason: `uncaught_error: ${message}`, usage_summary: usage.summary() },
       });
+      if (obs.enabled) {
+        obs.trace({ kind: 'debate_failed', debate_id: params.debateId, reason: `uncaught_error: ${message}` });
+      }
     } catch {
       // The store itself is unwritable; surface the original throw, not this one.
     }
@@ -130,6 +148,7 @@ async function runToTerminal(
  *  advances the stream, so the loop terminates. Fresh and resumed runs share it. */
 async function drive(
   params: RunDebateParams,
+  obs: ObsPort,
   usage: UsageTracker,
   startState: DebateState,
 ): Promise<DebateOutcome> {
@@ -148,18 +167,22 @@ async function drive(
           debate_id: debateId, event_type: 'round_started', actor_type: 'engine', actor_id: null,
           payload: { round: action.round, speaker_order: [...DEBATER_ROLE_KEYS] },
         });
+        if (obs.enabled) {
+          obs.trace({ kind: 'round_started', debate_id: debateId, round: action.round });
+        }
         break;
       case 'run_turn': {
-        const turn = await runTurn(params, usage, speakerNames, state, action.round, action.roleKey);
+        const turn = await runTurn(params, obs, usage, speakerNames, state, action.round, action.roleKey);
         state = turn.state;
         if (!turn.accepted) {
+          const reason = `retry_exhausted: ${action.roleKey} failed all ${config.max_retries_per_turn} attempt(s) in round ${action.round}`;
           state = persistEvent(store, state, {
             debate_id: debateId, event_type: 'debate_aborted', actor_type: 'engine', actor_id: null,
-            payload: {
-              reason: `retry_exhausted: ${action.roleKey} failed all ${config.max_retries_per_turn} attempt(s) in round ${action.round}`,
-              usage_summary: usage.summary(),
-            },
+            payload: { reason, usage_summary: usage.summary() },
           });
+          if (obs.enabled) {
+            obs.trace({ kind: 'debate_aborted', debate_id: debateId, reason });
+          }
           return { debate_id: debateId, state };
         }
         break;
@@ -169,15 +192,21 @@ async function drive(
           debate_id: debateId, event_type: 'round_completed', actor_type: 'engine', actor_id: null,
           payload: { round: action.round },
         });
+        if (obs.enabled) {
+          obs.trace({ kind: 'round_completed', debate_id: debateId, round: action.round });
+        }
         break;
       case 'run_judge':
-        state = await runJudge(params, usage, speakerNames, state);
+        state = await runJudge(params, obs, usage, speakerNames, state);
         break;
       case 'complete_debate':
         state = persistEvent(store, state, {
           debate_id: debateId, event_type: 'debate_completed', actor_type: 'engine', actor_id: null,
           payload: { usage_summary: usage.summary() },
         });
+        if (obs.enabled) {
+          obs.trace({ kind: 'debate_completed', debate_id: debateId, usage_summary: usage.summary() });
+        }
         return { debate_id: debateId, state };
       default: {
         const _exhaustive: never = action;
@@ -195,6 +224,7 @@ async function drive(
  */
 async function runTurn(
   params: RunDebateParams,
+  obs: ObsPort,
   usage: UsageTracker,
   speakerNames: Record<DebaterRoleKey, string>,
   startState: DebateState,
@@ -205,6 +235,9 @@ async function runTurn(
   let state = startState;
 
   for (let attempt = 1; attempt <= config.max_retries_per_turn; attempt++) {
+    if (obs.enabled) {
+      obs.trace({ kind: 'turn_started', debate_id: debateId, round, role_key: roleKey, attempt });
+    }
     const transcript = buildDebaterContext(store.readStream(debateId), speakerNames);
     const request = buildDebaterRequest({
       persona: personas[roleKey],
@@ -230,6 +263,9 @@ async function runTurn(
           actor_id: roleKey,
           payload: { role_key: roleKey, round, attempt, rejection_reason_code: 'timeout' },
         });
+        if (obs.enabled) {
+          obs.trace({ kind: 'turn_rejected', debate_id: debateId, round, role_key: roleKey, attempt, rejection_reason_code: 'timeout' });
+        }
         continue;
       }
       throw error;
@@ -245,6 +281,9 @@ async function runTurn(
         actor_id: roleKey,
         payload: { role_key: roleKey, round, text, usage: turnUsage },
       });
+      if (obs.enabled) {
+        obs.trace({ kind: 'turn_accepted', debate_id: debateId, round, role_key: roleKey, attempt, usage: turnUsage });
+      }
       return { accepted: true, state };
     }
 
@@ -255,6 +294,9 @@ async function runTurn(
       actor_id: roleKey,
       payload: { role_key: roleKey, round, attempt, rejection_reason_code: verdict.code },
     });
+    if (obs.enabled) {
+      obs.trace({ kind: 'turn_rejected', debate_id: debateId, round, role_key: roleKey, attempt, rejection_reason_code: verdict.code });
+    }
   }
 
   return { accepted: false, state };
@@ -269,6 +311,7 @@ async function runTurn(
  */
 async function runJudge(
   params: RunDebateParams,
+  obs: ObsPort,
   usage: UsageTracker,
   speakerNames: Record<DebaterRoleKey, string>,
   startState: DebateState,
@@ -282,11 +325,17 @@ async function runJudge(
     debaterNames: speakerNames,
     model: config.model.judge,
   });
+  if (obs.enabled) {
+    obs.trace({ kind: 'judge_started', debate_id: debateId });
+  }
   const result = await port.complete(request);
   usage.record('judge', result.usage);
 
   const parsed = parseJudgeResponse(result.text);
   if (parsed.ok) {
+    if (obs.enabled) {
+      obs.trace({ kind: 'judge_completed', debate_id: debateId, ok: true });
+    }
     return persistEvent(store, startState, {
       debate_id: debateId,
       event_type: 'final_result_recorded',
@@ -294,6 +343,9 @@ async function runJudge(
       actor_id: 'judge',
       payload: { rfd: parsed.rfd },
     });
+  }
+  if (obs.enabled) {
+    obs.trace({ kind: 'judge_completed', debate_id: debateId, ok: false, error_kind: parsed.error_kind });
   }
   return persistEvent(store, startState, {
     debate_id: debateId,

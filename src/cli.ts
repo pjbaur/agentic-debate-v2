@@ -9,7 +9,7 @@
  * paths are pure over the stored stream.
  */
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { appendFileSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { cac } from 'cac';
 import { validateConfig } from './config/validate.js';
@@ -17,6 +17,7 @@ import type { ModelConfig, RawConfig } from './config/defaults.js';
 import { loadPersona } from './personas/loader.js';
 import { runDebate, resumeDebate } from './protocol/engine.js';
 import { PiLlm } from './llm/pi.js';
+import { JsonlObs, NOOP_OBS, type ObsPort } from './obs/port.js';
 import { openStore } from './store/sqlite.js';
 import { reconstruct, type DebateReplay } from './replay/reconstruct.js';
 import { buildExport, toJson } from './export/toJson.js';
@@ -32,6 +33,23 @@ export interface RunFlags {
   modelDebaterA?: string;
   modelDebaterB?: string;
   modelJudge?: string;
+  trace?: boolean;
+  traceFile?: string;
+}
+
+/**
+ * Build the operator trace sink from CLI flags. `--trace` emits JSON-lines trace
+ * records; `--trace-file <path>` directs them to a file (one append per line),
+ * otherwise to stderr. Off by default returns the no-op sink. The sink is a side
+ * channel — it never touches the store or the debate stream.
+ */
+export function buildObs(flags: { trace?: boolean; traceFile?: string }): ObsPort {
+  if (!flags.trace) return NOOP_OBS;
+  if (flags.traceFile) {
+    const path = flags.traceFile;
+    return new JsonlObs((line) => appendFileSync(path, line));
+  }
+  return new JsonlObs();
 }
 
 /**
@@ -129,6 +147,7 @@ export async function runDebateCommand(
     const outcome = await runDebate({
       store,
       port: new PiLlm(),
+      obs: buildObs(opts),
       debateId: randomUUID(),
       topic: opts.topic,
       genre,
@@ -148,12 +167,12 @@ export async function runDebateCommand(
 /** Resume a stored debate by id against the real PiLlm. Rehydrates everything
  *  else from the stream. */
 export async function resumeDebateCommand(
-  opts: { id: string; db?: string },
+  opts: { id: string; db?: string; trace?: boolean; traceFile?: string },
 ): Promise<{ debate_id: string; state: string }> {
   const dbPath = opts.db ?? DEFAULT_DB;
   const store = openStore(dbPath);
   try {
-    return await resumeDebate({ store, port: new PiLlm(), debateId: opts.id });
+    return await resumeDebate({ store, port: new PiLlm(), obs: buildObs(opts), debateId: opts.id });
   } finally {
     store.close();
   }
@@ -177,6 +196,8 @@ function buildCli() {
     .option('--model-debater-a <m>', 'Override debater_a model')
     .option('--model-debater-b <m>', 'Override debater_b model')
     .option('--model-judge <m>', 'Override judge model')
+    .option('--trace', 'Emit JSON-lines engine trace to stderr (operator side channel)')
+    .option('--trace-file <path>', 'Write the JSON-lines engine trace to a file instead of stderr')
     .action(async (opts: Record<string, unknown>) => {
       const topic = opts.topic === undefined || opts.topic === null ? '' : String(opts.topic);
       if (topic.length === 0) {
@@ -200,6 +221,8 @@ function buildCli() {
           modelDebaterA: opts.modelDebaterA as string | undefined,
           modelDebaterB: opts.modelDebaterB as string | undefined,
           modelJudge: opts.modelJudge as string | undefined,
+          trace: opts.trace as boolean | undefined,
+          traceFile: opts.traceFile as string | undefined,
         });
         console.log(`debate ${outcome.debate_id} — ${outcome.state}`);
         console.log(`replay it: npm run debate -- replay ${outcome.debate_id} --db ${opts.db as string}`);
@@ -212,10 +235,17 @@ function buildCli() {
   cli
     .command('resume <id>', 'Resume a stopped debate (running/failed/aborted) against PiLlm (spends money)')
     .option('--db <path>', 'SQLite file to read/persist', { default: DEFAULT_DB })
+    .option('--trace', 'Emit JSON-lines engine trace to stderr (operator side channel)')
+    .option('--trace-file <path>', 'Write the JSON-lines engine trace to a file instead of stderr')
     .action(async (id: string, opts: Record<string, unknown>) => {
       try {
         console.error('WARNING: `resume` calls a real LLM and spends money.');
-        const outcome = await resumeDebateCommand({ id, db: opts.db as string | undefined });
+        const outcome = await resumeDebateCommand({
+          id,
+          db: opts.db as string | undefined,
+          trace: opts.trace as boolean | undefined,
+          traceFile: opts.traceFile as string | undefined,
+        });
         console.log(`debate ${outcome.debate_id} — ${outcome.state}`);
         console.log(`replay it: npm run debate -- replay ${outcome.debate_id} --db ${opts.db as string}`);
       } catch (error) {
