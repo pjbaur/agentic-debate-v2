@@ -153,8 +153,11 @@ function formatKpis(label: string, k: { clash: number; impact: number; framework
  * Render the per-judge panel (Phase 9b) — each judge's RFD or failure, in
  * stream order, so an operator can see how the panel voted before the aggregate.
  * Empty panel → no lines (so `judge_count === 1`, which emits no per-judge
- * events, renders byte-identically to pre-9b). Display index is 1-based to
- * match the joined aggregate rationale (`Judge 1:`).
+ * events, renders byte-identically to pre-9b). Display index is `judge_index + 1`
+ * — the judge's stable panel identity. The joined aggregate rationale (`Judge i:`)
+ * re-counts the *successful* judges, so the two labels coincide for an all-success
+ * panel but diverge when a judge failed (the aggregate skips it; the panel keeps
+ * its slot).
  */
 function formatPanel(panel: DebateReplay['panel']): string[] {
   if (panel.length === 0) return [];
