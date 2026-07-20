@@ -91,6 +91,28 @@ export const StallDetectedSchema = Type.Object(
   closed,
 );
 
+/**
+ * A moderator-authored curveball injected after a stall (Phase 8b,
+ * `question_round_enabled` + a detected stall). Authored by the engine
+ * (`actor_type='engine'`, `actor_id=null`) — the moderator acting on its own
+ * stall judgment, still not an actor. `role_key`/`round` identify the stalled
+ * speaker the curveball targets; `question` is the reframing prompt; `usage` is
+ * the authoring call's cost. A `running → running` data event: the engine still
+ * owns turn order, so it carries information without moving the lifecycle. In
+ * 8b it is engine-internal — never appended to a debater/judge context (the
+ * deliberate visibility change is 8c).
+ */
+export const CurveballInjectedSchema = Type.Object(
+  {
+    role_key: DebaterRoleKeySchema,
+    round: Type.Integer({ minimum: 1 }),
+    question: Type.String({ minLength: 1 }),
+    rationale: Type.String({ minLength: 1 }),
+    usage: UsageSchema,
+  },
+  closed,
+);
+
 export const FinalResultRecordedSchema = Type.Object({ rfd: RfdSchema }, closed);
 
 export const JudgeEvaluationFailedSchema = Type.Object(
@@ -155,6 +177,7 @@ export const EVENT_PAYLOAD_SCHEMAS: Record<EventType, TSchema> = {
   turn_rejected: TurnRejectedSchema,
   round_completed: RoundCompletedSchema,
   stall_detected: StallDetectedSchema,
+  curveball_injected: CurveballInjectedSchema,
   final_result_recorded: FinalResultRecordedSchema,
   judge_evaluation_failed: JudgeEvaluationFailedSchema,
   debate_completed: DebateCompletedSchema,

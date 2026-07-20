@@ -4,7 +4,7 @@
 > Do NOT edit by hand. Run `npm run gen:schema` to regenerate. A meta-test
 > (`tests/docs/schema.test.ts`) fails if this file drifts from the schemas.
 
-Storage schema version (fingerprint of the DDL): `113559189`
+Storage schema version (fingerprint of the DDL): `1633390582`
 
 ## Enums
 
@@ -20,6 +20,7 @@ constraints, and the TypeScript types alike.
 - `turn_rejected`
 - `round_completed`
 - `stall_detected`
+- `curveball_injected`
 - `final_result_recorded`
 - `judge_evaluation_failed`
 - `debate_completed`
@@ -86,7 +87,7 @@ CREATE TABLE IF NOT EXISTS debates (
 CREATE TABLE IF NOT EXISTS events (
   debate_id        TEXT NOT NULL REFERENCES debates(id),
   sequence_number  INTEGER NOT NULL,
-  event_type       TEXT NOT NULL CHECK (event_type IN ('debate_started','round_started','turn_accepted','turn_rejected','round_completed','stall_detected','final_result_recorded','judge_evaluation_failed','debate_completed','debate_failed','debate_aborted','debate_resumed')),
+  event_type       TEXT NOT NULL CHECK (event_type IN ('debate_started','round_started','turn_accepted','turn_rejected','round_completed','stall_detected','curveball_injected','final_result_recorded','judge_evaluation_failed','debate_completed','debate_failed','debate_aborted','debate_resumed')),
   actor_type       TEXT NOT NULL CHECK (actor_type IN ('engine','debater','judge')),
   actor_id         TEXT,
   payload          TEXT NOT NULL,
@@ -137,6 +138,7 @@ schema before it can be persisted.
         "max_turn_length",
         "judge_enabled",
         "moderator_enabled",
+        "question_round_enabled",
         "genre_hints_enabled",
         "strict_core_text_only",
         "apply_modern_context",
@@ -163,6 +165,9 @@ schema before it can be persisted.
           "type": "boolean"
         },
         "moderator_enabled": {
+          "type": "boolean"
+        },
+        "question_round_enabled": {
           "type": "boolean"
         },
         "genre_hints_enabled": {
@@ -542,6 +547,78 @@ schema before it can be persisted.
     "round": {
       "minimum": 1,
       "type": "integer"
+    },
+    "rationale": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "usage": {
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "input_tokens",
+        "output_tokens",
+        "cost"
+      ],
+      "properties": {
+        "input_tokens": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "output_tokens": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cost": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    }
+  }
+}
+```
+
+### `curveball_injected`
+
+```json
+{
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "role_key",
+    "round",
+    "question",
+    "rationale",
+    "usage"
+  ],
+  "properties": {
+    "role_key": {
+      "anyOf": [
+        {
+          "const": "debater_a",
+          "type": "string"
+        },
+        {
+          "const": "debater_b",
+          "type": "string"
+        }
+      ]
+    },
+    "round": {
+      "minimum": 1,
+      "type": "integer"
+    },
+    "question": {
+      "minLength": 1,
+      "type": "string"
     },
     "rationale": {
       "minLength": 1,

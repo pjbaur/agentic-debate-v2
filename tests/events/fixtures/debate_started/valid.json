@@ -12,6 +12,7 @@
       "strict_core_text_only": false,
       "apply_modern_context": false,
       "moderator_enabled": false,
+      "question_round_enabled": false,
       "model": { "debater_a": "zai/glm-5.1", "debater_b": "zai/glm-5.1", "judge": "zai/glm-5.1", "moderator": "zai/glm-5.1" }
     },
     "personas": {
@@ -50,6 +51,7 @@
       "strict_core_text_only": true,
       "apply_modern_context": true,
       "moderator_enabled": true,
+      "question_round_enabled": true,
       "model": { "debater_a": "zai/glm-5.1", "debater_b": "zai/glm-5.1", "judge": "zai/glm-5.1", "moderator": "zai/glm-5.1" }
     },
     "personas": {

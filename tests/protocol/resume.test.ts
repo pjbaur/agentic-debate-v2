@@ -57,6 +57,26 @@ describe('rebuildUsage', () => {
     expect(s.llm_call_count).toBe(2);
   });
 
+  it('reconstructs the moderator bucket from curveball_injected events too (Phase 8b)', () => {
+    // A curveball-authoring call that produced a question carries its own usage
+    // on the curveball_injected event, folding into the SAME moderator bucket as
+    // a stall. Resume reconstructs both; total folds them in alongside the turn.
+    const events = [
+      ev('debate_started', {}, 1),
+      ev('round_started', { round: 1 }, 2),
+      ev('turn_accepted', { role_key: 'debater_a', round: 1, text: 'A', usage: { input_tokens: 10, output_tokens: 5, cost: 0.25 } }, 3),
+      ev('stall_detected', { role_key: 'debater_a', round: 1, rationale: 'circular', usage: { input_tokens: 8, output_tokens: 4, cost: 0.5 } }, 4),
+      ev('curveball_injected', { role_key: 'debater_a', round: 1, question: 'Q?', rationale: 'reframe', usage: { input_tokens: 12, output_tokens: 6, cost: 0.75 } }, 5),
+    ];
+    const s = rebuildUsage(events).summary();
+    // moderator bucket = stall (8/4/0.5) + curveball (12/6/0.75).
+    expect(s.by_role.moderator).toEqual({ input_tokens: 20, output_tokens: 10, cost: 1.25 });
+    // total folds debater_a + moderator (stall + curveball).
+    expect(s.total).toEqual({ input_tokens: 30, output_tokens: 15, cost: 1.5 });
+    // one accepted turn + one stall + one curveball.
+    expect(s.llm_call_count).toBe(3);
+  });
+
   it('composes seed + post-terminal work on a nested resume-then-crash', () => {
     const abortedSummary = {
       total: { input_tokens: 5, output_tokens: 5 },
@@ -83,7 +103,7 @@ describe('rebuildUsage', () => {
 
 const cfg = (over: Partial<ConfigSnapshot> = {}): ConfigSnapshot => ({
   max_rounds: 2, max_retries_per_turn: 2, turn_timeout_ms: 1000, max_turn_length: 4000,
-  judge_enabled: true, genre_hints_enabled: false, strict_core_text_only: false, apply_modern_context: false, moderator_enabled: false, model: { debater_a: 'm', debater_b: 'm', judge: 'm', moderator: 'm' }, ...over,
+  judge_enabled: true, genre_hints_enabled: false, strict_core_text_only: false, apply_modern_context: false, moderator_enabled: false, question_round_enabled: false, model: { debater_a: 'm', debater_b: 'm', judge: 'm', moderator: 'm' }, ...over,
 });
 const rs = (round: number, seq: number) => ev('round_started', { round, speaker_order: ['debater_a', 'debater_b'] }, seq);
 const ta = (role: 'debater_a' | 'debater_b', round: number, seq: number) =>

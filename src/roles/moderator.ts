@@ -75,6 +75,70 @@ export const MODERATOR_STALL_SYSTEM = [
 /** Marker the runtime-effect test asserts presence/absence of. */
 export const MODERATOR_STALL_MARKER = 'stall-detection judgment';
 
+const CurveballResultSchema = Type.Object(
+  {
+    question: Type.String({ minLength: 1 }),
+    rationale: Type.String({ minLength: 1 }),
+  },
+  { additionalProperties: false },
+);
+export type CurveballResult = { question: string; rationale: string };
+
+export interface CurveballParams {
+  topic: string;
+  /** The accepted-turn transcript (what the debaters see). */
+  transcript: string;
+  /** The role key of the stalled speaker the curveball targets. */
+  roleKey: DebaterRoleKey;
+  round: number;
+  /** The stall rationale that triggered the intervention, so the curveball can
+   *  target the actual way the exchange stalled. */
+  stallRationale: string;
+  model: string;
+  speakerNames: { debater_a: string; debater_b: string };
+}
+
+/**
+ * Build the moderator's curveball-authoring completion request (Phase 8b). Pure.
+ * Called only after a stall was detected (`moderator_enabled` &&
+ * `question_round_enabled`). The moderator receives the accepted transcript +
+ * the stall rationale and authors ONE sharp, non-leading question that reframes
+ * the dispute and forces the stalled speaker to engage anew. It is a
+ * `moderator` role call (same routing key + bucket as stall detection — one
+ * role, mirrors `judge`); the two are scripted distinctly by call order.
+ */
+export function buildCurveballRequest(params: CurveballParams): CompletionRequest {
+  const { topic, transcript, roleKey, round, stallRationale, model, speakerNames } = params;
+  const speaker = speakerNames[roleKey];
+  const prompt = [
+    `You are the moderator of a structured debate on the topic: ${topic}.`,
+    `The exchange has stalled and you will intervene with a single curveball question to restart genuine clash.`,
+    transcript.length > 0
+      ? `The debate transcript so far (accepted turns only):\n\n${transcript}`
+      : 'The debate transcript so far is empty.',
+    `The stall was detected on ${speaker} (role ${roleKey}) in round ${round}. Reason: ${stallRationale}`,
+    'Author ONE question that reframes the dispute or exposes a hidden assumption — sharp, specific, and strictly neutral (it must not favor either side). Do not answer it; do not score or rank.',
+    'Respond with ONLY a JSON object, no prose and no code fence, of exactly this shape:',
+    '{"question": "<the curveball question>", "rationale": "<one sentence on why it restarts clash>"}',
+  ].join('\n\n');
+  return {
+    role: 'moderator',
+    model,
+    system: MODERATOR_CURVEBALL_SYSTEM,
+    prompt,
+  };
+}
+
+/** The fixed moderator curveball-authoring system instruction. */
+export const MODERATOR_CURVEBALL_SYSTEM = [
+  'You are a neutral debate moderator authoring a single reframe question.',
+  'Your question must be sharp, specific, and strictly neutral — it exposes an assumption or reframes the dispute to restart clash, without favoring either side.',
+  'You ask exactly one question; you do not answer, adjudicate, or score.',
+].join('\n');
+
+/** Marker the runtime-effect test asserts presence/absence of. */
+export const MODERATOR_CURVEBALL_MARKER = 'authoring a single reframe question';
+
 function stripFence(text: string): string {
   const trimmed = text.trim();
   const fence = /^```(?:json)?\n([\s\S]*?)\n```$/.exec(trimmed);
@@ -99,4 +163,23 @@ export function parseStallDetectionResult(text: string): StallVerdict {
     return { stalled: false, rationale: '' };
   }
   return { stalled: parsed.stalled, rationale: parsed.rationale };
+}
+
+/**
+ * Parse the moderator's curveball result. A confused/unparseable response
+ * degrades gracefully to `{ question: null, rationale: '' }` — a failed
+ * authoring never invents a question and never fails the debate (the engine
+ * persists a `curveball_injected` event only when `question` is non-empty).
+ */
+export function parseCurveballResult(text: string): CurveballResult | { question: null; rationale: '' } {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(stripFence(text));
+  } catch {
+    return { question: null, rationale: '' };
+  }
+  if (!Value.Check(CurveballResultSchema, parsed)) {
+    return { question: null, rationale: '' };
+  }
+  return { question: parsed.question, rationale: parsed.rationale };
 }

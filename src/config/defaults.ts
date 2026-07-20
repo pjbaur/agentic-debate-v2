@@ -23,6 +23,11 @@ export interface RawConfig {
    *  engine makes a moderator call after each accepted turn to detect stalls.
    *  Off by default → no moderator call, byte-identical stream. */
   moderator_enabled?: boolean;
+  /** Opt-in (Phase 8b): after a detected stall (requires moderator_enabled), the
+   *  moderator authors a curveball question → a curveball_injected event. Off by
+   *  default → no curveball call, byte-identical stream. Inert without
+   *  moderator_enabled (no stalls are ever detected). */
+  question_round_enabled?: boolean;
   /** Opt-in (Phase 6): append the per-genre hint to the debater + judge system
    *  prompts. Off by default, so prompts are byte-identical to the pre-flag run. */
   genre_hints_enabled?: boolean;
@@ -48,6 +53,7 @@ export const CONFIG_DEFAULTS: ConfigSnapshot = {
   max_turn_length: 4_000,
   judge_enabled: true,
   moderator_enabled: false,
+  question_round_enabled: false,
   genre_hints_enabled: false,
   strict_core_text_only: false,
   apply_modern_context: false,

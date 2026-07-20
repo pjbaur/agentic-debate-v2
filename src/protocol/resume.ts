@@ -1,7 +1,8 @@
 import type { StoredEvent } from '../store/sqlite.js';
 import { DEBATER_ROLE_KEYS, type DebaterRoleKey } from '../events/enums.js';
 import type {
-  ConfigSnapshot, RoundStartedPayload, RoundCompletedPayload, StallDetectedPayload, TurnAcceptedPayload,
+  ConfigSnapshot, RoundStartedPayload, RoundCompletedPayload, StallDetectedPayload,
+  CurveballInjectedPayload, TurnAcceptedPayload,
 } from '../events/types.js';
 import { UsageTracker, type UsageSummary } from './usage.js';
 
@@ -43,6 +44,13 @@ export function rebuildUsage(events: StoredEvent[]): UsageTracker {
       // moderator call leaves no event, so its tokens are lossy on resume — the
       // same lossy-resume model already documented above for rejected attempts.
       const p = e.payload as StallDetectedPayload;
+      tracker.record('moderator', p.usage);
+    } else if (e.event_type === 'curveball_injected') {
+      // A moderator curveball-authoring call that produced a question carries its
+      // own usage (Phase 8b); fold it into the same moderator bucket. A curveball
+      // whose authoring produced no event (blank question) is lossy on resume,
+      // exactly like a non-stalled call above.
+      const p = e.payload as CurveballInjectedPayload;
       tracker.record('moderator', p.usage);
     } else if (
       e.event_type === 'turn_rejected'
