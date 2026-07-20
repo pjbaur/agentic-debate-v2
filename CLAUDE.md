@@ -173,7 +173,14 @@ untouched, and `moderator` is an LLM-routing role, never an actor; a multi-judge
 panel — `judge_count` judges aggregated into one RFD, per-judge detail in
 `judge_result_recorded`/`judge_result_failed` — landed in Phase 9: the judge
 phase stays engine-owned, `judge` stays one role/model/bucket, and
-`judge_count=1` is byte-identical to the single-judge core.)
+`judge_count=1` is byte-identical to the single-judge core. The streaming
+completion primitive — an additive `LlmPort.stream` live-token path over the
+batch `complete`, implemented by `PiLlm` (pi-ai `streamSimple`) and `CannedLlm`
+(chunked scripted deltas) — landed in Phase 10a: the batch path is byte-identical
+(`complete` zero-diff, engine unwired), the `done` chunk's result is
+shape-identical to `CompletionResult`, and there is no new event/config/schema/
+`user_version` change or persistence/visibility effect; the live feed (10b) +
+client UI (10c) remain.)
 
 ## Stack and commands
 

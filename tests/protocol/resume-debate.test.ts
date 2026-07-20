@@ -5,7 +5,7 @@ import { runDebate, resumeDebate, ResumeError, type RunDebateParams } from '@/pr
 import { persistStart, persistEvent } from '@/protocol/persist.js';
 import { deriveState } from '@/replay/reconstruct.js';
 import type { ConfigSnapshot, PersonaSnapshot, FinalResultRecordedPayload } from '@/events/types.js';
-import type { CompletionRequest, CompletionResult, LlmPort } from '@/llm/port.js';
+import { completeAsStream, type CompletionChunk, type CompletionRequest, type CompletionResult, type LlmPort } from '@/llm/port.js';
 import type { RoleKey } from '@/events/enums.js';
 
 const SOC: PersonaSnapshot = { slug: 'socrates', version: 'v', name: 'Socrates', genre: 'philosophy', context: 'c', principles: ['p'], prompt: 'You are Socrates.' };
@@ -29,6 +29,11 @@ class ThrowingLlm implements LlmPort {
     if (req.role === this.throwOn) throw new Error('network down');
     if (this.delegate) return this.delegate.complete(req);
     throw new Error(`unscripted ${req.role}`);
+  }
+  // Phase 10a: stream delegates to the batch path, so the throw/delegate
+  // behavior is inherited identically (the engine does not call stream yet).
+  stream(req: CompletionRequest): AsyncIterable<CompletionChunk> {
+    return completeAsStream(this, req);
   }
 }
 

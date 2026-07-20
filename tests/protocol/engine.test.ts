@@ -3,7 +3,7 @@ import { openStore, type SqliteStore } from '@/store/sqlite.js';
 import { CannedLlm } from '@/llm/canned.js';
 import { runDebate, type RunDebateParams } from '@/protocol/engine.js';
 import type { ConfigSnapshot, PersonaSnapshot } from '@/events/types.js';
-import type { CompletionRequest, CompletionResult, LlmPort } from '@/llm/port.js';
+import { completeAsStream, type CompletionChunk, type CompletionRequest, type CompletionResult, type LlmPort } from '@/llm/port.js';
 import type { RoleKey } from '@/events/enums.js';
 
 const SOCRATES: PersonaSnapshot = { slug: 'socrates', version: 'v', name: 'Socrates', genre: 'philosophy', context: 'c', principles: ['p'], prompt: 'You are Socrates.' };
@@ -346,6 +346,11 @@ class ThrowingLlm implements LlmPort {
     if (req.role === this.throwOn) throw new Error(this.message);
     if (this.delegate) return this.delegate.complete(req);
     throw new Error(`ThrowingLlm: unscripted role ${req.role}`);
+  }
+  // Phase 10a: stream delegates to the batch path, so the throw/delegate
+  // behavior is inherited identically (the engine does not call stream yet).
+  stream(req: CompletionRequest): AsyncIterable<CompletionChunk> {
+    return completeAsStream(this, req);
   }
 }
 
