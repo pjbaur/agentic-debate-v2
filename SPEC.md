@@ -142,7 +142,7 @@ debaters/judge; obs is not a debate event and adds no schema/config/enum.
 
 ## 12. Out of scope (post-gate, separate decisions)
 
-Streaming UI — not precluded, not built. (Multi-judge landed in Phase 9; a moderator LLM judgment layer landed in Phase 8.)
+Streaming UI — in progress. The streaming completion primitive (`LlmPort.stream` — an additive live-token view, batch path byte-identical, no event/config/schema change) landed in Phase 10a; the live feed (10b) + client UI (10c) remain. (Multi-judge landed in Phase 9; a moderator LLM judgment layer landed in Phase 8.)
 
 ## 13. Retention (post-gate, now built)
 
