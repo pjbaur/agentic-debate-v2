@@ -18,6 +18,7 @@ const STARTED: DebateEvent<'debate_started'> = {
       turn_timeout_ms: 1000,
       max_turn_length: 100,
       judge_enabled: true,
+      judge_count: 1,
       genre_hints_enabled: false,
       strict_core_text_only: false,
       apply_modern_context: false,

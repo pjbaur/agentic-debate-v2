@@ -4,7 +4,7 @@
 > Do NOT edit by hand. Run `npm run gen:schema` to regenerate. A meta-test
 > (`tests/docs/schema.test.ts`) fails if this file drifts from the schemas.
 
-Storage schema version (fingerprint of the DDL): `1633390582`
+Storage schema version (fingerprint of the DDL): `659004211`
 
 ## Enums
 
@@ -21,6 +21,8 @@ constraints, and the TypeScript types alike.
 - `round_completed`
 - `stall_detected`
 - `curveball_injected`
+- `judge_result_recorded`
+- `judge_result_failed`
 - `final_result_recorded`
 - `judge_evaluation_failed`
 - `debate_completed`
@@ -87,7 +89,7 @@ CREATE TABLE IF NOT EXISTS debates (
 CREATE TABLE IF NOT EXISTS events (
   debate_id        TEXT NOT NULL REFERENCES debates(id),
   sequence_number  INTEGER NOT NULL,
-  event_type       TEXT NOT NULL CHECK (event_type IN ('debate_started','round_started','turn_accepted','turn_rejected','round_completed','stall_detected','curveball_injected','final_result_recorded','judge_evaluation_failed','debate_completed','debate_failed','debate_aborted','debate_resumed')),
+  event_type       TEXT NOT NULL CHECK (event_type IN ('debate_started','round_started','turn_accepted','turn_rejected','round_completed','stall_detected','curveball_injected','judge_result_recorded','judge_result_failed','final_result_recorded','judge_evaluation_failed','debate_completed','debate_failed','debate_aborted','debate_resumed')),
   actor_type       TEXT NOT NULL CHECK (actor_type IN ('engine','debater','judge')),
   actor_id         TEXT,
   payload          TEXT NOT NULL,
@@ -137,6 +139,7 @@ schema before it can be persisted.
         "turn_timeout_ms",
         "max_turn_length",
         "judge_enabled",
+        "judge_count",
         "moderator_enabled",
         "question_round_enabled",
         "genre_hints_enabled",
@@ -163,6 +166,10 @@ schema before it can be persisted.
         },
         "judge_enabled": {
           "type": "boolean"
+        },
+        "judge_count": {
+          "minimum": 1,
+          "type": "integer"
         },
         "moderator_enabled": {
           "type": "boolean"
@@ -621,6 +628,190 @@ schema before it can be persisted.
       "type": "string"
     },
     "rationale": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "usage": {
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "input_tokens",
+        "output_tokens",
+        "cost"
+      ],
+      "properties": {
+        "input_tokens": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "output_tokens": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cost": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    }
+  }
+}
+```
+
+### `judge_result_recorded`
+
+```json
+{
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "judge_index",
+    "rfd",
+    "usage"
+  ],
+  "properties": {
+    "judge_index": {
+      "minimum": 0,
+      "type": "integer"
+    },
+    "rfd": {
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "debater_a",
+        "debater_b",
+        "rationale"
+      ],
+      "properties": {
+        "debater_a": {
+          "additionalProperties": false,
+          "type": "object",
+          "required": [
+            "clash",
+            "impact",
+            "framework_integrity"
+          ],
+          "properties": {
+            "clash": {
+              "minimum": 1,
+              "maximum": 5,
+              "type": "integer"
+            },
+            "impact": {
+              "minimum": 1,
+              "maximum": 5,
+              "type": "integer"
+            },
+            "framework_integrity": {
+              "minimum": 1,
+              "maximum": 5,
+              "type": "integer"
+            }
+          }
+        },
+        "debater_b": {
+          "additionalProperties": false,
+          "type": "object",
+          "required": [
+            "clash",
+            "impact",
+            "framework_integrity"
+          ],
+          "properties": {
+            "clash": {
+              "minimum": 1,
+              "maximum": 5,
+              "type": "integer"
+            },
+            "impact": {
+              "minimum": 1,
+              "maximum": 5,
+              "type": "integer"
+            },
+            "framework_integrity": {
+              "minimum": 1,
+              "maximum": 5,
+              "type": "integer"
+            }
+          }
+        },
+        "rationale": {
+          "minLength": 1,
+          "type": "string"
+        }
+      }
+    },
+    "usage": {
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "input_tokens",
+        "output_tokens",
+        "cost"
+      ],
+      "properties": {
+        "input_tokens": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "output_tokens": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cost": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    }
+  }
+}
+```
+
+### `judge_result_failed`
+
+```json
+{
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "judge_index",
+    "error_kind",
+    "error_message",
+    "usage"
+  ],
+  "properties": {
+    "judge_index": {
+      "minimum": 0,
+      "type": "integer"
+    },
+    "error_kind": {
+      "anyOf": [
+        {
+          "const": "parse_error",
+          "type": "string"
+        },
+        {
+          "const": "validation_error",
+          "type": "string"
+        }
+      ]
+    },
+    "error_message": {
       "minLength": 1,
       "type": "string"
     },

@@ -127,24 +127,44 @@ only; a resolved item is deleted, not annotated).
   `question_round_enabled` is off (no `curveball_injected` events → nothing to
   surface). `replay` stays on the judge's accepted-turns-only view (the
   `curveball_injected` events remain queryable in the raw stream).
+- Phase 9 reverses one-judge/one-RFD with an optional **judge panel**:
+  `judge_count` (default 1) runs N judges, each through the single `judge` role +
+  `config.model.judge` + the `judge` usage bucket (mirrors Phase 8's shared
+  moderator role/bucket — one role, N calls). Each per-judge result is a
+  `judge_result_recorded` (or `judge_result_failed`) detail event (`running →
+  running`, `actor_type='judge'`, `actor_id='judge'`, carrying `usage`); the panel
+  is aggregated (`aggregateRfd`: mean-rolled KPIs + joined rationale) into the one
+  `final_result_recorded.rfd`, whose **shape is unchanged** (so `reconstruct`/
+  `stats`/`replay`/`export` read-side is untouched and old single-judge streams
+  still load). `judge_count=1` is a byte-identical fast path (one call, one RFD,
+  no per-judge events). A failed judge is non-fatal; only all-failed records
+  `judge_evaluation_failed` (acceptance #11 preserved). The per-judge events are
+  adjudication detail and never reach a debater/judge context (visibility intact).
+  Adding `judge_result_recorded` + `judge_result_failed` to `EVENT_TYPES` is a
+  `SCHEMA_DDL` change → `user_version` bumps (one fingerprint change covers both);
+  `judge_count` is payload-only (no further bump). `protocol/` still imports
+  `llm/port.ts` only; `roles/judge.ts` stays pure (`aggregateRfd` is a pure helper).
 
 ## Scope (post-gate, NOT in the core)
 
-Multi-judge, streaming UI. Do not add either of these
-without an explicit decision. (Observability landed in the core as a read
-side-channel — Phase 1; cost/pricing landed in Phase 2; retention landed in
-Phase 3 as an operator action, not a config field; redaction landed in Phase 4
-as a read-time masking layer over export + the obs trace — never mutating the
-stored stream; stats landed in Phase 5 as a read-only cross-debate rollup —
-never writing, never a config field; a second genre (`science`) + the
-`genre_hints_enabled` prompt flag landed in Phase 6; the `strict_core_text_only`
-and `apply_modern_context` prompt flags landed in Phase 7; a moderator LLM
-judgment layer — stall detection gated by `moderator_enabled` — landed in
-Phase 8a, curveball injection gated by `question_round_enabled` landed in
-Phase 8b, and surfacing an injected curveball to the debaters (judge context
-unchanged) landed in Phase 8c: the engine stays the moderator, the mechanical
-rejection loop stays plain code, turn order is untouched, and `moderator` is an
-LLM-routing role, never an actor.)
+Streaming UI. Do not add it without an explicit decision. (Observability landed
+in the core as a read side-channel — Phase 1; cost/pricing landed in Phase 2;
+retention landed in Phase 3 as an operator action, not a config field; redaction
+landed in Phase 4 as a read-time masking layer over export + the obs trace —
+never mutating the stored stream; stats landed in Phase 5 as a read-only
+cross-debate rollup — never writing, never a config field; a second genre
+(`science`) + the `genre_hints_enabled` prompt flag landed in Phase 6; the
+`strict_core_text_only` and `apply_modern_context` prompt flags landed in
+Phase 7; a moderator LLM judgment layer — stall detection gated by
+`moderator_enabled` — landed in Phase 8a, curveball injection gated by
+`question_round_enabled` landed in Phase 8b, and surfacing an injected curveball
+to the debaters (judge context unchanged) landed in Phase 8c: the engine stays
+the moderator, the mechanical rejection loop stays plain code, turn order is
+untouched, and `moderator` is an LLM-routing role, never an actor; a multi-judge
+panel — `judge_count` judges aggregated into one RFD, per-judge detail in
+`judge_result_recorded`/`judge_result_failed` — landed in Phase 9: the judge
+phase stays engine-owned, `judge` stays one role/model/bucket, and
+`judge_count=1` is byte-identical to the single-judge core.)
 
 ## Stack and commands
 

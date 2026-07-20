@@ -77,6 +77,30 @@ describe('rebuildUsage', () => {
     expect(s.llm_call_count).toBe(3);
   });
 
+  it('reconstructs the judge bucket from per-judge panel events (Phase 9a)', () => {
+    // A panel judge call (success or failure) carries its own usage on the
+    // judge_result_recorded / judge_result_failed event, folding into the judge
+    // bucket. Resume reconstructs it; total folds it in. (At judge_count === 1 no
+    // per-judge event exists, so the single judge's tokens stay lossy-on-resume
+    // exactly as pre-9a — the per-judge event is what makes panel cost recoverable.)
+    const events = [
+      ev('debate_started', {}, 1),
+      ev('round_started', { round: 1 }, 2),
+      ev('turn_accepted', { role_key: 'debater_a', round: 1, text: 'A', usage: { input_tokens: 10, output_tokens: 5, cost: 0.25 } }, 3),
+      ev('turn_accepted', { role_key: 'debater_b', round: 1, text: 'B', usage: { input_tokens: 6, output_tokens: 3, cost: 0.15 } }, 4),
+      ev('round_completed', { round: 1 }, 5),
+      ev('judge_result_recorded', { judge_index: 0, rfd: { debater_a: { clash: 3, impact: 3, framework_integrity: 3 }, debater_b: { clash: 3, impact: 3, framework_integrity: 3 }, rationale: 'j0' }, usage: { input_tokens: 20, output_tokens: 10, cost: 0.5 } }, 6),
+      ev('judge_result_failed', { judge_index: 1, error_kind: 'parse_error', error_message: 'boom', usage: { input_tokens: 15, output_tokens: 8, cost: 0.4 } }, 7),
+    ];
+    const s = rebuildUsage(events).summary();
+    // judge bucket = j0 success (20/10/0.5) + j1 failure (15/8/0.4).
+    expect(s.by_role.judge).toEqual({ input_tokens: 35, output_tokens: 18, cost: 0.9 });
+    // total folds debater_a + debater_b + judge.
+    expect(s.total).toEqual({ input_tokens: 51, output_tokens: 26, cost: 1.3 });
+    // 2 accepted turns + 2 judge calls (success + failure both spent a call).
+    expect(s.llm_call_count).toBe(4);
+  });
+
   it('composes seed + post-terminal work on a nested resume-then-crash', () => {
     const abortedSummary = {
       total: { input_tokens: 5, output_tokens: 5 },
@@ -103,7 +127,7 @@ describe('rebuildUsage', () => {
 
 const cfg = (over: Partial<ConfigSnapshot> = {}): ConfigSnapshot => ({
   max_rounds: 2, max_retries_per_turn: 2, turn_timeout_ms: 1000, max_turn_length: 4000,
-  judge_enabled: true, genre_hints_enabled: false, strict_core_text_only: false, apply_modern_context: false, moderator_enabled: false, question_round_enabled: false, model: { debater_a: 'm', debater_b: 'm', judge: 'm', moderator: 'm' }, ...over,
+  judge_enabled: true, judge_count: 1, genre_hints_enabled: false, strict_core_text_only: false, apply_modern_context: false, moderator_enabled: false, question_round_enabled: false, model: { debater_a: 'm', debater_b: 'm', judge: 'm', moderator: 'm' }, ...over,
 });
 const rs = (round: number, seq: number) => ev('round_started', { round, speaker_order: ['debater_a', 'debater_b'] }, seq);
 const ta = (role: 'debater_a' | 'debater_b', round: number, seq: number) =>
@@ -141,5 +165,17 @@ describe('nextAction', () => {
     const s = [ev('debate_started', {}, 1), rs(1, 2), ta('debater_a', 1, 3), ta('debater_b', 1, 4), rc(1, 5),
       ev('final_result_recorded', { rfd: {} }, 6)];
     expect(nextAction(s, cfg({ max_rounds: 1 }))).toEqual({ kind: 'complete_debate' });
+  });
+  it('per-judge panel events do NOT complete the judge phase (Phase 9a) — run_judge continues until the aggregate', () => {
+    const base = [ev('debate_started', {}, 1), rs(1, 2), ta('debater_a', 1, 3), ta('debater_b', 1, 4), rc(1, 5)];
+    // judge_count 3, one judge recorded: panel incomplete -> still run_judge.
+    const oneDone = [...base, ev('judge_result_recorded', { judge_index: 0, rfd: {}, usage: { input_tokens: 1, output_tokens: 1, cost: null } }, 6)];
+    expect(nextAction(oneDone, cfg({ max_rounds: 1, judge_count: 3 }))).toEqual({ kind: 'run_judge' });
+    // a failed judge likewise does not complete the phase.
+    const oneFailed = [...base, ev('judge_result_failed', { judge_index: 0, error_kind: 'parse_error', error_message: 'x', usage: { input_tokens: 1, output_tokens: 1, cost: null } }, 6)];
+    expect(nextAction(oneFailed, cfg({ max_rounds: 1, judge_count: 3 }))).toEqual({ kind: 'run_judge' });
+    // once the aggregate final_result_recorded lands, the phase completes.
+    const aggregate = [...oneDone, ev('final_result_recorded', { rfd: {} }, 7)];
+    expect(nextAction(aggregate, cfg({ max_rounds: 1, judge_count: 3 }))).toEqual({ kind: 'complete_debate' });
   });
 });

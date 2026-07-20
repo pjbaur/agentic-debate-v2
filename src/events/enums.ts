@@ -20,6 +20,11 @@ export const EVENT_TYPES = [
   'round_completed',
   'stall_detected',
   'curveball_injected',
+  // Phase 9 panel adjudication: per-judge detail events. `final_result_recorded`
+  // carries the panel AGGREGATE; these carry each judge's raw RFD (or failure)
+  // so the panel is auditable. running→running, actor_type='judge'.
+  'judge_result_recorded',
+  'judge_result_failed',
   'final_result_recorded',
   'judge_evaluation_failed',
   'debate_completed',

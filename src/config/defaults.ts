@@ -19,6 +19,13 @@ export interface RawConfig {
   turn_timeout_ms?: number;
   max_turn_length?: number;
   judge_enabled?: boolean;
+  /** Opt-in (Phase 9): number of judges on the panel. `1` (the default) is the
+   *  pre-Phase-9 single judge — byte-identical stream (one call, one
+   *  final_result_recorded.rfd, no per-judge events). `>1` runs N judges whose
+   *  per-judge RFDs (`judge_result_recorded` / `judge_result_failed`) are
+   *  aggregated into the single `final_result_recorded.rfd`. Inert without
+   *  `judge_enabled`. */
+  judge_count?: number;
   /** Opt-in (Phase 8): enable the moderator LLM judgment layer. When true the
    *  engine makes a moderator call after each accepted turn to detect stalls.
    *  Off by default → no moderator call, byte-identical stream. */
@@ -52,6 +59,7 @@ export const CONFIG_DEFAULTS: ConfigSnapshot = {
   turn_timeout_ms: 60_000,
   max_turn_length: 4_000,
   judge_enabled: true,
+  judge_count: 1,
   moderator_enabled: false,
   question_round_enabled: false,
   genre_hints_enabled: false,

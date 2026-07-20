@@ -2,7 +2,7 @@ import type { StoredEvent } from '../store/sqlite.js';
 import { DEBATER_ROLE_KEYS, type DebaterRoleKey } from '../events/enums.js';
 import type {
   ConfigSnapshot, RoundStartedPayload, RoundCompletedPayload, StallDetectedPayload,
-  CurveballInjectedPayload, TurnAcceptedPayload,
+  CurveballInjectedPayload, JudgeResultRecordedPayload, JudgeResultFailedPayload, TurnAcceptedPayload,
 } from '../events/types.js';
 import { UsageTracker, type UsageSummary } from './usage.js';
 
@@ -52,6 +52,18 @@ export function rebuildUsage(events: StoredEvent[]): UsageTracker {
       // exactly like a non-stalled call above.
       const p = e.payload as CurveballInjectedPayload;
       tracker.record('moderator', p.usage);
+    } else if (e.event_type === 'judge_result_recorded') {
+      // A panel judge's successful call carries its own usage (Phase 9a); fold it
+      // into the judge bucket. (At judge_count === 1 no per-judge event exists, so
+      // resume is byte-identical to pre-9a — the single judge's tokens were in the
+      // live tracker and the terminal summary, lossy on resume exactly as before.)
+      const p = e.payload as JudgeResultRecordedPayload;
+      tracker.record('judge', p.usage);
+    } else if (e.event_type === 'judge_result_failed') {
+      // A panel judge's failed call also carries usage (unlike the aggregate
+      // judge_evaluation_failed, which carries none); fold it into the judge bucket.
+      const p = e.payload as JudgeResultFailedPayload;
+      tracker.record('judge', p.usage);
     } else if (
       e.event_type === 'turn_rejected'
       || e.event_type === 'final_result_recorded'
