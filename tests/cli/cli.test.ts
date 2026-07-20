@@ -63,6 +63,7 @@ describe('formatReplay', () => {
       turns: [{ role_key: 'debater_a', name: 'Socrates', round: 1, text: 'A' }],
       transcript: 'Socrates: A',
       result: { kind: 'rfd', rfd: { debater_a: { clash: 4, impact: 3, framework_integrity: 5 }, debater_b: { clash: 3, impact: 4, framework_integrity: 2 }, rationale: 'ok' } },
+      panel: [],
       usage_summary: null,
     };
     const out = formatReplay(replay);
@@ -75,6 +76,7 @@ describe('formatReplay', () => {
     const replay: DebateReplay = {
       debate_id: 'd1', topic: 'T', genre: 'philosophy', state: 'completed', turns: [], transcript: '',
       result: { kind: 'judge_failed', error_kind: 'parse_error', error_message: 'bad json' },
+      panel: [],
       usage_summary: null,
     };
     expect(formatReplay(replay)).toContain('parse_error');
@@ -83,7 +85,7 @@ describe('formatReplay', () => {
   it('reports the total cost when it is a number, and omits it when null', () => {
     const base: DebateReplay = {
       debate_id: 'd1', topic: 'T', genre: 'philosophy', state: 'completed', turns: [], transcript: '',
-      result: { kind: 'none' }, usage_summary: null,
+      result: { kind: 'none' }, panel: [], usage_summary: null,
     };
     const withCost: DebateReplay = {
       ...base,
@@ -111,6 +113,38 @@ describe('formatReplay', () => {
     const hidden = formatReplay(noCost);
     expect(hidden).toContain('30 in / 12 out tokens');
     expect(hidden).not.toContain('cost');
+  });
+
+  it('surfaces the per-judge panel before the aggregate RFD (Phase 9b)', () => {
+    const replay: DebateReplay = {
+      debate_id: 'd1', topic: 'T', genre: 'philosophy', state: 'completed', turns: [], transcript: '',
+      result: { kind: 'rfd', rfd: { debater_a: { clash: 4, impact: 3, framework_integrity: 3 }, debater_b: { clash: 3, impact: 3, framework_integrity: 3 }, rationale: 'Judge 1: j1\n\nJudge 2: j2' } },
+      panel: [
+        { judge_index: 0, kind: 'recorded', rfd: { debater_a: { clash: 3, impact: 3, framework_integrity: 3 }, debater_b: { clash: 3, impact: 3, framework_integrity: 3 }, rationale: 'j1' } },
+        { judge_index: 1, kind: 'failed', error_kind: 'parse_error', error_message: 'bad json' },
+      ],
+      usage_summary: null,
+    };
+    const out = formatReplay(replay);
+    // Panel header + both judges, 1-based display index, before the aggregate RFD.
+    expect(out).toContain('panel — 2 judge(s):');
+    expect(out).toContain('judge 1:');
+    expect(out).toContain('judge 2: failed (parse_error): bad json');
+    expect(out.indexOf('panel —')).toBeLessThan(out.indexOf('RFD:'));
+    // The aggregate RFD still renders after the panel.
+    expect(out).toContain('rationale: Judge 1: j1');
+  });
+
+  it('renders no panel block when the panel is empty (judge_count=1 byte-identical to pre-9b)', () => {
+    const replay: DebateReplay = {
+      debate_id: 'd1', topic: 'T', genre: 'philosophy', state: 'completed', turns: [], transcript: '',
+      result: { kind: 'rfd', rfd: { debater_a: { clash: 4, impact: 3, framework_integrity: 5 }, debater_b: { clash: 3, impact: 4, framework_integrity: 2 }, rationale: 'ok' } },
+      panel: [],
+      usage_summary: null,
+    };
+    const out = formatReplay(replay);
+    expect(out).not.toContain('panel');
+    expect(out).toContain('RFD:');
   });
 });
 

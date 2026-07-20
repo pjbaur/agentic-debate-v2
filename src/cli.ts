@@ -140,9 +140,37 @@ export function resolveGenreHints(config: ConfigSnapshot, genre: string): string
   );
 }
 
-function formatKpis(label: string, k: { clash: number; impact: number; framework_integrity: number }): string {
+function kpiRow(label: string, k: { clash: number; impact: number; framework_integrity: number }, indent: string): string {
   const sum = k.clash + k.impact + k.framework_integrity;
-  return `  ${label}: clash=${k.clash} impact=${k.impact} framework_integrity=${k.framework_integrity} (sum ${sum})`;
+  return `${indent}${label}: clash=${k.clash} impact=${k.impact} framework_integrity=${k.framework_integrity} (sum ${sum})`;
+}
+
+function formatKpis(label: string, k: { clash: number; impact: number; framework_integrity: number }): string {
+  return kpiRow(label, k, '  ');
+}
+
+/**
+ * Render the per-judge panel (Phase 9b) — each judge's RFD or failure, in
+ * stream order, so an operator can see how the panel voted before the aggregate.
+ * Empty panel → no lines (so `judge_count === 1`, which emits no per-judge
+ * events, renders byte-identically to pre-9b). Display index is 1-based to
+ * match the joined aggregate rationale (`Judge 1:`).
+ */
+function formatPanel(panel: DebateReplay['panel']): string[] {
+  if (panel.length === 0) return [];
+  const lines: string[] = [`panel — ${panel.length} judge(s):`];
+  for (const judge of panel) {
+    const n = judge.judge_index + 1;
+    if (judge.kind === 'recorded') {
+      lines.push(`  judge ${n}:`);
+      lines.push(kpiRow('debater_a', judge.rfd.debater_a, '    '));
+      lines.push(kpiRow('debater_b', judge.rfd.debater_b, '    '));
+      lines.push(`    rationale: ${judge.rfd.rationale}`);
+    } else {
+      lines.push(`  judge ${n}: failed (${judge.error_kind}): ${judge.error_message}`);
+    }
+  }
+  return lines;
 }
 
 /** Render a replayed debate for a human reader: transcript, state, result. */
@@ -156,6 +184,9 @@ export function formatReplay(r: DebateReplay): string {
     '',
     '--- result ---',
   ];
+  // Phase 9b: surface the per-judge panel before the aggregate RFD (sequence-
+  // correct: per-judge events precede final_result_recorded). Skipped when empty.
+  lines.push(...formatPanel(r.panel));
   if (r.result.kind === 'rfd') {
     lines.push('RFD:');
     lines.push(formatKpis('debater_a', r.result.rfd.debater_a));

@@ -134,16 +134,25 @@ only; a resolved item is deleted, not annotated).
   `judge_result_recorded` (or `judge_result_failed`) detail event (`running →
   running`, `actor_type='judge'`, `actor_id='judge'`, carrying `usage`); the panel
   is aggregated (`aggregateRfd`: mean-rolled KPIs + joined rationale) into the one
-  `final_result_recorded.rfd`, whose **shape is unchanged** (so `reconstruct`/
-  `stats`/`replay`/`export` read-side is untouched and old single-judge streams
-  still load). `judge_count=1` is a byte-identical fast path (one call, one RFD,
-  no per-judge events). A failed judge is non-fatal; only all-failed records
-  `judge_evaluation_failed` (acceptance #11 preserved). The per-judge events are
-  adjudication detail and never reach a debater/judge context (visibility intact).
-  Adding `judge_result_recorded` + `judge_result_failed` to `EVENT_TYPES` is a
+  `final_result_recorded.rfd`, whose **shape is unchanged** (so `stats`/`export`
+  read-side is untouched and old single-judge streams still load). `judge_count=1`
+  is a byte-identical fast path (one call, one RFD, no per-judge events). A failed
+  judge is non-fatal; only all-failed records `judge_evaluation_failed`
+  (acceptance #11 preserved). The per-judge events are adjudication detail and
+  never reach a debater/judge context (visibility intact). Adding
+  `judge_result_recorded` + `judge_result_failed` to `EVENT_TYPES` is a
   `SCHEMA_DDL` change → `user_version` bumps (one fingerprint change covers both);
   `judge_count` is payload-only (no further bump). `protocol/` still imports
   `llm/port.ts` only; `roles/judge.ts` stays pure (`aggregateRfd` is a pure helper).
+- Phase 9b is the read side: `reconstruct`/`replay` surface the per-judge panel
+  (a `panel` view lifted from `judge_result_recorded`/`judge_result_failed`,
+  byte-identical at `judge_count=1` where it is empty — the operator view only,
+  never a debater/judge context), and the aggregate is finalized as mean-rolled
+  KPIs + mechanically joined rationale (no LLM synthesis — keeps replay/export
+  pure + deterministic). Pure read-side: no new event/enum/config/schema/
+  `user_version` (gen:schema no-diff); `stats` gains no panel dimension (the
+  aggregate RFD already drives winner/mean-KPI; a dissent metric is a deferred
+  follow-up).
 
 ## Scope (post-gate, NOT in the core)
 

@@ -123,3 +123,43 @@ describe('redacted export', () => {
     expect(JSON.stringify(events)).toBe(before); // input untouched
   });
 });
+
+describe('multi-judge export (Phase 9b)', () => {
+  let store: SqliteStore;
+  beforeEach(async () => {
+    store = openStore(':memory:');
+    // A 3-judge panel: each judge result becomes a judge_result_recorded event,
+    // then one aggregate final_result_recorded. Export carries all of them.
+    const port = new CannedLlm({
+      debater_a: [{ text: 'A' }],
+      debater_b: [{ text: 'B' }],
+      judge: [
+        { text: JSON.stringify({ debater_a: { clash: 3, impact: 3, framework_integrity: 3 }, debater_b: { clash: 3, impact: 3, framework_integrity: 3 }, rationale: 'j1' }) },
+        { text: JSON.stringify({ debater_a: { clash: 4, impact: 3, framework_integrity: 3 }, debater_b: { clash: 3, impact: 3, framework_integrity: 3 }, rationale: 'j2' }) },
+        { text: JSON.stringify({ debater_a: { clash: 5, impact: 3, framework_integrity: 3 }, debater_b: { clash: 3, impact: 3, framework_integrity: 3 }, rationale: 'j3' }) },
+      ],
+    });
+    await runDebate({
+      store, port, debateId: 'd1', topic: 'T', genre: 'philosophy', config: { ...CONFIG, judge_count: 3 },
+      personas: { debater_a: P('Socrates'), debater_b: P('Nietzsche') },
+      judgePrompt: { path: 'prompts/philosophy/judge.md', body: 'You are the judge.' },
+    });
+  });
+  afterEach(() => store.close());
+
+  it('carries the per-judge events and the aggregate in sequence', () => {
+    const exp = exportDebate(store, 'd1');
+    const perJudge = exp.events.filter((e) => e.event_type === 'judge_result_recorded');
+    expect(perJudge).toHaveLength(3);
+    expect(perJudge.map((e) => (e.payload as { judge_index: number }).judge_index)).toEqual([0, 1, 2]);
+    expect(exp.events.filter((e) => e.event_type === 'final_result_recorded')).toHaveLength(1);
+    // Per-judge events precede the aggregate (sequence-correct).
+    const lastPerJudge = perJudge.at(-1)!.sequence_number;
+    const aggregate = exp.events.find((e) => e.event_type === 'final_result_recorded')!.sequence_number;
+    expect(lastPerJudge).toBeLessThan(aggregate);
+  });
+
+  it('is byte-stable: re-exporting the panel debate is identical', () => {
+    expect(toJson(exportDebate(store, 'd1'))).toBe(toJson(exportDebate(store, 'd1')));
+  });
+});

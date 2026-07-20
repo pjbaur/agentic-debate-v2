@@ -124,3 +124,20 @@ describe('aggregateRfd (Phase 9a)', () => {
     expect(out.debater_b).toEqual({ clash: 3, impact: 3, framework_integrity: 3 });
   });
 });
+
+describe('aggregateRfd (Phase 9b — finalized aggregate: mean, not median)', () => {
+  // 9b finalizes the 9a baseline: the aggregate is the arithmetic MEAN (rounded)
+  // of each KPI, not the median. A homogeneous single-model panel's outlier
+  // magnitude is signal, not noise to discard; mean is the standard rubric
+  // aggregation and keeps every judge's full contribution. An LLM-synthesized
+  // rationale is the rejected alternative (it would make replay/export spend
+  // money + non-deterministic on a read path) — the rationale stays a
+  // mechanical join. This test pins the mean-vs-median decision at the boundary
+  // where they diverge.
+  it('uses the mean, not the median, where they diverge', () => {
+    // clash values [3, 3, 5]: mean = 11/3 = 3.67 -> round 4; median would be 3.
+    const out = aggregateRfd([rfd(3, 'j1'), rfd(3, 'j2'), rfd(5, 'j3')]);
+    expect(out.debater_a.clash).toBe(4); // mean(round)=4, NOT median 3
+    expect(out.debater_b.clash).toBe(3);
+  });
+});
