@@ -20,6 +20,12 @@ export interface RawConfig {
   /** Opt-in (Phase 6): append the per-genre hint to the debater + judge system
    *  prompts. Off by default, so prompts are byte-identical to the pre-flag run. */
   genre_hints_enabled?: boolean;
+  /** Opt-in (Phase 7): append the strict-core-text instruction to the debater +
+   *  judge system prompts. Off by default → byte-identical to the pre-flag run. */
+  strict_core_text_only?: boolean;
+  /** Opt-in (Phase 7): append the modern-context instruction to the debater +
+   *  judge system prompts. Off by default → byte-identical to the pre-flag run. */
+  apply_modern_context?: boolean;
   model?: Partial<ModelConfig>;
 }
 
@@ -36,6 +42,8 @@ export const CONFIG_DEFAULTS: ConfigSnapshot = {
   max_turn_length: 4_000,
   judge_enabled: true,
   genre_hints_enabled: false,
+  strict_core_text_only: false,
+  apply_modern_context: false,
   model: {
     debater_a: DEFAULT_MODEL,
     debater_b: DEFAULT_MODEL,

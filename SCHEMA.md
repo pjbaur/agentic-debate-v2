@@ -135,6 +135,8 @@ schema before it can be persisted.
         "max_turn_length",
         "judge_enabled",
         "genre_hints_enabled",
+        "strict_core_text_only",
+        "apply_modern_context",
         "model"
       ],
       "properties": {
@@ -158,6 +160,12 @@ schema before it can be persisted.
           "type": "boolean"
         },
         "genre_hints_enabled": {
+          "type": "boolean"
+        },
+        "strict_core_text_only": {
+          "type": "boolean"
+        },
+        "apply_modern_context": {
           "type": "boolean"
         },
         "model": {

@@ -19,6 +19,8 @@ const STARTED: DebateEvent<'debate_started'> = {
       max_turn_length: 100,
       judge_enabled: true,
       genre_hints_enabled: false,
+      strict_core_text_only: false,
+      apply_modern_context: false,
       model: { debater_a: 'm', debater_b: 'm', judge: 'm' },
     },
     personas: {

@@ -98,6 +98,8 @@ export const ConfigSnapshotSchema = Type.Object(
     max_turn_length: Type.Integer({ minimum: 1 }),
     judge_enabled: Type.Boolean(),
     genre_hints_enabled: Type.Boolean(),
+    strict_core_text_only: Type.Boolean(),
+    apply_modern_context: Type.Boolean(),
     model: Type.Object(
       {
         debater_a: Type.String({ minLength: 1 }),

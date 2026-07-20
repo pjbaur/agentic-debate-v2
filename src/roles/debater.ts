@@ -13,6 +13,10 @@ export interface DebaterTurnParams {
    *  system message only when it is a non-empty string; absent/null leaves the
    *  request byte-identical to the pre-flag run. */
   genreHints?: string | null;
+  /** Optional strict-core-text instruction (Phase 7 `strict_core_text_only`). */
+  strictCoreText?: string | null;
+  /** Optional modern-context instruction (Phase 7 `apply_modern_context`). */
+  modernContext?: string | null;
 }
 
 /**
@@ -23,7 +27,7 @@ export interface DebaterTurnParams {
  * decision replaces the predecessor's session state with.
  */
 export function buildDebaterRequest(params: DebaterTurnParams): CompletionRequest {
-  const { persona, roleKey, topic, transcript, model, genreHints } = params;
+  const { persona, roleKey, topic, transcript, model, genreHints, strictCoreText, modernContext } = params;
   const opening = transcript.length === 0;
   const prompt = [
     `The debate topic is: ${topic}`,
@@ -32,16 +36,78 @@ export function buildDebaterRequest(params: DebaterTurnParams): CompletionReques
       : `The debate so far:\n\n${transcript}\n\nRespond with your next turn.`,
     'Speak in your own voice. Do not narrate stage directions or label your own name.',
   ].join('\n\n');
-  return { role: roleKey, model, system: withHint(persona.prompt, genreHints), prompt };
+  return {
+    role: roleKey,
+    model,
+    system: composeSystem(persona.prompt, [genreHints, strictCoreText, modernContext]),
+    prompt,
+  };
 }
 
 /**
- * Append the genre hint to a system prompt. Centralized so the debater and judge
- * builders stay in lockstep: a non-empty hint is separated by a blank line; any
- * other value (null/undefined/empty) returns the base unchanged — the
- * byte-identical-when-off contract the runtime-effect test pins.
+ * Append zero or more extension bodies to a system prompt, separated by blank
+ * lines. The single composer the debater and judge builders share so every
+ * prompt-extension flag (genre hints, strict core text, modern context) is
+ * applied in one defined order. A part that is null/undefined/empty/whitespace
+ * is dropped, so "every flag off" returns the base unchanged — the
+ * byte-identical-when-off contract the runtime-effect tests pin.
+ */
+export function composeSystem(base: string, parts: Array<string | null | undefined>): string {
+  const extras = parts
+    .map((p) => p?.trim())
+    .filter((p): p is string => typeof p === 'string' && p.length > 0);
+  return extras.length === 0 ? base : `${base}\n\n${extras.join('\n\n')}`;
+}
+
+/**
+ * Append the genre hint to a system prompt. Thin wrapper over `composeSystem`
+ * kept for the single-extension case (judge.ts imports it). Behavior is
+ * unchanged: a non-empty hint is separated by a blank line; any other value
+ * returns the base unchanged.
  */
 export function withHint(system: string, genreHints: string | null | undefined): string {
-  const hint = genreHints?.trim();
-  return hint ? `${system}\n\n${hint}` : system;
+  return composeSystem(system, [genreHints]);
+}
+
+/**
+ * The strict-core-text instruction body (Phase 7 `strict_core_text_only`).
+ * Audience-neutral: it tells debaters how to argue and the judge how to weigh
+ * it, so the same body is appended to all three system prompts — the same
+ * single-authoring choice the genre hint makes.
+ */
+export const STRICT_CORE_TEXT_INSTRUCTION = [
+  'STRICT CORE TEXT MODE is on: every claim must be grounded strictly in the speaker’s own core source material and established doctrine — no assertion that cannot be traced to that core text.',
+  'Debaters: do not invent support; if a point exceeds your core text, say so explicitly rather than reaching past it. Test your opponent’s claims against their core text instead of importing outside authority.',
+  'Judge: weigh framework_integrity partly on whether each side stayed within its core text versus reaching past it.',
+].join('\n');
+
+/**
+ * The modern-context instruction body (Phase 7 `apply_modern_context`).
+ * Audience-neutral, applied to all three system prompts like the bodies above.
+ */
+export const MODERN_CONTEXT_INSTRUCTION = [
+  'MODERN CONTEXT MODE is on: arguments should be translated into a present-day frame so a contemporary reader finds them legible and relevant — map historical or technical concepts to modern analogues and show why the argument matters now.',
+  'Debaters: keep your own voice and doctrine intact; reframe the application, not the substance.',
+  'Judge: credit effective translation to a modern context as part of impact.',
+].join('\n');
+
+/** Marker substrings the runtime-effect tests assert presence/absence of. */
+export const STRICT_CORE_TEXT_MARKER = 'STRICT CORE TEXT MODE';
+export const MODERN_CONTEXT_MARKER = 'MODERN CONTEXT MODE';
+
+/**
+ * Resolve the two Phase 7 prompt-flag instruction bodies from the config flags.
+ * Pure: the instruction is a constant of each flag (on → the fixed body, off →
+ * `null`). Takes a structural slice of `ConfigSnapshot` (not the whole type) so
+ * the role layer does not import config. The engine calls this with `config`;
+ * resume re-applies the flags for free because they ride `debate_started.config`.
+ */
+export function resolvePromptFlags(config: {
+  strict_core_text_only?: boolean;
+  apply_modern_context?: boolean;
+}): { strictCoreText: string | null; modernContext: string | null } {
+  return {
+    strictCoreText: config.strict_core_text_only ? STRICT_CORE_TEXT_INSTRUCTION : null,
+    modernContext: config.apply_modern_context ? MODERN_CONTEXT_INSTRUCTION : null,
+  };
 }

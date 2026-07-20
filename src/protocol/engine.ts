@@ -4,7 +4,7 @@ import type { LlmPort } from '../llm/port.js';
 import { NOOP_OBS, type ObsPort } from '../obs/port.js';
 import type { SqliteStore } from '../store/sqlite.js';
 import { buildDebaterContext, buildJudgeContext } from '../visibility/contexts.js';
-import { buildDebaterRequest } from '../roles/debater.js';
+import { buildDebaterRequest, resolvePromptFlags } from '../roles/debater.js';
 import { buildJudgeRequest, parseJudgeResponse } from '../roles/judge.js';
 import { classifyTurn, runWithDeadline, TurnTimeoutError } from './limits.js';
 import { persistEvent, persistStart } from './persist.js';
@@ -238,6 +238,9 @@ async function runTurn(
   roleKey: DebaterRoleKey,
 ): Promise<{ accepted: boolean; state: DebateState }> {
   const { store, port, debateId, topic, config, personas, genreHints } = params;
+  // Phase 7 prompt flags: resolved from config (not a separately threaded param),
+  // so a resumed debate re-applies them for free via debate_started.config.
+  const flags = resolvePromptFlags(config);
   let state = startState;
 
   for (let attempt = 1; attempt <= config.max_retries_per_turn; attempt++) {
@@ -252,6 +255,8 @@ async function runTurn(
       transcript,
       model: config.model[roleKey],
       genreHints,
+      strictCoreText: flags.strictCoreText,
+      modernContext: flags.modernContext,
     });
 
     let text: string;
@@ -330,6 +335,7 @@ async function runJudge(
   startState: DebateState,
 ): Promise<DebateState> {
   const { store, port, debateId, topic, config, judgePrompt, genreHints } = params;
+  const flags = resolvePromptFlags(config);
   const transcript = buildJudgeContext(store.readStream(debateId), speakerNames);
   const request = buildJudgeRequest({
     judgeSystem: judgePrompt.body,
@@ -338,6 +344,8 @@ async function runJudge(
     debaterNames: speakerNames,
     model: config.model.judge,
     genreHints,
+    strictCoreText: flags.strictCoreText,
+    modernContext: flags.modernContext,
   });
   if (obs.enabled) {
     obs.trace({ kind: 'judge_started', debate_id: debateId });

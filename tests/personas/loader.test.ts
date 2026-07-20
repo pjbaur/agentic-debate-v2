@@ -75,8 +75,10 @@ describe('parsePersona', () => {
     // The real canonical_texts uses two-line items (citation: + passage:). The
     // continuation line matches neither the list-item nor the key/value pattern,
     // so the parser rejects it. This pins that the core's minimal parser will not
-    // silently absorb the deferred strict_core_text_only feature's real shape.
-    // (A single-key nested item is not detected — see the loader docstring.)
+    // silently absorb nested canonical_texts data. (The Phase 7
+    // strict_core_text_only flag shipped prompt-only and did not add this parser
+    // support — canonical_texts remains a separate, still-deferred concern. A
+    // single-key nested item is not detected — see the loader docstring.)
     const nested = `---
 slug: x
 version: v
@@ -97,7 +99,8 @@ Body.`;
   it('does not detect a single-key nested item — a known limit of the minimal parser', () => {
     // Documented honestly: a single-key nested mapping is captured as raw list
     // text, not rejected. Core personas must not use nested frontmatter. If this
-    // ever needs to throw, that is the strict_core_text_only feature's job.
+    // ever needs to throw, that is the still-deferred canonical_texts parser
+    // feature's job (Phase 7's strict_core_text_only shipped prompt-only).
     const singleKey = `---
 slug: x
 version: v

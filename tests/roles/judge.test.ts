@@ -36,6 +36,15 @@ describe('buildJudgeRequest', () => {
       expect(req.system).toBe('You are the judge.');
     }
   });
+
+  it('composes the Phase 7 prompt flags after the genre hint (judge system prompt)', () => {
+    const req = buildJudgeRequest({
+      judgeSystem: 'You are the judge.', topic: 'T', transcript: 'X',
+      debaterNames: { debater_a: 'A', debater_b: 'B' }, model: 'm',
+      genreHints: 'GENRE.', strictCoreText: 'STRICT.', modernContext: 'MODERN.',
+    });
+    expect(req.system).toBe('You are the judge.\n\nGENRE.\n\nSTRICT.\n\nMODERN.');
+  });
 });
 
 describe('parseJudgeResponse', () => {

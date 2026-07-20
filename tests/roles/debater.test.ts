@@ -48,4 +48,30 @@ describe('buildDebaterRequest', () => {
       expect(req.system).toBe('You are Socrates.');
     }
   });
+
+  it('appends the strict-core-text instruction (strict_core_text_only, Phase 7)', () => {
+    const req = buildDebaterRequest({ persona: PERSONA, roleKey: 'debater_a', topic: 'T', transcript: '', model: 'm', strictCoreText: 'STRICT CORE TEXT MODE is on.' });
+    expect(req.system).toBe('You are Socrates.\n\nSTRICT CORE TEXT MODE is on.');
+  });
+
+  it('appends the modern-context instruction (apply_modern_context, Phase 7)', () => {
+    const req = buildDebaterRequest({ persona: PERSONA, roleKey: 'debater_a', topic: 'T', transcript: '', model: 'm', modernContext: 'MODERN CONTEXT MODE is on.' });
+    expect(req.system).toBe('You are Socrates.\n\nMODERN CONTEXT MODE is on.');
+  });
+
+  it('composes every extension in a defined order: base, genre hint, strict core text, modern context', () => {
+    const req = buildDebaterRequest({
+      persona: PERSONA, roleKey: 'debater_a', topic: 'T', transcript: '', model: 'm',
+      genreHints: 'GENRE.', strictCoreText: 'STRICT.', modernContext: 'MODERN.',
+    });
+    expect(req.system).toBe('You are Socrates.\n\nGENRE.\n\nSTRICT.\n\nMODERN.');
+  });
+
+  it('drops null/empty/whitespace extension parts (byte-identical when all off)', () => {
+    const req = buildDebaterRequest({
+      persona: PERSONA, roleKey: 'debater_a', topic: 'T', transcript: '', model: 'm',
+      genreHints: '   ', strictCoreText: null, modernContext: undefined,
+    });
+    expect(req.system).toBe('You are Socrates.');
+  });
 });
