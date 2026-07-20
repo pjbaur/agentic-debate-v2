@@ -98,6 +98,10 @@ export const ConfigSnapshotSchema = Type.Object(
     max_turn_length: Type.Integer({ minimum: 1 }),
     judge_enabled: Type.Boolean(),
     moderator_enabled: Type.Boolean(),
+    /** Opt-in (Phase 8b): when a stall is detected (requires moderator_enabled),
+     *  the moderator authors a curveball question, persisted as a
+     *  curveball_injected event. Off by default → no curveball call, byte-identical. */
+    question_round_enabled: Type.Boolean(),
     genre_hints_enabled: Type.Boolean(),
     strict_core_text_only: Type.Boolean(),
     apply_modern_context: Type.Boolean(),

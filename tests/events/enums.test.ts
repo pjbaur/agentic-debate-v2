@@ -8,7 +8,7 @@ import {
 } from '@/events/enums.js';
 
 describe('enums', () => {
-  it('declares exactly the eleven core event types', () => {
+  it('declares exactly the twelve core event types', () => {
     expect([...EVENT_TYPES]).toEqual([
       'debate_started',
       'round_started',
@@ -16,6 +16,7 @@ describe('enums', () => {
       'turn_rejected',
       'round_completed',
       'stall_detected',
+      'curveball_injected',
       'final_result_recorded',
       'judge_evaluation_failed',
       'debate_completed',

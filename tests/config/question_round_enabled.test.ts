@@ -1,0 +1,140 @@
+import { describe, it, expect } from 'vitest';
+import { validateConfig, ConfigValidationError } from '@/config/validate.js';
+import { buildDebaterContext, buildJudgeContext } from '@/visibility/contexts.js';
+import { runWith, RFD } from './_runtime.js';
+
+const STALL = JSON.stringify({ stalled: true, rationale: 'The exchange is repeating itself with no clash.' });
+// A distinctive curveball body so the visibility test can assert it never leaks.
+const CURVEBALL = JSON.stringify({
+  question: 'CURVEBALL_TOKEN_XYZ What hidden assumption must both sides defend to break this stalemate?',
+  rationale: 'Reframes the repeated dispute around a shared unstated premise.',
+});
+
+// question_round_enabled (Phase 8b) is an opt-in flag: when a stall is detected
+// (requires moderator_enabled) the moderator authors ONE curveball question,
+// persisted as a curveball_injected event. Off by default → no curveball call,
+// byte-identical to pre-8b. Stall-triggered only (independent injection would
+// need a cadence decision — out of scope, see phases/8-moderator-llm.md §8b).
+describe('question_round_enabled', () => {
+  it('accepts true', () => {
+    expect(validateConfig({ question_round_enabled: true }).question_round_enabled).toBe(true);
+  });
+  it('accepts false', () => {
+    expect(validateConfig({ question_round_enabled: false }).question_round_enabled).toBe(false);
+  });
+  it('defaults to false when absent', () => {
+    expect(validateConfig({}).question_round_enabled).toBe(false);
+  });
+  it('rejects a non-boolean', () => {
+    expect(() => validateConfig({ question_round_enabled: 'yes' as unknown as boolean })).toThrow(
+      ConfigValidationError,
+    );
+  });
+});
+
+// The anti-theater block: the flag must provably reach a curveball port call +
+// event, not merely validate. moderator_enabled is held constant (true) and
+// stall verdicts are present in every case, so question_round_enabled is the
+// SOLE cause of the curveball. config -> engine -> port.
+describe('question_round_enabled — runtime effect', () => {
+  it('off (moderator on, stalls): stalls detected but NO curveball call or event', async () => {
+    const { port, types } = await runWith(
+      { moderator_enabled: true, question_round_enabled: false, max_rounds: 1 },
+      {
+        debater_a: [{ text: 'A' }],
+        debater_b: [{ text: 'B' }],
+        judge: [{ text: RFD }],
+        // 2 turns -> 2 stall calls (both stall); no curveball because flag is off.
+        moderator: [{ text: STALL }, { text: STALL }],
+      },
+    );
+    // 2 moderator calls total (the two stall-detection calls), nothing more.
+    expect(port.calls.filter((c) => c.role === 'moderator')).toHaveLength(2);
+    expect(types).toContain('stall_detected');
+    expect(types).not.toContain('curveball_injected');
+  });
+
+  it('on (moderator on, stalls): a curveball call follows each stall and persists curveball_injected', async () => {
+    const { port, types, events } = await runWith(
+      { moderator_enabled: true, question_round_enabled: true, max_rounds: 1 },
+      {
+        debater_a: [{ text: 'A' }],
+        debater_b: [{ text: 'B' }],
+        judge: [{ text: RFD }],
+        // Call order: stall, curveball, stall, curveball (one of each per stalled turn).
+        moderator: [{ text: STALL }, { text: CURVEBALL }, { text: STALL }, { text: CURVEBALL }],
+      },
+    );
+    // 4 moderator calls: 2 stall-detection + 2 curveball-authoring.
+    expect(port.calls.filter((c) => c.role === 'moderator')).toHaveLength(4);
+    expect(types).toContain('stall_detected');
+    expect(types).toContain('curveball_injected');
+    const curveballs = events.filter((e) => e.event_type === 'curveball_injected');
+    expect(curveballs).toHaveLength(2);
+    // Authored by the engine (the moderator acting on its own stall judgment).
+    for (const e of curveballs) {
+      expect(e.actor_type).toBe('engine');
+      expect(e.actor_id).toBeNull();
+    }
+  });
+
+  it('inert without moderator_enabled: no stalls, no curveballs', async () => {
+    // question_round_enabled ON but moderator_enabled OFF -> no stall detection
+    // ever runs, so there is no stall to respond to. The flag is inert.
+    const { port, types } = await runWith(
+      { moderator_enabled: false, question_round_enabled: true, max_rounds: 1 },
+      {
+        debater_a: [{ text: 'A' }],
+        debater_b: [{ text: 'B' }],
+        judge: [{ text: RFD }],
+      },
+    );
+    expect(port.calls.filter((c) => c.role === 'moderator')).toHaveLength(0);
+    expect(types).not.toContain('stall_detected');
+    expect(types).not.toContain('curveball_injected');
+  });
+
+  it('on + unparseable curveball: degrades to no event, debate still completes', async () => {
+    const { state, types } = await runWith(
+      { moderator_enabled: true, question_round_enabled: true, max_rounds: 1 },
+      {
+        debater_a: [{ text: 'A' }],
+        debater_b: [{ text: 'B' }],
+        judge: [{ text: RFD }],
+        // Stalls detected, but the curveball authoring returns garbage each time.
+        moderator: [
+          { text: STALL },
+          { text: 'this is not json' },
+          { text: STALL },
+          { text: 'neither is this' },
+        ],
+      },
+    );
+    expect(state).toBe('completed');
+    expect(types).toContain('stall_detected');
+    expect(types).not.toContain('curveball_injected');
+  });
+});
+
+// Visibility invariant (Phase 8b): a curveball's question text is engine-internal
+// intervention authoring — it must NEVER reach a debater or judge context, even
+// though the event is in the stream. contexts.ts reads only turn_accepted, so
+// this holds by construction; this pins it explicitly against the new event type.
+// (The deliberate visibility change — surfacing interventions to debaters — is 8c.)
+describe('question_round_enabled — visibility (curveball is engine-internal in 8b)', () => {
+  it('a curveball question never reaches a debater or judge context', async () => {
+    const { events } = await runWith(
+      { moderator_enabled: true, question_round_enabled: true, max_rounds: 1 },
+      {
+        debater_a: [{ text: 'A' }],
+        debater_b: [{ text: 'B' }],
+        judge: [{ text: RFD }],
+        moderator: [{ text: STALL }, { text: CURVEBALL }, { text: STALL }, { text: CURVEBALL }],
+      },
+    );
+    expect(events.some((e) => e.event_type === 'curveball_injected')).toBe(true);
+    const names = { debater_a: 'Socrates', debater_b: 'Nietzsche' };
+    expect(buildDebaterContext(events, names)).not.toContain('CURVEBALL_TOKEN_XYZ');
+    expect(buildJudgeContext(events, names)).not.toContain('CURVEBALL_TOKEN_XYZ');
+  });
+});

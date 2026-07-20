@@ -19,6 +19,7 @@ export const EVENT_TYPES = [
   'turn_rejected',
   'round_completed',
   'stall_detected',
+  'curveball_injected',
   'final_result_recorded',
   'judge_evaluation_failed',
   'debate_completed',

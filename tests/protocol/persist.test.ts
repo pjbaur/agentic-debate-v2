@@ -22,6 +22,7 @@ const STARTED: DebateEvent<'debate_started'> = {
       strict_core_text_only: false,
       apply_modern_context: false,
       moderator_enabled: false,
+      question_round_enabled: false,
       model: { debater_a: 'm', debater_b: 'm', judge: 'm', moderator: 'm' },
     },
     personas: {

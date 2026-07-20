@@ -20,6 +20,7 @@ function config(over: Partial<ConfigSnapshot> = {}): ConfigSnapshot {
     strict_core_text_only: false,
     apply_modern_context: false,
     moderator_enabled: false,
+    question_round_enabled: false,
     model: { debater_a: 'm', debater_b: 'm', judge: 'm', moderator: 'm' },
     ...over,
   };

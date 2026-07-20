@@ -65,6 +65,17 @@ export type TraceEvent =
       debate_id: string;
       stalled: boolean;
     }
+  | {
+      kind: 'curveball_started';
+      debate_id: string;
+      round: number;
+      role_key: DebaterRoleKey;
+    }
+  | {
+      kind: 'curveball_completed';
+      debate_id: string;
+      injected: boolean;
+    }
   | { kind: 'round_completed'; debate_id: string; round: number }
   | { kind: 'debate_completed'; debate_id: string; usage_summary: UsageSummary }
   | { kind: 'debate_failed'; debate_id: string; reason: string }

@@ -6,7 +6,12 @@ import type { SqliteStore } from '../store/sqlite.js';
 import { buildDebaterContext, buildJudgeContext } from '../visibility/contexts.js';
 import { buildDebaterRequest, resolvePromptFlags } from '../roles/debater.js';
 import { buildJudgeRequest, parseJudgeResponse } from '../roles/judge.js';
-import { buildStallDetectionRequest, parseStallDetectionResult } from '../roles/moderator.js';
+import {
+  buildCurveballRequest,
+  buildStallDetectionRequest,
+  parseCurveballResult,
+  parseStallDetectionResult,
+} from '../roles/moderator.js';
 import { classifyTurn, runWithDeadline, TurnTimeoutError } from './limits.js';
 import { persistEvent, persistStart } from './persist.js';
 import { nextAction, rebuildUsage } from './resume.js';
@@ -308,7 +313,16 @@ async function runTurn(
       // moderator — this is judgment, not part of the mechanical rejection loop.
       // Off by default, so the stream/prompt/usage are byte-identical to pre-8a.
       if (config.moderator_enabled) {
-        state = await runModeratorStallCheck(params, obs, usage, speakerNames, state, round, roleKey);
+        const check = await runModeratorStallCheck(params, obs, usage, speakerNames, state, round, roleKey);
+        state = check.state;
+        // Phase 8b curveball injection: when a stall was detected AND
+        // question_round_enabled is on, the moderator authors ONE curveball
+        // question targeted at the stalled speaker. The engine still owns turn
+        // order — the curveball is an engine-authored intervention that does not
+        // change whose turn is next. Off by default → byte-identical to pre-8b.
+        if (check.stalled && config.question_round_enabled) {
+          state = await runModeratorCurveball(params, obs, usage, speakerNames, state, round, roleKey, check.rationale);
+        }
       }
       return { accepted: true, state };
     }
@@ -393,7 +407,9 @@ async function runJudge(
  * event is persisted only when the verdict is a genuine stall with a rationale.
  * A confused/unparseable verdict degrades to "no stall" (roles/moderator parser)
  * and produces no event. Like the judge, the call has no deadline; a provider
- * throw propagates to runToTerminal's catch (debate_failed).
+ * throw propagates to runToTerminal's catch (debate_failed). Returns the new
+ * state plus the stall verdict + rationale so the caller (Phase 8b) can decide
+ * whether to author a curveball.
  */
 async function runModeratorStallCheck(
   params: RunDebateParams,
@@ -403,7 +419,7 @@ async function runModeratorStallCheck(
   state: DebateState,
   round: number,
   roleKey: DebaterRoleKey,
-): Promise<DebateState> {
+): Promise<{ state: DebateState; stalled: boolean; rationale: string }> {
   const { store, port, debateId, topic, config } = params;
   const transcript = buildDebaterContext(store.readStream(debateId), speakerNames);
   const request = buildStallDetectionRequest({
@@ -430,12 +446,71 @@ async function runModeratorStallCheck(
     obs.trace({ kind: 'moderator_completed', debate_id: debateId, stalled: verdict.stalled });
   }
   if (verdict.stalled && verdict.rationale.trim().length > 0) {
-    return persistEvent(store, state, {
+    const next = persistEvent(store, state, {
       debate_id: debateId,
       event_type: 'stall_detected',
       actor_type: 'engine',
       actor_id: null,
       payload: { role_key: roleKey, round, rationale: verdict.rationale, usage: modUsage },
+    });
+    return { state: next, stalled: true, rationale: verdict.rationale };
+  }
+  return { state, stalled: false, rationale: '' };
+}
+
+/**
+ * One moderator curveball-authoring call after a detected stall (Phase 8b,
+ * `question_round_enabled`). The moderator authors a sharp, neutral question
+ * targeted at the stalled speaker. Usage is always recorded; a
+ * `curveball_injected` event is persisted only when a non-blank question comes
+ * back. A confused/unparseable result degrades to no event (no fabricated
+ * question). No deadline; a provider throw propagates to runToTerminal's catch
+ * (debate_failed). The engine still owns turn order — this carries information
+ * only (running → running); it never reaches a debater/judge context in 8b.
+ */
+async function runModeratorCurveball(
+  params: RunDebateParams,
+  obs: ObsPort,
+  usage: UsageTracker,
+  speakerNames: Record<DebaterRoleKey, string>,
+  state: DebateState,
+  round: number,
+  roleKey: DebaterRoleKey,
+  stallRationale: string,
+): Promise<DebateState> {
+  const { store, port, debateId, topic, config } = params;
+  const transcript = buildDebaterContext(store.readStream(debateId), speakerNames);
+  const request = buildCurveballRequest({
+    topic,
+    transcript,
+    roleKey,
+    round,
+    stallRationale,
+    model: config.model.moderator,
+    speakerNames,
+  });
+  if (obs.enabled) {
+    obs.trace({ kind: 'curveball_started', debate_id: debateId, round, role_key: roleKey });
+  }
+  const result = await port.complete(request);
+  const modUsage: UsageTotals = {
+    input_tokens: result.usage.input_tokens,
+    output_tokens: result.usage.output_tokens,
+    cost: result.usage.cost ?? null,
+  };
+  usage.record('moderator', modUsage);
+
+  const parsed = parseCurveballResult(result.text);
+  if (obs.enabled) {
+    obs.trace({ kind: 'curveball_completed', debate_id: debateId, injected: parsed.question !== null });
+  }
+  if (parsed.question !== null && parsed.question.trim().length > 0) {
+    return persistEvent(store, state, {
+      debate_id: debateId,
+      event_type: 'curveball_injected',
+      actor_type: 'engine',
+      actor_id: null,
+      payload: { role_key: roleKey, round, question: parsed.question, rationale: parsed.rationale, usage: modUsage },
     });
   }
   return state;

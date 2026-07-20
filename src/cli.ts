@@ -40,6 +40,7 @@ export interface RunFlags {
   maxTurnLength?: string;
   judge?: boolean;
   moderatorEnabled?: boolean;
+  questionRound?: boolean;
   genreHints?: boolean;
   strictCoreTextOnly?: boolean;
   applyModernContext?: boolean;
@@ -95,6 +96,7 @@ export function flagsToRawConfig(f: RunFlags): RawConfig {
   if (f.maxTurnLength !== undefined) raw.max_turn_length = Number(f.maxTurnLength);
   if (f.judge === false) raw.judge_enabled = false;
   if (f.moderatorEnabled === true) raw.moderator_enabled = true;
+  if (f.questionRound === true) raw.question_round_enabled = true;
   if (f.genreHints === true) raw.genre_hints_enabled = true;
   if (f.strictCoreTextOnly === true) raw.strict_core_text_only = true;
   if (f.applyModernContext === true) raw.apply_modern_context = true;
@@ -345,6 +347,7 @@ function buildCli() {
     .option('--max-turn-length <n>', 'Override max_turn_length')
     .option('--no-judge', 'Disable the judge (no RFD)')
     .option('--moderator-enabled', 'Enable the moderator LLM stall-detection layer (moderator_enabled)')
+    .option('--question-round', 'After a detected stall, let the moderator inject a curveball question (question_round_enabled; requires --moderator-enabled)')
     .option('--genre-hints', 'Append the per-genre hint to debater + judge prompts (genre_hints_enabled)')
     .option('--strict-core-text-only', 'Restrict each side to its core source material (strict_core_text_only)')
     .option('--apply-modern-context', 'Frame each side\'s arguments for a present-day reader (apply_modern_context)')
@@ -376,6 +379,7 @@ function buildCli() {
           maxTurnLength: opts.maxTurnLength as string | undefined,
           judge: opts.judge as boolean | undefined,
           moderatorEnabled: opts.moderatorEnabled as boolean | undefined,
+          questionRound: opts.questionRound as boolean | undefined,
           genreHints: opts.genreHints as boolean | undefined,
           strictCoreTextOnly: opts.strictCoreTextOnly as boolean | undefined,
           applyModernContext: opts.applyModernContext as boolean | undefined,

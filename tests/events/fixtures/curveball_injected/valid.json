@@ -1,0 +1,16 @@
+[
+  {
+    "role_key": "debater_a",
+    "round": 1,
+    "question": "If virtue is knowledge, can it ever be willingly abandoned — or is all wrongdoing ignorance?",
+    "rationale": "Forces the stalled speaker to defend the knowledge-virtue link rather than repeat it.",
+    "usage": { "input_tokens": 90, "output_tokens": 18, "cost": 0.002 }
+  },
+  {
+    "role_key": "debater_b",
+    "round": 3,
+    "question": "What observable evidence would change your mind here?",
+    "rationale": "Reframes the circular dispute around a falsifiable commitment.",
+    "usage": { "input_tokens": 0, "output_tokens": 0, "cost": null }
+  }
+]

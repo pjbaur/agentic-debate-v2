@@ -16,6 +16,7 @@ import type {
   FinalResultRecordedSchema,
   JudgeEvaluationFailedSchema,
   RoundCompletedSchema,
+  CurveballInjectedSchema,
   RoundStartedSchema,
   StallDetectedSchema,
   TurnAcceptedSchema,
@@ -39,6 +40,7 @@ export type TurnAcceptedPayload = Static<typeof TurnAcceptedSchema>;
 export type TurnRejectedPayload = Static<typeof TurnRejectedSchema>;
 export type RoundCompletedPayload = Static<typeof RoundCompletedSchema>;
 export type StallDetectedPayload = Static<typeof StallDetectedSchema>;
+export type CurveballInjectedPayload = Static<typeof CurveballInjectedSchema>;
 export type FinalResultRecordedPayload = Static<typeof FinalResultRecordedSchema>;
 export type JudgeEvaluationFailedPayload = Static<typeof JudgeEvaluationFailedSchema>;
 export type DebateCompletedPayload = Static<typeof DebateCompletedSchema>;
@@ -53,6 +55,7 @@ export interface EventPayloadMap {
   turn_rejected: TurnRejectedPayload;
   round_completed: RoundCompletedPayload;
   stall_detected: StallDetectedPayload;
+  curveball_injected: CurveballInjectedPayload;
   final_result_recorded: FinalResultRecordedPayload;
   judge_evaluation_failed: JudgeEvaluationFailedPayload;
   debate_completed: DebateCompletedPayload;

@@ -138,3 +138,134 @@ context even when present in the stream.
 Branch `pg-8a-stall-detection` (flat name, PLAN §8). Conventional WIP commit.
 Do **not** mark 8a done or advance `current_phase` — QA (Opus) does that, and
 only advances `current_phase` to 9 after 8c.
+
+---
+
+# Sub-phase 8b — Curveball / question-round injection
+
+> 8a stood up the moderator seam (stall detection). 8b makes the moderator
+> *act* on a stall: when the exchange has stalled, the moderator authors a
+> **curveball** — a sharp question that reframes the dispute — recorded as a
+> `curveball_injected` event. The engine still owns turn order; the curveball
+> is an engine-authored intervention, and (in 8b) it does **not** reach the
+> debaters — that deliberate visibility change is 8c.
+
+## Goal (8b)
+
+Add `question_round_enabled` (default off). When a stall is detected **and**
+this flag is on, the moderator makes a second call that authors a curveball
+question targeted at the stalled speaker; the result is persisted as a
+`curveball_injected` event (`running → running`, engine-authored). The engine
+owns turn order — the curveball does not change whose turn is next.
+
+## Scope decisions (load-bearing; FLAG for QA) — 8b
+
+1. **Trigger = stall-triggered, NOT independent.** The phase brief offers
+   "in response to a stall (or independently)." 8b implements the
+   stall-triggered path only: `moderator_enabled && question_round_enabled &&
+   stall detected`. The independent path needs a cadence decision (every
+   round? every N turns?) that is a product choice — not invented here.
+   Consequence: `question_round_enabled` ON with `moderator_enabled` OFF is
+   **inert** (no stalls are ever detected → no curveballs). Flagged, not
+   blocked: choosing between two options the spec explicitly offers, with
+   rationale, is implementation judgment.
+2. **`curveball_injected` is a second moderator call**, distinct from the
+   stall-detection call. Stall detection = a *judgment* (`{stalled, rationale}`);
+   curveball = a *generation* (`{question, rationale}`). Two prompts, two JSON
+   shapes, two port calls. Both route through `role: 'moderator'` (one role,
+   one usage bucket, one CannedLlm queue — mirrors `judge`).
+3. **Curveball target = the stalled speaker** (`role_key` of the turn that
+   triggered the stall). The stalled speaker is the one repeating; the
+   curveball pushes them to respond freshly. The event's `role_key` is that
+   target. (Targeting the *other* speaker is the alternative; flagged.)
+4. **Parse/validation failure degrades to no event** (`{question: null}` →
+   skip), mirroring 8a's confused-verdict handling. A confused moderator does
+   not inject a fabricated question and does not fail the debate. No
+   `moderator_evaluation_failed` event in 8b either.
+5. **Provider throw propagates** → `debate_failed` (same as 8a/judge). Enabling
+   `question_round_enabled` adds a second failure surface per stalled turn.
+6. **Curveball usage is accounted** in the existing `moderator` bucket (no new
+   bucket); `rebuildUsage` folds `curveball_injected.usage` into it alongside
+   `stall_detected.usage`. A curveball whose authoring produced no event (blank
+   question) is lossy on resume, like a non-stalled call.
+7. **Visibility UNCHANGED in 8b** (the load-bearing 8b invariant). `contexts.ts`
+   is untouched; the curveball question is never appended to a debater/judge
+   context. The intervention is recorded but not yet surfaced — the deliberate
+   surfacing decision is 8c. A test pins the curveball text absent from both
+   contexts even with the event in-stream.
+
+## Events / config touched (8b)
+
+- **New event** `curveball_injected`: `running → running`,
+  `actor_type='engine'`, `actor_id=null`. Payload:
+  `{ role_key: DebaterRoleKey, round: Integer≥1, question: String≥1,
+  rationale: String≥1, usage: UsageSchema }`.
+  → `EVENT_TYPES` gains a member → **`user_version` bumps** (event_type CHECK).
+  Requires: TypeBox schema, `valid.json`/`invalid.json` fixtures,
+  `EVENT_PAYLOAD_SCHEMAS` + `EventPayloadMap` + `STATE_TRANSITIONS` entries,
+  forged-cast dies at store (existing brand path), drift meta-test green.
+- **Config**: `question_round_enabled: boolean` (default false) — a real
+  per-debate turn-time knob (it changes whether a second LLM call + event
+  happen), same class as `moderator_enabled`/`genre_hints_enabled`. The config
+  meta-test list grows by one (→ 10 fields); a
+  `tests/config/question_round_enabled.test.ts` proves the runtime effect
+  (flag → curveball port call / `curveball_injected` persists; off → none).
+- **No new usage bucket** — curveball rides the existing `moderator` bucket.
+  `rebuildUsage` gains a `curveball_injected` branch (moderator bucket).
+
+## Visibility (8b)
+
+**Unchanged.** `contexts.ts` untouched. `curveball_injected` is engine-internal
+intervention authoring; it is never appended to a debater/judge context. The
+deliberate visibility change (intervention content reaching debaters) is **8c**.
+A test asserts the curveball question text never appears in a built
+debater/judge context even when present in the stream.
+
+## Acceptance criteria (8b)
+
+1. `question_round_enabled=false` (default): byte-identical to pre-8b (no
+   curveball call, no `curveball_injected` event) — even with stalls present.
+2. `moderator_enabled=true && question_round_enabled=true`: after a stall is
+   detected, the engine makes one curveball moderator call; a non-blank
+   question persists exactly one `curveball_injected` (running→running)
+   carrying the target `role_key`/`round`/`question`/`rationale`/`usage`.
+3. `moderator_enabled=true && question_round_enabled=false`: stalls are
+   detected (8a) but **no** curveball call, **no** `curveball_injected` — the
+   flag is the sole cause of the curveball (moderator_enabled held constant).
+4. `question_round_enabled=true && moderator_enabled=false`: inert — no stalls,
+   no curveballs (Scope #1).
+5. `curveball_injected` round-trips validate/persist/replay/export; forged cast
+   rejected at the store boundary; state machine running→running; `nextAction`
+   ignores it (loop terminates with curveballs in-stream).
+6. Curveball usage lands in the `moderator` bucket; resume reconstructs it from
+   `curveball_injected` events; `total = Σ by_role` still holds.
+7. Engine stays the moderator: turn order + mechanical rejection untouched;
+   `protocol/` imports `llm/port.ts` only; `roles/moderator.ts` stays pure;
+   no `orchestrator` module.
+8. Visibility intact (above).
+
+## QA checklist (PLAN §5) — 8b
+
+- [ ] `npm run test:run` green; `npx tsc --noEmit` clean.
+- [ ] `npm run gen:schema` → diff is exactly: new `curveball_injected` row +
+      the `question_round_enabled` config field; drift meta-test green.
+- [ ] **user_version bumped** (new `EVENT_TYPES` member changes `SCHEMA_DDL`).
+      SchemaDriftError fires for a pre-8b DB.
+- [ ] Config meta-test green (10 fields); `question_round_enabled` has a proven
+      runtime effect (flag is the sole cause, moderator_enabled held constant).
+- [ ] `curveball_injected` schema + valid/invalid fixtures; forged cast dies.
+- [ ] State machine: `curveball_injected` running→running; `nextAction`
+      terminates with curveballs in-stream.
+- [ ] Visibility: curveball question absent from debater/judge context.
+- [ ] Adversarial refute-lens on: (a) config-theater (flag truly gates the
+      call, AND the moderator_enabled-coupling is honest), (b)
+      byte-identical-when-off, (c) visibility, (d) `total=Σby_role`, (e)
+      roles-pure / engine-is-moderator / turn-order-untouched.
+- [ ] Docs: SPEC §17 (8b curveball + `question_round_enabled` +
+      `curveball_injected`), §4 config row; CLAUDE Phase 8b note; ≤200-line cap.
+
+## Branch / commit (8b)
+
+Branch `pg-8b-curveball-injection` (flat name, PLAN §8). Conventional WIP
+commit. Do **not** mark 8b done or advance `current_phase` — QA (Opus) does
+that, and only advances `current_phase` to 9 after 8c.
