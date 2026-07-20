@@ -80,6 +80,16 @@ describe('assertLegalTransition', () => {
       expect((error as IllegalTransitionError).expectedFrom).toBe('running');
     }
   });
+
+  it('reopens a terminal debate: debate_resumed from failed or aborted -> running', () => {
+    expect(STATE_TRANSITIONS.debate_resumed).toEqual({ from: ['failed', 'aborted'], to: 'running' });
+    expect(() => assertLegalTransition('failed', 'debate_resumed')).not.toThrow();
+    expect(() => assertLegalTransition('aborted', 'debate_resumed')).not.toThrow();
+    expect(() => assertLegalTransition('completed', 'debate_resumed')).toThrow(IllegalTransitionError);
+    expect(() => assertLegalTransition('running', 'debate_resumed')).toThrow(IllegalTransitionError);
+    expect(changesState('debate_resumed')).toBe(true);
+    expect(targetState('debate_resumed')).toBe('running');
+  });
 });
 
 describe('targetState / changesState / isTerminal', () => {

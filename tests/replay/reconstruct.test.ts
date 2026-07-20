@@ -61,6 +61,14 @@ describe('deriveState', () => {
     seq = 0;
     expect(deriveState([ev('debate_started', {}), ev('debate_failed', {})])).toBe('failed');
   });
+  it('debate_resumed moves a terminal debate back to running', () => {
+    const events = [
+      { event_type: 'debate_started' },
+      { event_type: 'debate_aborted' },
+      { event_type: 'debate_resumed' },
+    ] as unknown as StoredEvent[];
+    expect(deriveState(events)).toBe('running');
+  });
 });
 
 describe('reconstruct', () => {

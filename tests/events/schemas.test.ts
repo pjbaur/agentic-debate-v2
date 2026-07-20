@@ -4,6 +4,8 @@ import type { Static } from '@sinclair/typebox';
 import { EVENT_TYPES } from '@/events/enums.js';
 import { EVENT_PAYLOAD_SCHEMAS } from '@/events/schemas/index.js';
 import { DebaterRoleKeySchema } from '@/events/schemas/common.js';
+import { validateEvent } from '@/events/validate.js';
+import type { DebateEvent } from '@/events/types.js';
 
 describe('EVENT_PAYLOAD_SCHEMAS', () => {
   it('has a schema for every event type and no extras', () => {
@@ -74,5 +76,16 @@ describe('EVENT_PAYLOAD_SCHEMAS', () => {
     expect(Value.Check(EVENT_PAYLOAD_SCHEMAS.final_result_recorded, rfd(0))).toBe(false);
     expect(Value.Check(EVENT_PAYLOAD_SCHEMAS.final_result_recorded, rfd(6))).toBe(false);
     expect(Value.Check(EVENT_PAYLOAD_SCHEMAS.final_result_recorded, rfd(3.5))).toBe(false);
+  });
+
+  it('accepts a debate_resumed payload and rejects an unknown from_state', () => {
+    expect(() => validateEvent({
+      debate_id: 'd1', event_type: 'debate_resumed', actor_type: 'engine', actor_id: null,
+      payload: { from_state: 'failed' },
+    })).not.toThrow();
+    expect(() => validateEvent({
+      debate_id: 'd1', event_type: 'debate_resumed', actor_type: 'engine', actor_id: null,
+      payload: { from_state: 'completed' },
+    } as unknown as DebateEvent<'debate_resumed'>)).toThrow();
   });
 });

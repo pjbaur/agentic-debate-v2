@@ -23,6 +23,7 @@ export const EVENT_TYPES = [
   'debate_completed',
   'debate_failed',
   'debate_aborted',
+  'debate_resumed',
 ] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 
@@ -55,6 +56,10 @@ export type DebaterRoleKey = (typeof DEBATER_ROLE_KEYS)[number];
 /** Terminal states. A debate in one of these accepts no further transitions. */
 export const TERMINAL_STATES = ['completed', 'failed', 'aborted'] as const;
 export type TerminalState = (typeof TERMINAL_STATES)[number];
+
+/** Terminal states a stopped debate may be reopened from via debate_resumed. */
+export const REOPENABLE_STATES = ['failed', 'aborted'] as const;
+export type ReopenableState = (typeof REOPENABLE_STATES)[number];
 
 export const JUDGE_ERROR_KINDS = ['parse_error', 'validation_error'] as const;
 export type JudgeErrorKind = (typeof JUDGE_ERROR_KINDS)[number];

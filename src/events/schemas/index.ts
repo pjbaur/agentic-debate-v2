@@ -6,6 +6,7 @@ import {
   JudgeErrorKindSchema,
   PersonaSnapshotSchema,
   RejectionReasonCodeSchema,
+  ReopenableStateSchema,
   RfdSchema,
   UsageSchema,
 } from './common.js';
@@ -113,6 +114,11 @@ export const DebateAbortedSchema = Type.Object(
   closed,
 );
 
+export const DebateResumedSchema = Type.Object(
+  { from_state: ReopenableStateSchema },
+  closed,
+);
+
 /**
  * Event type to payload schema. validateEvent dispatches on this map, so an
  * event type absent here cannot be persisted at all.
@@ -128,4 +134,5 @@ export const EVENT_PAYLOAD_SCHEMAS: Record<EventType, TSchema> = {
   debate_completed: DebateCompletedSchema,
   debate_failed: DebateFailedSchema,
   debate_aborted: DebateAbortedSchema,
+  debate_resumed: DebateResumedSchema,
 };

@@ -5,6 +5,7 @@ import {
   DEBATER_ROLE_KEYS,
   JUDGE_ERROR_KINDS,
   REJECTION_REASON_CODES,
+  REOPENABLE_STATES,
   ROLE_KEYS,
 } from '../enums.js';
 
@@ -31,6 +32,7 @@ export const RoleKeySchema = literalUnion(ROLE_KEYS);
 export const DebaterRoleKeySchema = literalUnion(DEBATER_ROLE_KEYS);
 export const RejectionReasonCodeSchema = literalUnion(REJECTION_REASON_CODES);
 export const JudgeErrorKindSchema = literalUnion(JUDGE_ERROR_KINDS);
+export const ReopenableStateSchema = literalUnion(REOPENABLE_STATES);
 
 /**
  * Token counts only. No cost field: pi-ai reports a computed cost, but

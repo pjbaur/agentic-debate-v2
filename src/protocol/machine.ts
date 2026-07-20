@@ -1,4 +1,9 @@
-import { TERMINAL_STATES, type DebateState, type EventType } from '../events/enums.js';
+import {
+  REOPENABLE_STATES,
+  TERMINAL_STATES,
+  type DebateState,
+  type EventType,
+} from '../events/enums.js';
 
 /**
  * The debate lifecycle as a table: each event's required from-state and the
@@ -10,7 +15,7 @@ import { TERMINAL_STATES, type DebateState, type EventType } from '../events/enu
  * This is a plain table, deliberately. The engine reads it to validate and to
  * decide whether a setState is needed; there is no LLM in this decision.
  */
-const raw: Record<EventType, { from: DebateState; to: DebateState }> = {
+const raw: Record<EventType, { from: DebateState | readonly DebateState[]; to: DebateState }> = {
   debate_started: { from: 'pending', to: 'running' },
   round_started: { from: 'running', to: 'running' },
   turn_accepted: { from: 'running', to: 'running' },
@@ -21,10 +26,11 @@ const raw: Record<EventType, { from: DebateState; to: DebateState }> = {
   debate_completed: { from: 'running', to: 'completed' },
   debate_failed: { from: 'running', to: 'failed' },
   debate_aborted: { from: 'running', to: 'aborted' },
+  debate_resumed: { from: REOPENABLE_STATES, to: 'running' },
 };
 Object.values(raw).forEach((t) => Object.freeze(t));
 export const STATE_TRANSITIONS: Readonly<
-  Record<EventType, Readonly<{ from: DebateState; to: DebateState }>>
+  Record<EventType, Readonly<{ from: DebateState | readonly DebateState[]; to: DebateState }>>
 > = Object.freeze(raw);
 
 const TERMINAL_SET: ReadonlySet<DebateState> = new Set(TERMINAL_STATES);
@@ -32,11 +38,10 @@ const TERMINAL_SET: ReadonlySet<DebateState> = new Set(TERMINAL_STATES);
 export class IllegalTransitionError extends Error {
   public readonly current: DebateState;
   public readonly eventType: EventType;
-  public readonly expectedFrom: DebateState;
-  constructor(current: DebateState, eventType: EventType, expectedFrom: DebateState) {
-    super(
-      `Illegal transition: ${eventType} requires state '${expectedFrom}', but the debate is '${current}'`,
-    );
+  public readonly expectedFrom: DebateState | readonly DebateState[];
+  constructor(current: DebateState, eventType: EventType, expectedFrom: DebateState | readonly DebateState[]) {
+    const want = Array.isArray(expectedFrom) ? expectedFrom.map((s) => `'${s}'`).join(' or ') : `'${expectedFrom}'`;
+    super(`Illegal transition: ${eventType} requires state ${want}, but the debate is '${current}'`);
     this.name = 'IllegalTransitionError';
     this.current = current;
     this.eventType = eventType;
@@ -51,7 +56,8 @@ export class IllegalTransitionError extends Error {
  */
 export function assertLegalTransition(current: DebateState, eventType: EventType): void {
   const expectedFrom = STATE_TRANSITIONS[eventType].from;
-  if (current !== expectedFrom) {
+  const legal = Array.isArray(expectedFrom) ? expectedFrom.includes(current) : current === expectedFrom;
+  if (!legal) {
     throw new IllegalTransitionError(current, eventType, expectedFrom);
   }
 }

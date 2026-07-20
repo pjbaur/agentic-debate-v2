@@ -67,6 +67,9 @@ export function deriveState(events: StoredEvent[]): DebateState {
       case 'debate_failed':
         state = 'failed';
         break;
+      case 'debate_resumed':
+        state = 'running';
+        break;
       default:
         break;
     }

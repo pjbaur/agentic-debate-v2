@@ -4,7 +4,7 @@
 > Do NOT edit by hand. Run `npm run gen:schema` to regenerate. A meta-test
 > (`tests/docs/schema.test.ts`) fails if this file drifts from the schemas.
 
-Storage schema version (fingerprint of the DDL): `10268097`
+Storage schema version (fingerprint of the DDL): `2050707878`
 
 ## Enums
 
@@ -24,6 +24,7 @@ constraints, and the TypeScript types alike.
 - `debate_completed`
 - `debate_failed`
 - `debate_aborted`
+- `debate_resumed`
 
 ### ACTOR_TYPES
 
@@ -83,7 +84,7 @@ CREATE TABLE IF NOT EXISTS debates (
 CREATE TABLE IF NOT EXISTS events (
   debate_id        TEXT NOT NULL REFERENCES debates(id),
   sequence_number  INTEGER NOT NULL,
-  event_type       TEXT NOT NULL CHECK (event_type IN ('debate_started','round_started','turn_accepted','turn_rejected','round_completed','final_result_recorded','judge_evaluation_failed','debate_completed','debate_failed','debate_aborted')),
+  event_type       TEXT NOT NULL CHECK (event_type IN ('debate_started','round_started','turn_accepted','turn_rejected','round_completed','final_result_recorded','judge_evaluation_failed','debate_completed','debate_failed','debate_aborted','debate_resumed')),
   actor_type       TEXT NOT NULL CHECK (actor_type IN ('engine','debater','judge')),
   actor_id         TEXT,
   payload          TEXT NOT NULL,
@@ -919,6 +920,32 @@ schema before it can be persisted.
           "type": "integer"
         }
       }
+    }
+  }
+}
+```
+
+### `debate_resumed`
+
+```json
+{
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "from_state"
+  ],
+  "properties": {
+    "from_state": {
+      "anyOf": [
+        {
+          "const": "failed",
+          "type": "string"
+        },
+        {
+          "const": "aborted",
+          "type": "string"
+        }
+      ]
     }
   }
 }
