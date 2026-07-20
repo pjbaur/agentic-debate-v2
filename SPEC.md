@@ -151,6 +151,24 @@ Hard rules for this seam:
 
 ## 12. Out of scope (post-gate, separate decisions)
 
-Moderator LLM, redaction, retention, stats/rollups, extension
+Moderator LLM, redaction, stats/rollups, extension
 flags, a second genre, multi-judge, streaming UI. None are precluded; none are
 built.
+
+## 13. Retention (post-gate, now built)
+
+Whole-stream prune is the one sanctioned exception to "the stream is immutable"
+(SPEC §1). An operator invokes `debate prune` with a retention policy
+(`--max-age-ms` and/or `--max-count`, optional `--dry-run`); the engine never
+prunes during a debate's own lifecycle.
+
+- **Whole-stream only.** A debate row and every one of its events are deleted
+  together inside a single `transact` (the same `Tx`-branded handle as
+  `appendEvent`/`setState` — `transact` remains the only write path). No partial
+  delete is representable, so a surviving stream is never left with a sequence
+  gap.
+- **Operator policy, not config.** Retention is the parameter set of the prune
+  operation; it is NOT a `ConfigSnapshot` field (a debate never prunes itself).
+- **No `debate_pruned` event.** A pruned debate's stream is gone; audit is the
+  CLI's printed plan and the operator's logs. No event type, enum, schema, or
+  `user_version` change is introduced.

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { openStore, type SqliteStore } from '@/store/sqlite.js';
 import { runDebate } from '@/protocol/engine.js';
 import { CannedLlm } from '@/llm/canned.js';
-import { flagsToRawConfig, formatReplay, runReplay, runExport, resumeDebateCommand, buildObs } from '@/cli.js';
+import { flagsToRawConfig, formatReplay, runReplay, runExport, resumeDebateCommand, buildObs, runPrune, pruneFlagsToPolicy } from '@/cli.js';
 import type { ConfigSnapshot, PersonaSnapshot } from '@/events/types.js';
 import type { DebateReplay } from '@/replay/reconstruct.js';
 
@@ -163,5 +163,67 @@ describe('resumeDebateCommand', () => {
   it('resumeDebateCommand refuses an unknown debate id', async () => {
     const db = join(dir, 'resume.sqlite');
     await expect(resumeDebateCommand({ id: 'does-not-exist', db })).rejects.toThrow();
+  });
+});
+
+describe('pruneFlagsToPolicy', () => {
+  it('maps the provided string knobs, coercing to numbers', () => {
+    expect(pruneFlagsToPolicy({ maxAgeMs: '1000', maxCount: '2' })).toEqual({
+      max_age_ms: 1000,
+      max_count: 2,
+    });
+  });
+
+  it('omits unset knobs', () => {
+    expect(pruneFlagsToPolicy({})).toEqual({});
+  });
+});
+
+describe('runPrune against a seeded multi-debate file store', () => {
+  let dir: string;
+  let dbPath: string;
+
+  beforeEach(async () => {
+    dir = mkdtempSync(join(tmpdir(), 'debate-cli-prune-'));
+    dbPath = join(dir, 'debates.db');
+    // Seed three debates with spaced created_at so retention ordering is stable.
+    const ids = ['old', 'mid', 'new'];
+    for (const id of ids) {
+      const store: SqliteStore = openStore(dbPath);
+      const port = new CannedLlm({ debater_a: [{ text: 'A.' }], debater_b: [{ text: 'B.' }], judge: [{ text: RFD }] });
+      await runDebate({
+        store, port, debateId: id, topic: 'T', genre: 'philosophy', config: CONFIG,
+        personas: { debater_a: P('Socrates'), debater_b: P('Nietzsche') },
+        judgePrompt: { path: 'prompts/philosophy/judge.md', body: 'You are the judge.' },
+      });
+      store.close();
+      await new Promise((r) => setTimeout(r, 10));
+    }
+  });
+
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  it('--max-count 1 leaves only the newest debate and prunes the rest', () => {
+    const now = Date.now();
+    const { planned, pruned } = runPrune(dbPath, { max_count: 1 }, now, false);
+    expect(planned).toEqual(pruned);
+    expect(pruned).toHaveLength(2);
+    expect(pruned).not.toContain('new'); // newest kept
+    // A pruned debate is gone — export now throws.
+    expect(() => runExport(dbPath, pruned[0]!)).toThrow();
+  });
+
+  it('--dry-run plans but deletes nothing (a planned id still exports)', () => {
+    const { planned, pruned } = runPrune(dbPath, { max_count: 1 }, Date.now(), true);
+    expect(planned).toHaveLength(2);
+    expect(pruned).toEqual([]);
+    // Nothing deleted: all three still export cleanly.
+    expect(() => runExport(dbPath, 'old')).not.toThrow();
+    expect(() => runExport(dbPath, 'new')).not.toThrow();
+  });
+
+  it('refuses to run with no policy knob (no wipe)', () => {
+    expect(() => runPrune(dbPath, {}, Date.now(), false)).toThrow(/max-age-ms or --max-count/);
+    expect(() => runPrune(dbPath, {}, Date.now(), true)).toThrow(/max-age-ms or --max-count/);
   });
 });
