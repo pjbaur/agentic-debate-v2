@@ -72,18 +72,25 @@ only; a resolved item is deleted, not annotated).
   debate. It never reaches the transcript context, adds no event/enum, and needs no
   `user_version` bump (a payload-field add + a `ConfigSnapshot` field — Phase 6).
   The core ships two genres: `philosophy` and `science`.
+- `strict_core_text_only` and `apply_modern_context` are opt-in prompt-extension
+  flags, not new events (Phase 7): each `ConfigSnapshot` boolean (default off)
+  appends a fixed instruction to the debater + judge **system** prompts only; off
+  leaves prompts byte-identical. The instruction body is a constant of the flag,
+  so it rides `config` (already snapshotted into `debate_started.config` and
+  re-applied by resume) — no payload snapshot field (unlike `genre_hints`), no
+  event/enum, no `user_version` bump. They never reach the transcript context.
 
 ## Scope (post-gate, NOT in the core)
 
-Moderator LLM, the remaining prompt extension flags (`strict_core_text_only`,
-`apply_modern_context`), multi-judge, streaming UI. Do not add any of these
+Moderator LLM, multi-judge, streaming UI. Do not add any of these
 without an explicit decision. (Observability landed in the core as a read
 side-channel — Phase 1; cost/pricing landed in Phase 2; retention landed in
 Phase 3 as an operator action, not a config field; redaction landed in Phase 4
 as a read-time masking layer over export + the obs trace — never mutating the
 stored stream; stats landed in Phase 5 as a read-only cross-debate rollup —
 never writing, never a config field; a second genre (`science`) + the
-`genre_hints_enabled` prompt flag landed in Phase 6.)
+`genre_hints_enabled` prompt flag landed in Phase 6; the `strict_core_text_only`
+and `apply_modern_context` prompt flags landed in Phase 7.)
 
 ## Stack and commands
 

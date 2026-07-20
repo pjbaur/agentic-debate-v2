@@ -3,7 +3,7 @@ import type { JudgeErrorKind } from '../events/enums.js';
 import { RfdSchema } from '../events/schemas/common.js';
 import type { Rfd } from '../events/types.js';
 import type { CompletionRequest } from '../llm/port.js';
-import { withHint } from './debater.js';
+import { composeSystem } from './debater.js';
 
 export interface JudgeParams {
   /** The judge system prompt (prompts/philosophy/judge.md body). */
@@ -16,10 +16,14 @@ export interface JudgeParams {
   /** Optional per-genre hint (Phase 6 `genre_hints_enabled`); appended to the
    *  system message only when a non-empty string. */
   genreHints?: string | null;
+  /** Optional strict-core-text instruction (Phase 7 `strict_core_text_only`). */
+  strictCoreText?: string | null;
+  /** Optional modern-context instruction (Phase 7 `apply_modern_context`). */
+  modernContext?: string | null;
 }
 
 export function buildJudgeRequest(params: JudgeParams): CompletionRequest {
-  const { judgeSystem, topic, transcript, debaterNames, model, genreHints } = params;
+  const { judgeSystem, topic, transcript, debaterNames, model, genreHints, strictCoreText, modernContext } = params;
   const prompt = [
     `Topic: ${topic}`,
     `In this transcript, "${debaterNames.debater_a}" is debater_a and "${debaterNames.debater_b}" is debater_b. Use those role keys in your JSON, not the names.`,
@@ -28,7 +32,12 @@ export function buildJudgeRequest(params: JudgeParams): CompletionRequest {
     'Respond with ONLY a JSON object, no prose and no code fence, of exactly this shape:',
     '{"debater_a":{"clash":N,"impact":N,"framework_integrity":N},"debater_b":{"clash":N,"impact":N,"framework_integrity":N},"rationale":"..."}',
   ].join('\n\n');
-  return { role: 'judge', model, system: withHint(judgeSystem, genreHints), prompt };
+  return {
+    role: 'judge',
+    model,
+    system: composeSystem(judgeSystem, [genreHints, strictCoreText, modernContext]),
+    prompt,
+  };
 }
 
 export type JudgeResult =

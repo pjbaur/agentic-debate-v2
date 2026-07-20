@@ -57,6 +57,7 @@ at every boundary is a bug (enforced by the config meta-test).
 | `max_turn_length` | max accepted turn chars | integer ≥ 1 |
 | `judge_enabled` | render an RFD or not | boolean |
 | `genre_hints_enabled` | append the per-genre hint to debater + judge system prompts (Phase 6); off = byte-identical prompts | boolean |
+| `strict_core_text_only`, `apply_modern_context` | append the strict-core-text / modern-context instruction to debater + judge system prompts (Phase 7); off = byte-identical | boolean |
 | `model.{debater_a,debater_b,judge}` | per-role model id | non-empty string (conventionally `provider/model`; a bare id defaults to the `zai` provider — no format is enforced) |
 
 Absent fields fall to `CONFIG_DEFAULTS`. Unknown top-level keys and unknown model
@@ -145,9 +146,7 @@ or the RFD), **never persisted** and **never visible** to debaters/judge; obs is
 
 ## 12. Out of scope (post-gate, separate decisions)
 
-Moderator LLM, the remaining prompt extension flags (`strict_core_text_only`,
-`apply_modern_context`), multi-judge, streaming UI — not precluded, not built.
-(`genre_hints_enabled` and the `science` genre landed in Phase 6.)
+Moderator LLM, multi-judge, streaming UI — not precluded, not built.
 
 ## 13. Retention (post-gate, now built)
 
@@ -189,11 +188,12 @@ per-role-slot wins/draws over recorded-RFD debates (higher unweighted KPI sum
 wins, equal sums draw); mean KPI per debater; total turns; and cost/token/call
 totals (null cost → 0). Winner is read-time derived — no `winner`/`stats` field, config, or schema change.
 
-## 16. Genre hints (post-gate, now built)
+## 16. Prompt extension flags (post-gate, now built)
 
-`genre_hints_enabled` (default off) appends the per-genre hint body
-(`prompts/<genre>/hints.md`) to the debater + judge **system** prompts; off leaves
-prompts byte-identical. The body is snapshotted into `debate_started.genre_hints`
-(`null` when off), mirroring `judge_prompt`, so a later edit to `hints.md` cannot
-change a past or resumed debate. A payload-field add + a `ConfigSnapshot` field —
-no new event/enum and no `user_version` change (Phase 2/4 reasoning).
+Opt-in `ConfigSnapshot` booleans (default off) appending a fixed instruction to
+debater + judge **system** prompts; off = byte-identical. They ride `config`
+(snapshotted into `debate_started.config`, so resume re-applies them): no new
+event/enum or `user_version` change. `genre_hints_enabled` appends the per-genre
+hint body (`prompts/<genre>/hints.md`), snapshotted into `debate_started.genre_hints`
+(`null` when off) since that body is a file. `strict_core_text_only` (core source
+material only) and `apply_modern_context` (present-day frame) append constant bodies.

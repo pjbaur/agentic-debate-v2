@@ -63,7 +63,7 @@ describe('rebuildUsage', () => {
 
 const cfg = (over: Partial<ConfigSnapshot> = {}): ConfigSnapshot => ({
   max_rounds: 2, max_retries_per_turn: 2, turn_timeout_ms: 1000, max_turn_length: 4000,
-  judge_enabled: true, genre_hints_enabled: false, model: { debater_a: 'm', debater_b: 'm', judge: 'm' }, ...over,
+  judge_enabled: true, genre_hints_enabled: false, strict_core_text_only: false, apply_modern_context: false, model: { debater_a: 'm', debater_b: 'm', judge: 'm' }, ...over,
 });
 const rs = (round: number, seq: number) => ev('round_started', { round, speaker_order: ['debater_a', 'debater_b'] }, seq);
 const ta = (role: 'debater_a' | 'debater_b', round: number, seq: number) =>

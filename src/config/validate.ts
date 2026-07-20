@@ -76,6 +76,8 @@ export function validateConfig(raw: unknown): ConfigSnapshot {
     max_turn_length: input.max_turn_length ?? CONFIG_DEFAULTS.max_turn_length,
     judge_enabled: input.judge_enabled ?? CONFIG_DEFAULTS.judge_enabled,
     genre_hints_enabled: input.genre_hints_enabled ?? CONFIG_DEFAULTS.genre_hints_enabled,
+    strict_core_text_only: input.strict_core_text_only ?? CONFIG_DEFAULTS.strict_core_text_only,
+    apply_modern_context: input.apply_modern_context ?? CONFIG_DEFAULTS.apply_modern_context,
     model: {
       debater_a: modelInput.debater_a ?? CONFIG_DEFAULTS.model.debater_a,
       debater_b: modelInput.debater_b ?? CONFIG_DEFAULTS.model.debater_b,

@@ -40,6 +40,8 @@ export interface RunFlags {
   maxTurnLength?: string;
   judge?: boolean;
   genreHints?: boolean;
+  strictCoreTextOnly?: boolean;
+  applyModernContext?: boolean;
   modelDebaterA?: string;
   modelDebaterB?: string;
   modelJudge?: string;
@@ -91,6 +93,8 @@ export function flagsToRawConfig(f: RunFlags): RawConfig {
   if (f.maxTurnLength !== undefined) raw.max_turn_length = Number(f.maxTurnLength);
   if (f.judge === false) raw.judge_enabled = false;
   if (f.genreHints === true) raw.genre_hints_enabled = true;
+  if (f.strictCoreTextOnly === true) raw.strict_core_text_only = true;
+  if (f.applyModernContext === true) raw.apply_modern_context = true;
 
   const model: Partial<ModelConfig> = {};
   if (f.modelDebaterA !== undefined) model.debater_a = f.modelDebaterA;
@@ -337,6 +341,8 @@ function buildCli() {
     .option('--max-turn-length <n>', 'Override max_turn_length')
     .option('--no-judge', 'Disable the judge (no RFD)')
     .option('--genre-hints', 'Append the per-genre hint to debater + judge prompts (genre_hints_enabled)')
+    .option('--strict-core-text-only', 'Restrict each side to its core source material (strict_core_text_only)')
+    .option('--apply-modern-context', 'Frame each side\'s arguments for a present-day reader (apply_modern_context)')
     .option('--model-debater-a <m>', 'Override debater_a model')
     .option('--model-debater-b <m>', 'Override debater_b model')
     .option('--model-judge <m>', 'Override judge model')
@@ -364,6 +370,8 @@ function buildCli() {
           maxTurnLength: opts.maxTurnLength as string | undefined,
           judge: opts.judge as boolean | undefined,
           genreHints: opts.genreHints as boolean | undefined,
+          strictCoreTextOnly: opts.strictCoreTextOnly as boolean | undefined,
+          applyModernContext: opts.applyModernContext as boolean | undefined,
           modelDebaterA: opts.modelDebaterA as string | undefined,
           modelDebaterB: opts.modelDebaterB as string | undefined,
           modelJudge: opts.modelJudge as string | undefined,

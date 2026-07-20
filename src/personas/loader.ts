@@ -25,8 +25,10 @@ export class PersonaParseError extends Error {
  * the list-item nor the key/value pattern. It does not attempt to detect every
  * nested shape: a single-key nested item would be captured as raw list text.
  * Core personas therefore must not carry nested frontmatter; the deferred
- * strict_core_text_only flag will add both the feature and the parser support
- * for it.
+ * canonical_texts parser support (nested frontmatter + a persona field) is a
+ * separate, still-unbuilt data concern. The Phase 7 `strict_core_text_only`
+ * flag shipped as a prompt-extension flag only — it appends a system-prompt
+ * instruction and does not touch this parser.
  */
 export function parseFrontmatter(markdown: string): {
   data: Record<string, string | string[]>;

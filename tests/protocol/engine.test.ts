@@ -17,6 +17,8 @@ function config(over: Partial<ConfigSnapshot> = {}): ConfigSnapshot {
     max_turn_length: 4000,
     judge_enabled: true,
     genre_hints_enabled: false,
+    strict_core_text_only: false,
+    apply_modern_context: false,
     model: { debater_a: 'm', debater_b: 'm', judge: 'm' },
     ...over,
   };
