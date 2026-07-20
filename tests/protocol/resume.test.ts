@@ -38,6 +38,25 @@ describe('rebuildUsage', () => {
     expect(s.llm_call_count).toBe(2); // one accepted + one rejected call
   });
 
+  it('reconstructs the moderator bucket from stall_detected events (Phase 8a)', () => {
+    // A stalled moderator call carries its own usage on the stall_detected event,
+    // so a resumed run rebuilds the moderator bucket (and the total) from it — the
+    // only reconstruction path for moderator tokens (a non-stalled call leaves no
+    // event and is lossy, like a rejected attempt). No terminal event: splitIdx=0.
+    const events = [
+      ev('debate_started', {}, 1),
+      ev('round_started', { round: 1 }, 2),
+      ev('turn_accepted', { role_key: 'debater_a', round: 1, text: 'A', usage: { input_tokens: 10, output_tokens: 5, cost: 0.25 } }, 3),
+      ev('stall_detected', { role_key: 'debater_a', round: 1, rationale: 'circular', usage: { input_tokens: 8, output_tokens: 4, cost: 0.5 } }, 4),
+    ];
+    const s = rebuildUsage(events).summary();
+    expect(s.by_role.moderator).toEqual({ input_tokens: 8, output_tokens: 4, cost: 0.5 });
+    // total folds the moderator bucket in alongside debater_a.
+    expect(s.total).toEqual({ input_tokens: 18, output_tokens: 9, cost: 0.75 });
+    // one accepted turn call + one moderator (stall) call.
+    expect(s.llm_call_count).toBe(2);
+  });
+
   it('composes seed + post-terminal work on a nested resume-then-crash', () => {
     const abortedSummary = {
       total: { input_tokens: 5, output_tokens: 5 },

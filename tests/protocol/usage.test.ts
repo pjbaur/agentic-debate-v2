@@ -21,6 +21,19 @@ describe('UsageTracker', () => {
     expect(s.llm_call_count).toBe(3);
   });
 
+  it('folds the moderator bucket into the total (Phase 8a)', () => {
+    // total = Σ by_role must hold with the new moderator bucket, not just the
+    // three original roles — otherwise a moderator call's tokens vanish from the
+    // aggregate. Pin a non-zero moderator record flowing into total.
+    const t = new UsageTracker();
+    t.record('debater_a', { input_tokens: 10, output_tokens: 5, cost: 0.25 });
+    t.record('moderator', { input_tokens: 7, output_tokens: 3, cost: 0.5 });
+    const s = t.summary();
+    expect(s.by_role.moderator).toEqual({ input_tokens: 7, output_tokens: 3, cost: 0.5 });
+    expect(s.total).toEqual({ input_tokens: 17, output_tokens: 8, cost: 0.75 });
+    expect(s.llm_call_count).toBe(2);
+  });
+
   it('counts a call with no usable result without adding tokens', () => {
     const t = new UsageTracker();
     t.record('debater_a', { input_tokens: 5, output_tokens: 5, cost: 0.5 });
