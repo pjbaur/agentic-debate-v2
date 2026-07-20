@@ -79,6 +79,38 @@ describe('formatReplay', () => {
     };
     expect(formatReplay(replay)).toContain('parse_error');
   });
+
+  it('reports the total cost when it is a number, and omits it when null', () => {
+    const base: DebateReplay = {
+      debate_id: 'd1', topic: 'T', genre: 'philosophy', state: 'completed', turns: [], transcript: '',
+      result: { kind: 'none' }, usage_summary: null,
+    };
+    const withCost: DebateReplay = {
+      ...base,
+      usage_summary: {
+        total: { input_tokens: 30, output_tokens: 12, cost: 0.42 },
+        by_role: {
+          debater_a: { input_tokens: 10, output_tokens: 5, cost: 0.2 },
+          debater_b: { input_tokens: 12, output_tokens: 6, cost: 0.22 },
+          judge: { input_tokens: 8, output_tokens: 1, cost: 0 },
+        },
+        llm_call_count: 3,
+      },
+    };
+    const shown = formatReplay(withCost);
+    expect(shown).toContain('3 calls');
+    expect(shown).toContain('$0.42 cost');
+
+    // A legacy pre-cost summary (or any non-numeric cost) drops the segment —
+    // the tracker itself always sums to a number, so this is the read-back guard.
+    const noCost: DebateReplay = {
+      ...withCost,
+      usage_summary: { ...withCost.usage_summary!, total: { input_tokens: 30, output_tokens: 12, cost: null } },
+    };
+    const hidden = formatReplay(noCost);
+    expect(hidden).toContain('30 in / 12 out tokens');
+    expect(hidden).not.toContain('cost');
+  });
 });
 
 describe('runReplay / runExport against a seeded file store', () => {
