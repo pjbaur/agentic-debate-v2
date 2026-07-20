@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { validateConfig, ConfigValidationError } from '@/config/validate.js';
+import { resolveGenreHints, normalizeGenreHint } from '@/cli.js';
 import { runWith, RFD } from './_runtime.js';
 
 const HINT = 'GENRE HINT MARKER: ground every claim in evidence.';
@@ -65,5 +66,34 @@ describe('genre_hints_enabled — runtime effect', () => {
     for (const call of port.calls) {
       expect(call.system).not.toContain('GENRE HINT MARKER');
     }
+  });
+});
+
+// The flag's OWN causal effect: the runtime-effect block above proves the
+// `genreHints` param reaches the port, but that param is resolved from the flag
+// only in `resolveGenreHints`. Without this block the flag could be inert (a
+// dormant knob) while every prompt test still passed. Here we prove the flag —
+// not a separately-passed param — decides whether a hint body is produced.
+describe('genre_hints_enabled — runtime effect (flag → resolved hint)', () => {
+  it('on: resolves the per-genre hints.md body from the flag', () => {
+    const cfg = validateConfig({ genre_hints_enabled: true });
+    const hint = resolveGenreHints(cfg, 'science');
+    expect(hint).not.toBeNull();
+    expect(hint).toContain('evidence'); // science hints.md body
+  });
+
+  it('off: resolves null even though the genre hints.md exists', () => {
+    const cfg = validateConfig({ genre_hints_enabled: false });
+    expect(resolveGenreHints(cfg, 'science')).toBeNull();
+  });
+
+  it('normalizes a blank hint body to null (never the empty string the snapshot schema rejects)', () => {
+    // A whitespace-only hints.md must resolve to null, not "" — else the
+    // debate_started.genre_hints (minLength 1) snapshot would crash at start.
+    expect(normalizeGenreHint('')).toBeNull();
+    expect(normalizeGenreHint('   \n\t ')).toBeNull();
+    expect(normalizeGenreHint(null)).toBeNull();
+    expect(normalizeGenreHint(undefined)).toBeNull();
+    expect(normalizeGenreHint('  keep me  ')).toBe('keep me');
   });
 });
