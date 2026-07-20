@@ -6,10 +6,12 @@
  *   export <id>  — print a stored debate's full event stream as JSON
  *   prune        — delete whole debate streams aged out of retention (operator
  *                  action; --max-age-ms / --max-count, --dry-run)
+ *   stats        — cross-debate rollup (counts, wins, mean KPI, cost/tokens);
+ *                  read-only, pure over the stored streams (--json for machine)
  *
  * A file-backed store (default ./debates.db, --db to override) persists a run so
  * a later replay/export can read it. Only `run`/`resume` touch the network; the
- * read paths and `prune` are pure over the stored stream.
+ * read paths and `prune`/`stats` are pure over the stored stream.
  */
 import { randomUUID } from 'node:crypto';
 import { appendFileSync, readFileSync } from 'node:fs';
@@ -26,6 +28,7 @@ import { prune, selectForPrune, type RetentionPolicy } from './protocol/retentio
 import { parseRedactionPolicy, type RedactionPolicy } from './protocol/redaction.js';
 import { reconstruct, type DebateReplay } from './replay/reconstruct.js';
 import { buildExport, toJson } from './export/toJson.js';
+import { rollup, type Stats } from './protocol/stats.js';
 
 const DEFAULT_DB = './debates.db';
 
@@ -192,6 +195,43 @@ export function runPrune(
     const planned = selectForPrune(store.listDebates(), policy, nowMs);
     const pruned = dryRun ? [] : prune(store, policy, nowMs);
     return { planned, pruned };
+  } finally {
+    store.close();
+  }
+}
+
+/** Render a cross-debate rollup for a human reader. Pure: no store access. */
+export function formatStats(s: Stats): string {
+  const f = (n: number): string => (Number.isInteger(n) ? String(n) : n.toFixed(2));
+  const st = s.by_state;
+  const stateLine = `completed=${st.completed} aborted=${st.aborted} failed=${st.failed} running=${st.running} pending=${st.pending}`;
+  const lines: string[] = [
+    `stats — ${s.debates} debate(s)`,
+    `state: ${stateLine}`,
+    `adjudicated: ${s.adjudicated} (judge_failed: ${s.judge_failed})`,
+    `wins: debater_a=${s.wins.debater_a} debater_b=${s.wins.debater_b} draw=${s.wins.draw}`,
+  ];
+  if (s.mean_kpi) {
+    const m = (role: 'debater_a' | 'debater_b') =>
+      `clash=${f(s.mean_kpi![role].clash)} impact=${f(s.mean_kpi![role].impact)} framework_integrity=${f(s.mean_kpi![role].framework_integrity)}`;
+    lines.push(`mean KPI (adjudicated): debater_a ${m('debater_a')} | debater_b ${m('debater_b')}`);
+  } else {
+    lines.push('mean KPI: (none adjudicated)');
+  }
+  lines.push(`turns: ${s.accepted_turns} accepted`);
+  lines.push(
+    `totals: ${s.total_llm_calls} calls, ${s.total_input_tokens} in / ${s.total_output_tokens} out tokens, $${f(s.total_cost)} cost`,
+  );
+  return lines.join('\n');
+}
+
+/** Open the store, roll up every debate, and render (or emit JSON). Read-only.
+ *  `--json` emits the structured `Stats`; otherwise a human summary. */
+export function runStats(dbPath: string, opts: { json?: boolean } = {}): string {
+  const store = openStore(dbPath);
+  try {
+    const stats = rollup(store);
+    return opts.json ? JSON.stringify(stats, null, 2) : formatStats(stats);
   } finally {
     store.close();
   }
@@ -368,6 +408,19 @@ function buildCli() {
         const ids = dryRun ? planned : pruned;
         for (const id of ids) console.log(`${verb} ${id}`);
         console.log(`${dryRun ? 'would prune' : 'pruned'} ${ids.length} debate(s)`);
+      } catch (error) {
+        console.error(error instanceof Error ? error.message : String(error));
+        process.exitCode = 1;
+      }
+    });
+
+  cli
+    .command('stats', 'Cross-debate rollup: counts, wins, mean KPI, cost/token totals (read-only)')
+    .option('--db <path>', 'SQLite file to read from', { default: DEFAULT_DB })
+    .option('--json', 'Emit the structured rollup as JSON instead of a human summary')
+    .action((opts: Record<string, unknown>) => {
+      try {
+        console.log(runStats(opts.db as string, { json: opts.json === true }));
       } catch (error) {
         console.error(error instanceof Error ? error.message : String(error));
         process.exitCode = 1;

@@ -58,16 +58,23 @@ only; a resolved item is deleted, not annotated).
   The stored stream is byte-identical before and after; no write path is touched.
   It is operator policy, not a `ConfigSnapshot` field, emits no event, and never
   reaches debater/judge contexts (Phase 4).
+- Stats is a read-only cross-debate rollup, never a write: `debate stats`
+  aggregates over `readStream` for every debate row — counts by state, per-role
+  wins/draws (higher unweighted KPI sum wins), mean KPI, total turns, and
+  cost/token/call totals. It never enters `transact`, never mutates a stream, is
+  not a `ConfigSnapshot` field, emits no event, and adds no schema change. The
+  winner is derived at read time (Phase 5).
 
 ## Scope (post-gate, NOT in the core)
 
-Moderator LLM, stats/rollups, extension
+Moderator LLM, extension
 flags, a second genre, multi-judge, streaming UI. Do not add any of these
 without an explicit decision. (Observability landed in the core as a read
 side-channel — Phase 1; cost/pricing landed in Phase 2; retention landed in
 Phase 3 as an operator action, not a config field; redaction landed in Phase 4
 as a read-time masking layer over export + the obs trace — never mutating the
-stored stream.)
+stored stream; stats landed in Phase 5 as a read-only cross-debate rollup —
+never writing, never a config field.)
 
 ## Stack and commands
 
