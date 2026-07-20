@@ -52,14 +52,22 @@ only; a resolved item is deleted, not annotated).
   never a partial delete — so surviving streams keep contiguous sequence numbers.
   It is operator policy, not a `ConfigSnapshot` field, and emits no event
   (Phase 3).
+- Redaction is a read-time masking layer, never a mutation: `debate export
+  --redact-file` (and `--redact-file` beside `--trace`) applies an operator
+  `RedactionPolicy` to mask free text in the export and the obs `topic` field.
+  The stored stream is byte-identical before and after; no write path is touched.
+  It is operator policy, not a `ConfigSnapshot` field, emits no event, and never
+  reaches debater/judge contexts (Phase 4).
 
 ## Scope (post-gate, NOT in the core)
 
-Moderator LLM, redaction, stats/rollups, extension
+Moderator LLM, stats/rollups, extension
 flags, a second genre, multi-judge, streaming UI. Do not add any of these
 without an explicit decision. (Observability landed in the core as a read
 side-channel — Phase 1; cost/pricing landed in Phase 2; retention landed in
-Phase 3 as an operator action, not a config field.)
+Phase 3 as an operator action, not a config field; redaction landed in Phase 4
+as a read-time masking layer over export + the obs trace — never mutating the
+stored stream.)
 
 ## Stack and commands
 
