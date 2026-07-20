@@ -419,7 +419,7 @@ protocol-changing (moderator, multi-judge) → UI (streaming) → optional risky
 | **z.ai endpoint** | `ANTHROPIC_BASE_URL="https://api.z.ai/api/anthropic"` — set globally in the shell. Requires shell reload + `claude` restart to take effect. |
 | **GLM model id** | `glm-5.2` (confirmed). |
 | **Permission posture** | `--permission-mode acceptEdits` + repo-scoped allowlist. |
-| **Git strategy** | Long-lived `post-gate` integration branch; **per-phase sub-branches** (`post-gate/NN-<slug>`) merged into it after the QA gate passes; conventional commits. |
+| **Git strategy** | Long-lived `post-gate` integration branch; **per-phase sub-branches** merged into it after the QA gate passes; conventional commits. Sub-branch naming is **flat `pg-NN-<slug>`** (e.g. `pg-1-observability`) — NOT `post-gate/NN-<slug>`: git stores refs as files, so a `post-gate` branch and a `post-gate/*` ref cannot coexist. (Corrected in Phase 1.) |
 | **Phase 11 (cross-session memory)** | **HELD — out of current scope.** Loop stops at the end of Phase 10 (SUCCESS). Not entered without an explicit new go. |
 | **QA iteration cap N** | 3. Gate still red after 3 QA iterations → `blocked=error`. |
 
