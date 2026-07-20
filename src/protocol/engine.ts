@@ -7,6 +7,7 @@ import { buildDebaterRequest } from '../roles/debater.js';
 import { buildJudgeRequest, parseJudgeResponse } from '../roles/judge.js';
 import { classifyTurn, runWithDeadline, TurnTimeoutError } from './limits.js';
 import { persistEvent, persistStart } from './persist.js';
+import { nextAction } from './resume.js';
 import { UsageTracker } from './usage.js';
 
 export interface RunDebateParams {
@@ -32,80 +33,34 @@ export interface DebateOutcome {
  * LLM call before opening a (synchronous) transaction.
  */
 export async function runDebate(params: RunDebateParams): Promise<DebateOutcome> {
-  const { store, port, debateId, topic, genre, config, personas, judgePrompt } = params;
-  const usage = new UsageTracker();
-  const speakerNames: Record<DebaterRoleKey, string> = {
-    debater_a: personas.debater_a.name,
-    debater_b: personas.debater_b.name,
-  };
-
-  let state = persistStart(store, {
-    debate_id: debateId,
+  const state = persistStart(params.store, {
+    debate_id: params.debateId,
     event_type: 'debate_started',
     actor_type: 'engine',
     actor_id: null,
-    payload: { topic, genre, config, personas, judge_prompt: judgePrompt },
+    payload: {
+      topic: params.topic, genre: params.genre, config: params.config,
+      personas: params.personas, judge_prompt: params.judgePrompt,
+    },
   });
+  return runToTerminal(params, new UsageTracker(), state);
+}
 
+/** Wraps the driver so any uncaught throw (typically a provider/network error)
+ *  records a terminal debate_failed and rethrows — the lifecycle is never left
+ *  'running'. Shared by fresh runs and resumes. */
+async function runToTerminal(
+  params: RunDebateParams,
+  usage: UsageTracker,
+  state: DebateState,
+): Promise<DebateOutcome> {
   try {
-    for (let round = 1; round <= config.max_rounds; round++) {
-      state = persistEvent(store, state, {
-        debate_id: debateId,
-        event_type: 'round_started',
-        actor_type: 'engine',
-        actor_id: null,
-        payload: { round, speaker_order: [...DEBATER_ROLE_KEYS] },
-      });
-
-      for (const roleKey of DEBATER_ROLE_KEYS) {
-        const turn = await runTurn(params, usage, speakerNames, state, round, roleKey);
-        state = turn.state;
-        if (!turn.accepted) {
-          state = persistEvent(store, state, {
-            debate_id: debateId,
-            event_type: 'debate_aborted',
-            actor_type: 'engine',
-            actor_id: null,
-            payload: {
-              reason: `retry_exhausted: ${roleKey} failed all ${config.max_retries_per_turn} attempt(s) in round ${round}`,
-              usage_summary: usage.summary(),
-            },
-          });
-          return { debate_id: debateId, state };
-        }
-      }
-
-      state = persistEvent(store, state, {
-        debate_id: debateId,
-        event_type: 'round_completed',
-        actor_type: 'engine',
-        actor_id: null,
-        payload: { round },
-      });
-    }
-
-    if (config.judge_enabled) {
-      state = await runJudge(params, usage, speakerNames, state);
-    }
-
-    state = persistEvent(store, state, {
-      debate_id: debateId,
-      event_type: 'debate_completed',
-      actor_type: 'engine',
-      actor_id: null,
-      payload: { usage_summary: usage.summary() },
-    });
-    return { debate_id: debateId, state };
+    return await drive(params, usage, state);
   } catch (error) {
-    // Any uncaught throw — typically a provider/network error from a debater or
-    // judge call — must not leave the debate stuck 'running'. Record a terminal
-    // debate_failed, then rethrow so the failure stays loud and the original
-    // stack survives. (Timeouts and retry exhaustion are handled above and never
-    // reach here.) This closes the lifecycle; it is not resumption.
     const message = error instanceof Error ? error.message : String(error);
     try {
-      persistEvent(store, state, {
-        debate_id: debateId,
+      persistEvent(params.store, state, {
+        debate_id: params.debateId,
         event_type: 'debate_failed',
         actor_type: 'engine',
         actor_id: null,
@@ -115,6 +70,64 @@ export async function runDebate(params: RunDebateParams): Promise<DebateOutcome>
       // The store itself is unwritable; surface the original throw, not this one.
     }
     throw error;
+  }
+}
+
+/** Stream-driven protocol loop. Reads the stream, asks nextAction for the single
+ *  next step, performs it, and repeats until a terminal event. Each step strictly
+ *  advances the stream, so the loop terminates. Fresh and resumed runs share it. */
+async function drive(
+  params: RunDebateParams,
+  usage: UsageTracker,
+  startState: DebateState,
+): Promise<DebateOutcome> {
+  const { store, debateId, config, personas } = params;
+  const speakerNames: Record<DebaterRoleKey, string> = {
+    debater_a: personas.debater_a.name,
+    debater_b: personas.debater_b.name,
+  };
+  let state = startState;
+
+  for (;;) {
+    const action = nextAction(store.readStream(debateId), config);
+    switch (action.kind) {
+      case 'start_round':
+        state = persistEvent(store, state, {
+          debate_id: debateId, event_type: 'round_started', actor_type: 'engine', actor_id: null,
+          payload: { round: action.round, speaker_order: [...DEBATER_ROLE_KEYS] },
+        });
+        break;
+      case 'run_turn': {
+        const turn = await runTurn(params, usage, speakerNames, state, action.round, action.roleKey);
+        state = turn.state;
+        if (!turn.accepted) {
+          state = persistEvent(store, state, {
+            debate_id: debateId, event_type: 'debate_aborted', actor_type: 'engine', actor_id: null,
+            payload: {
+              reason: `retry_exhausted: ${action.roleKey} failed all ${config.max_retries_per_turn} attempt(s) in round ${action.round}`,
+              usage_summary: usage.summary(),
+            },
+          });
+          return { debate_id: debateId, state };
+        }
+        break;
+      }
+      case 'complete_round':
+        state = persistEvent(store, state, {
+          debate_id: debateId, event_type: 'round_completed', actor_type: 'engine', actor_id: null,
+          payload: { round: action.round },
+        });
+        break;
+      case 'run_judge':
+        state = await runJudge(params, usage, speakerNames, state);
+        break;
+      case 'complete_debate':
+        state = persistEvent(store, state, {
+          debate_id: debateId, event_type: 'debate_completed', actor_type: 'engine', actor_id: null,
+          payload: { usage_summary: usage.summary() },
+        });
+        return { debate_id: debateId, state };
+    }
   }
 }
 
