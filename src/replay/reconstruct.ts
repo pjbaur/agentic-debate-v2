@@ -86,10 +86,13 @@ const TERMINAL_EVENT_TYPES: ReadonlySet<string> = new Set([
 /**
  * Reconstruct a debate's transcript and result from its event stream. Pure and
  * read-only: it takes the ordered StoredEvent[] and returns a view. The
- * transcript comes from buildJudgeContext — the same accepted-turns-only
- * function the debaters and judge saw — so a replay can never show more than
- * the debate did, and acceptance #4's "identical transcript" is a shared-code
- * fact rather than a re-implementation that could drift.
+ * transcript comes from buildJudgeContext — the judge's accepted-turns-only
+ * view — so a replay can never show more than the judge's record, and
+ * acceptance #4's "identical transcript" is a shared-code fact rather than a
+ * re-implementation that could drift. (Phase 8c widened the *debater* view to
+ * also surface moderator curveballs via buildDebaterContext; replay
+ * intentionally stays on the stricter judge view. Moderator interventions
+ * remain in the raw event stream for direct query.)
  */
 export function reconstruct(events: StoredEvent[]): DebateReplay {
   const started = events.find((e) => e.event_type === 'debate_started');

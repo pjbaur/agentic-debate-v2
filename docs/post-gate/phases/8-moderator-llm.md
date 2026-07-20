@@ -269,3 +269,135 @@ debater/judge context even when present in the stream.
 Branch `pg-8b-curveball-injection` (flat name, PLAN §8). Conventional WIP
 commit. Do **not** mark 8b done or advance `current_phase` — QA (Opus) does
 that, and only advances `current_phase` to 9 after 8c.
+
+---
+
+# Sub-phase 8c — Transcript integration + explicit visibility rules
+
+> 8a recorded stalls; 8b recorded curveballs; **neither reached the debaters.**
+> 8c is the deliberate, narrow visibility widening that makes a curveball
+> *functional*: the stalled speaker must see the question to respond to it. This
+> is the one phase in the post-gate build that edits the core's hard visibility
+> rule (SPEC §5), so the rule is made explicit, asymmetric, and tested.
+
+## Goal (8c)
+
+Surface an injected `curveball_injected` question to the **debaters** via
+`buildDebaterContext`, interleaved by `sequence_number` as a labeled moderator
+line. Define and test who sees what:
+
+- **Debaters (both)** see the accepted-turn transcript **plus** each curveball
+  question, labeled `Moderator (question for <target speaker>): <question>` in
+  sequence order.
+- **The judge** sees the accepted-turn transcript **only** — unchanged. The
+  judge evaluates debater arguments, not moderator prompts.
+- `stall_detected` stays engine-internal (never surfaced) — 8a's rule unchanged.
+- The curveball **rationale** stays internal; only the **question** text
+  surfaces (rationale is moderator reasoning, like the stall rationale).
+
+## Scope decisions (load-bearing; FLAG for QA) — 8c
+
+1. **Surfacing is NOT gated by a new flag.** A curveball event only exists when
+   `question_round_enabled` produced it; a second "visibility" flag would be
+   config-theater (off → no events → nothing to surface, identical stream).
+   `question_round_enabled` already gates the whole feature, so the debater
+   context is byte-identical to pre-8c whenever the flag is off. No new
+   `ConfigSnapshot` field, no new event, no schema change, **no `user_version`
+   bump** — 8c is a pure visibility-layer edit in `contexts.ts`.
+2. **BOTH debaters see the curveball** (symmetric), not only the targeted
+   speaker. In a real moderated debate both sides hear the moderator's question;
+   symmetry is fairer and keeps the next speaker's context coherent (they see
+   why the stalled speaker pivots). Surfacing to the targeted speaker only is the
+   alternative; flagged.
+3. **The judge context is UNCHANGED** (accepted turns only). The judge scores
+   debater argument merit; a moderator prompt is not debater argument.
+   Surfacing it to the judge would let the moderator's framing contaminate
+   evaluation. This deliberate debater/judge asymmetry is the load-bearing 8c
+   invariant and reverses SPEC §5's "debaters and the judge see exactly the
+   accepted-turn transcript" **narrowly** (debaters see one more labeled thing;
+   the judge does not).
+4. **Question text surfaces; rationale does not.** The rationale is the
+   moderator's internal reasoning for the intervention (mirrors the
+   `stall_detected` rationale, which is also never surfaced). Surfacing only the
+   actionable question keeps the debater context focused and the disclosure
+   minimal.
+5. **No new event, enum, payload, or config field.** 8c reuses `curveball_injected`
+   as-authored in 8b. `gen:schema` is no-diff; `user_version` is unchanged.
+6. **Replay stays on the judge's accepted-turns-only view.**
+   `reconstruct.ts` builds `transcript` from `buildJudgeContext` (unchanged) so
+   acceptance #4 ("replay reconstructs the same transcript the judge saw") holds
+   and replay never exceeds the judge's record. Moderator interventions remain
+   queryable in the raw event stream. The stale comment in `reconstruct.ts`
+   claiming parity with "what the debaters saw" is corrected (it was true
+   pre-8c; 8c widens the debater view past it). Flagged: an operator running
+   `debate replay` does not see curveballs in the transcript string — surfacing
+   them in replay is a deliberate non-goal this sub-phase (the events are in the
+   stream for direct query).
+
+## Events / config touched (8c)
+
+- **None new.** No new event, no new enum, no payload change, no config field,
+  no DDL, no `user_version` bump. The change is confined to the read-side
+  visibility layer (`src/visibility/contexts.ts`) plus two comment/label
+  accuracy fixes (`src/roles/moderator.ts` transcript label,
+  `src/replay/reconstruct.ts` parity comment).
+
+## Visibility (8c) — the explicit rule
+
+`buildDebaterContext` reads `turn_accepted` **and** `curveball_injected`,
+merged by `sequence_number`, rendering each curveball as a single line
+`Moderator (question for <speakerNames[role_key]>): <payload.question>`. The
+curveball appears at its stream position — immediately after the accepted turn
+that triggered the stall, before the next turn — so the stalled speaker
+encounters the reframe before their next attempt.
+
+`buildJudgeContext` reads `turn_accepted` only — byte-identical to pre-8c.
+
+`stall_detected` is read by neither context (engine-internal).
+
+## Acceptance criteria (8c)
+
+1. A `curveball_injected` event in the stream surfaces its **question** text in
+   `buildDebaterContext`, labeled `Moderator (question for <target>): <question>`,
+   at the position dictated by `sequence_number`.
+2. The curveball **rationale** never appears in `buildDebaterContext`.
+3. `buildJudgeContext` never contains a curveball question (or rationale), even
+   when `curveball_injected` events are in the stream.
+4. `stall_detected` rationales never appear in either context (8a rule intact).
+5. With no `curveball_injected` events in the stream, `buildDebaterContext` is
+   byte-identical to pre-8c (the change is inert without 8b's events).
+6. Multiple curveballs interleave with accepted turns in correct sequence order.
+7. No new event / enum / config field / schema change / `user_version` bump;
+   `gen:schema` is no-diff. `protocol/` imports `llm/port.ts` only;
+   `roles/moderator.ts` stays pure; no `orchestrator` module; engine stays the
+   moderator (turn order + mechanical rejection untouched).
+8. The debater/judge asymmetry is explicit + tested (debater sees curveball,
+   judge does not).
+
+## QA checklist (PLAN §5) — 8c
+
+- [ ] `npm run test:run` green; `npx tsc --noEmit` clean.
+- [ ] `npm run gen:schema` → **no diff** (8c touches no schema); drift meta-test green.
+- [ ] **`user_version` unchanged** — no DDL/enum/event change this sub-phase.
+- [ ] No new config field → config meta-test field set unchanged (no new
+      `tests/config/<field>.test.ts`).
+- [ ] Visibility rule explicit + tested: curveball question present in
+      `buildDebaterContext` (labeled, ordered); rationale absent; absent from
+      `buildJudgeContext`; byte-identical debater context with no curveballs.
+- [ ] The 8b `question_round_enabled` visibility block is flipped to the 8c rule
+      (was "absent from both"; now "present in debater, absent from judge").
+- [ ] `stall_detected` still surfaces to neither context.
+- [ ] Adversarial refute-lens on: (a) judge-leak (curveball truly cannot reach
+      the judge context), (b) rationale-leak (only the question surfaces),
+      (c) stall-leak (`stall_detected` still hidden), (d) byte-identical-off
+      (no curveballs → pre-8c debater bytes), (e) ordering (sequence-correct
+      interleave), (f) no-new-event/schema/user_version.
+- [ ] Docs: SPEC §5 (narrow visibility carve-out) + §17 (8c clause); CLAUDE.md
+      Phase 8c note; ≤200-line SPEC cap held.
+
+## Branch / commit (8c)
+
+Branch `pg-8c-transcript-visibility` (flat name, PLAN §8). Conventional WIP
+commit. Do **not** mark 8c done or advance `current_phase` — QA (Opus) does
+that, and only advances `current_phase` to 9 after 8c QA-green (this is the
+final 8 sub-phase).

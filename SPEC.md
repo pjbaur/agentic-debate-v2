@@ -67,10 +67,10 @@ roles are rejected loudly.
 
 ## 5. Visibility
 
-Debaters and the judge see exactly the accepted-turn transcript, labeled by
-speaker name, and nothing else. Rejected attempts, the judge's RFD, and all
-internal state are excluded by construction (`buildDebaterContext` /
-`buildJudgeContext` read only `turn_accepted`). This is a hard rule.
+The judge sees the accepted-turn transcript; debaters see that plus each moderator
+curveball question (Phase 8c) — `Moderator (question for <speaker>): <question>` in
+sequence. Rejected attempts, the RFD, internal state, and each curveball **rationale**
+are excluded: `buildJudgeContext` reads `turn_accepted`; `buildDebaterContext` adds `curveball_injected` (hard rule).
 
 ## 6. Protocol
 
@@ -194,6 +194,6 @@ totals (null cost → 0). Winner is read-time derived — no `winner`/`stats` fi
 
 Opt-in `ConfigSnapshot` booleans (default off) appending a fixed instruction to debater + judge **system** prompts; off = byte-identical. They ride `config` (snapshotted into `debate_started.config`; resume re-applies): no new event/enum or `user_version` change. `genre_hints_enabled` appends `prompts/<genre>/hints.md` (snapshotted into `debate_started.genre_hints`, `null` when off, since that body is a file); `strict_core_text_only` and `apply_modern_context` append constant bodies.
 
-## 17. Moderator LLM (post-gate, now built — Phase 8: 8a stall detection, 8b curveball injection)
+## 17. Moderator LLM (post-gate, now built — Phase 8: 8a stall detection, 8b curveball injection, 8c transcript visibility)
 
-Reverses "no moderator LLM in the core": an optional moderator LLM makes *judgment/generation* calls. Phase 8a — stall detection after each accepted turn, gated by `moderator_enabled`, records an engine-authored `stall_detected` event. Phase 8b — when a stall is detected and `question_round_enabled` is on, the moderator authors ONE curveball question targeted at the stalled speaker, recorded as an engine-authored `curveball_injected` event (stall-triggered only; inert without `moderator_enabled`). The engine remains the moderator — mechanical rejection (empty/length/timeout) and turn order stay plain code; the curveball is running→running and does not change whose turn is next. `moderator` is an LLM-routing role (model + usage bucket), never an actor. Both detection and the intervention are engine-internal in 8a/8b (never appended to a debater/judge context — surfacing interventions is a deliberate 8c decision); a confused verdict/authoring degrades to no event (no fabricated stall or question). Each new `EVENT_TYPES` member (`stall_detected`, `curveball_injected`) → `user_version` bumped; a `moderator` bucket joins `usage_summary.by_role`.
+Reverses "no moderator LLM in the core": an optional moderator LLM makes *judgment/generation* calls. Phase 8a — stall detection after each accepted turn, gated by `moderator_enabled`, records an engine-authored `stall_detected` event. Phase 8b — when a stall is detected and `question_round_enabled` is on, the moderator authors ONE curveball question targeted at the stalled speaker, recorded as an engine-authored `curveball_injected` event (stall-triggered only; inert without `moderator_enabled`). Phase 8c — the question surfaces to both debaters via `buildDebaterContext` (§5; the judge context stays accepted-turns-only), the one deliberate widening of the visibility rule. The engine remains the moderator — mechanical rejection (empty/length/timeout) and turn order stay plain code; the curveball is running→running and does not change whose turn is next. `moderator` is an LLM-routing role (model + usage bucket), never an actor. A confused verdict/authoring degrades to no event (no fabricated stall or question); a confused verdict's rationale and every curveball rationale stay engine-internal. Each new `EVENT_TYPES` member (`stall_detected`, `curveball_injected`) → `user_version` bumped; a `moderator` bucket joins `usage_summary.by_role`.

@@ -120,3 +120,105 @@ describe('buildJudgeContext', () => {
     );
   });
 });
+
+// Phase 8c — moderator curveball visibility. A curveball_injected event is
+// surfaced to BOTH debaters via buildDebaterContext (so the stalled speaker can
+// respond), but NEVER to the judge (buildJudgeContext stays accepted-turns-only;
+// the judge evaluates arguments, not moderator prompts). Only the question text
+// surfaces — the rationale is moderator reasoning and stays internal. This is
+// the one deliberate, narrow widening of the core's visibility rule (SPEC §5).
+const CURVEBALL_Q_A = 'What hidden assumption must Socrates defend to break this stalemate?';
+const CURVEBALL_RATIONALE_A = 'Reframes the repeated dispute around an unstated premise.';
+const WITH_CURVEBALL: StoredEvent[] = [
+  stored(1, 'debate_started', {}),
+  stored(2, 'round_started', { round: 1, speaker_order: ['debater_a', 'debater_b'] }),
+  stored(3, 'turn_accepted', { role_key: 'debater_a', round: 1, text: 'The examined life.', usage: { input_tokens: 1, output_tokens: 1 } }),
+  // Stall detected on debater_a — engine-internal, must surface to NO context.
+  stored(4, 'stall_detected', { role_key: 'debater_a', round: 1, rationale: 'Socrates is repeating himself.', usage: { input_tokens: 1, output_tokens: 1 } }),
+  // Moderator curveball targeting the stalled speaker (debater_a), seq after the stall.
+  stored(5, 'curveball_injected', { role_key: 'debater_a', round: 1, question: CURVEBALL_Q_A, rationale: CURVEBALL_RATIONALE_A, usage: { input_tokens: 1, output_tokens: 1 } }),
+  stored(6, 'turn_accepted', { role_key: 'debater_b', round: 1, text: 'God is dead.', usage: { input_tokens: 1, output_tokens: 1 } }),
+];
+
+describe('buildDebaterContext — curveball visibility (Phase 8c)', () => {
+  it('surfaces the curveball question, labeled for the targeted speaker', () => {
+    const context = buildDebaterContext(WITH_CURVEBALL, NAMES);
+    expect(context).toContain(`Moderator (question for Socrates): ${CURVEBALL_Q_A}`);
+  });
+
+  it('interleaves the curveball at its sequence position (after the triggering turn, before the next)', () => {
+    const context = buildDebaterContext(WITH_CURVEBALL, NAMES);
+    const iSocrates = context.indexOf('Socrates: The examined life.');
+    const iCurveball = context.indexOf('Moderator (question for Socrates)');
+    const iNietzsche = context.indexOf('Nietzsche: God is dead.');
+    expect(iSocrates).toBeLessThan(iCurveball);
+    expect(iCurveball).toBeLessThan(iNietzsche);
+  });
+
+  it('never surfaces the curveball rationale', () => {
+    const context = buildDebaterContext(WITH_CURVEBALL, NAMES);
+    expect(context).not.toContain(CURVEBALL_RATIONALE_A);
+    expect(context).not.toContain('unstated premise');
+  });
+
+  it('never surfaces a stall_detected rationale', () => {
+    const context = buildDebaterContext(WITH_CURVEBALL, NAMES);
+    expect(context).not.toContain('Socrates is repeating himself.');
+    expect(context).not.toContain('repeating himself');
+  });
+
+  it('produces exactly the accepted turns + the labeled curveball, in order', () => {
+    // Exact equality pins the full rendering (label shape, ordering, rationale
+    // exclusion, stall exclusion) in one assertion.
+    expect(buildDebaterContext(WITH_CURVEBALL, NAMES)).toBe(
+      [
+        'Socrates: The examined life.',
+        `Moderator (question for Socrates): ${CURVEBALL_Q_A}`,
+        'Nietzsche: God is dead.',
+      ].join('\n\n'),
+    );
+  });
+
+  it('is byte-identical to pre-8c when the stream has no curveballs', () => {
+    // STREAM has no curveball_injected events → no Moderator line renders.
+    expect(buildDebaterContext(STREAM, NAMES)).toBe(
+      'Socrates: The examined life.\n\nNietzsche: God is dead.',
+    );
+  });
+
+  it('interleaves multiple curveballs with accepted turns in sequence order', () => {
+    const many: StoredEvent[] = [
+      stored(1, 'turn_accepted', { role_key: 'debater_a', round: 1, text: 'A1', usage: { input_tokens: 1, output_tokens: 1 } }),
+      stored(2, 'curveball_injected', { role_key: 'debater_a', round: 1, question: 'Q1?', rationale: 'r1', usage: { input_tokens: 1, output_tokens: 1 } }),
+      stored(3, 'turn_accepted', { role_key: 'debater_b', round: 1, text: 'B1', usage: { input_tokens: 1, output_tokens: 1 } }),
+      stored(4, 'curveball_injected', { role_key: 'debater_b', round: 1, question: 'Q2?', rationale: 'r2', usage: { input_tokens: 1, output_tokens: 1 } }),
+      // Shuffled: feed them out of sequence order to prove the merge re-sorts.
+      stored(5, 'turn_accepted', { role_key: 'debater_a', round: 2, text: 'A2', usage: { input_tokens: 1, output_tokens: 1 } }),
+    ];
+    const shuffled = [many[4], many[3], many[0], many[2], many[1]] as StoredEvent[];
+    expect(buildDebaterContext(shuffled, NAMES)).toBe(
+      [
+        'Socrates: A1',
+        'Moderator (question for Socrates): Q1?',
+        'Nietzsche: B1',
+        'Moderator (question for Nietzsche): Q2?',
+        'Socrates: A2',
+      ].join('\n\n'),
+    );
+  });
+});
+
+describe('buildJudgeContext — curveball never reaches the judge (Phase 8c)', () => {
+  it('does not surface a curveball question even when the event is in the stream', () => {
+    const context = buildJudgeContext(WITH_CURVEBALL, NAMES);
+    expect(context).not.toContain(CURVEBALL_Q_A);
+    expect(context).not.toContain('Moderator (question for');
+  });
+
+  it('still produces exactly the accepted-turn transcript', () => {
+    // The judge context is unaffected by 8c: accepted turns only, no Moderator line.
+    expect(buildJudgeContext(WITH_CURVEBALL, NAMES)).toBe(
+      'Socrates: The examined life.\n\nNietzsche: God is dead.',
+    );
+  });
+});
