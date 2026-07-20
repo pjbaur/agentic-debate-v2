@@ -168,7 +168,16 @@ main() {
   [ -f "$LEDGER" ] || die "no ledger at $LEDGER — run Phase 0 setup first"
   [ -n "${ZAI_API_KEY:-}" ] || die "ZAI_API_KEY not set — needed for the GLM implement pass"
 
-  if [ "${1:-}" = "--continue" ]; then
+  local once=0 do_continue=0 arg
+  for arg in "$@"; do
+    case "$arg" in
+      --once)     once=1 ;;
+      --continue) do_continue=1 ;;
+      *) die "unknown flag: $arg" ;;
+    esac
+  done
+
+  if [ "$do_continue" = 1 ]; then
     sed -i.bak -E "s|^blocked_reason:.*|blocked_reason: none|" "$LEDGER" && rm -f "$LEDGER.bak"
     # if we were blocked, resume from the recorded status (implementing->implement, qa->qa)
     local st; st="$(field status)"
@@ -176,6 +185,8 @@ main() {
     log "--continue: cleared block, resuming"
   fi
 
+  local start_phase; start_phase="$(field current_phase)"
+  [ "$once" = 1 ] && log "--once: will exit after phase $start_phase completes"
   local passes=0
   while :; do
     passes=$((passes + 1))
@@ -189,6 +200,9 @@ main() {
     fi
     if [ "$status" = "done" ] || [ "$phase" -gt "$LAST_PHASE" ]; then
       log "ALL PHASES DONE (through $LAST_PHASE) — loop SUCCESS"; exit 0
+    fi
+    if [ "$once" = 1 ] && [ "$phase" -gt "$start_phase" ]; then
+      log "--once: phase $start_phase complete (now at phase $phase, status=$status) — exiting for attended review"; exit 0
     fi
 
     case "$status" in
