@@ -50,7 +50,7 @@ export function buildStallDetectionRequest(params: StallDetectionParams): Comple
     `You are the moderator of a structured debate on the topic: ${topic}.`,
     `Your ONLY job right now is stall detection: judge whether the exchange has stalled — e.g. a speaker repeating themselves, talking past each other with no clash, or going in circles without advancing the argument. Do NOT score or rank the debaters; do NOT decide a winner.`,
     transcript.length > 0
-      ? `The debate transcript so far (accepted turns only):\n\n${transcript}`
+      ? `The debate transcript so far:\n\n${transcript}`
       : 'The debate transcript so far is empty.',
     `The most recent turn was by ${speaker} (role ${roleKey}) in round ${round}.`,
     'Respond with ONLY a JSON object, no prose and no code fence, of exactly this shape:',
@@ -114,7 +114,7 @@ export function buildCurveballRequest(params: CurveballParams): CompletionReques
     `You are the moderator of a structured debate on the topic: ${topic}.`,
     `The exchange has stalled and you will intervene with a single curveball question to restart genuine clash.`,
     transcript.length > 0
-      ? `The debate transcript so far (accepted turns only):\n\n${transcript}`
+      ? `The debate transcript so far:\n\n${transcript}`
       : 'The debate transcript so far is empty.',
     `The stall was detected on ${speaker} (role ${roleKey}) in round ${round}. Reason: ${stallRationale}`,
     'Author ONE question that reframes the dispute or exposes a hidden assumption — sharp, specific, and strictly neutral (it must not favor either side). Do not answer it; do not score or rank.',

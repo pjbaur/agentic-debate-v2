@@ -114,6 +114,19 @@ only; a resolved item is deleted, not annotated).
   `curveball_injected` to `EVENT_TYPES` is a `SCHEMA_DDL` change → `user_version`
   bumps; `question_round_enabled` is payload-only (no further bump). `protocol/`
   still imports `llm/port.ts` only; `roles/moderator.ts` stays pure.
+- Phase 8c makes the intervention *visible*: a `curveball_injected` question is
+  surfaced to **both debaters** via `buildDebaterContext` as a `Moderator
+  (question for <speaker>): <question>` line interleaved by `sequence_number`
+  (the question text only — the rationale stays engine-internal, like every
+  `stall_detected` rationale). `buildJudgeContext` is **unchanged**
+  (accepted-turns-only — the judge evaluates argument merit, not moderator
+  prompts), so the core's visibility rule (SPEC §5) widens narrowly: debaters
+  see one more labeled thing, the judge sees nothing new. No new event/enum/
+  payload/config field/schema/`user_version` change — 8c is a pure read-side
+  edit in `src/visibility/contexts.ts`. It is byte-identical to pre-8c whenever
+  `question_round_enabled` is off (no `curveball_injected` events → nothing to
+  surface). `replay` stays on the judge's accepted-turns-only view (the
+  `curveball_injected` events remain queryable in the raw stream).
 
 ## Scope (post-gate, NOT in the core)
 
@@ -127,10 +140,11 @@ never writing, never a config field; a second genre (`science`) + the
 `genre_hints_enabled` prompt flag landed in Phase 6; the `strict_core_text_only`
 and `apply_modern_context` prompt flags landed in Phase 7; a moderator LLM
 judgment layer — stall detection gated by `moderator_enabled` — landed in
-Phase 8a, and curveball injection gated by `question_round_enabled` landed in
-Phase 8b: the engine stays the moderator, the mechanical rejection loop stays
-plain code, turn order is untouched, and `moderator` is an LLM-routing role,
-never an actor.)
+Phase 8a, curveball injection gated by `question_round_enabled` landed in
+Phase 8b, and surfacing an injected curveball to the debaters (judge context
+unchanged) landed in Phase 8c: the engine stays the moderator, the mechanical
+rejection loop stays plain code, turn order is untouched, and `moderator` is an
+LLM-routing role, never an actor.)
 
 ## Stack and commands
 

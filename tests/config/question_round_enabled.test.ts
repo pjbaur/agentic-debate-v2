@@ -116,13 +116,14 @@ describe('question_round_enabled — runtime effect', () => {
   });
 });
 
-// Visibility invariant (Phase 8b): a curveball's question text is engine-internal
-// intervention authoring — it must NEVER reach a debater or judge context, even
-// though the event is in the stream. contexts.ts reads only turn_accepted, so
-// this holds by construction; this pins it explicitly against the new event type.
-// (The deliberate visibility change — surfacing interventions to debaters — is 8c.)
-describe('question_round_enabled — visibility (curveball is engine-internal in 8b)', () => {
-  it('a curveball question never reaches a debater or judge context', async () => {
+// Visibility rule (Phase 8c): a curveball's QUESTION is surfaced to the debaters
+// via buildDebaterContext (so the stalled speaker can respond), but NEVER to the
+// judge (buildJudgeContext stays accepted-turns-only). This reverses the 8b
+// posture (where the curveball was engine-internal and absent from both) — the
+// deliberate, narrow widening of SPEC §5. Only the question surfaces; the
+// rationale stays internal. Driven through the REAL engine end-to-end.
+describe('question_round_enabled — visibility (curveball surfaces to debaters in 8c)', () => {
+  it('a curveball question reaches the debater context but not the judge context', async () => {
     const { events } = await runWith(
       { moderator_enabled: true, question_round_enabled: true, max_rounds: 1 },
       {
@@ -134,7 +135,27 @@ describe('question_round_enabled — visibility (curveball is engine-internal in
     );
     expect(events.some((e) => e.event_type === 'curveball_injected')).toBe(true);
     const names = { debater_a: 'Socrates', debater_b: 'Nietzsche' };
-    expect(buildDebaterContext(events, names)).not.toContain('CURVEBALL_TOKEN_XYZ');
+    // Debaters see the question (the 8c widening).
+    expect(buildDebaterContext(events, names)).toContain('CURVEBALL_TOKEN_XYZ');
+    expect(buildDebaterContext(events, names)).toContain('Moderator (question for');
+    // The judge never does (the 8c asymmetry — judge context is accepted-turns-only).
     expect(buildJudgeContext(events, names)).not.toContain('CURVEBALL_TOKEN_XYZ');
+    expect(buildJudgeContext(events, names)).not.toContain('Moderator (question for');
+  });
+
+  it('the curveball rationale never reaches either context', async () => {
+    const { events } = await runWith(
+      { moderator_enabled: true, question_round_enabled: true, max_rounds: 1 },
+      {
+        debater_a: [{ text: 'A' }],
+        debater_b: [{ text: 'B' }],
+        judge: [{ text: RFD }],
+        moderator: [{ text: STALL }, { text: CURVEBALL }, { text: STALL }, { text: CURVEBALL }],
+      },
+    );
+    const names = { debater_a: 'Socrates', debater_b: 'Nietzsche' };
+    // Only the question surfaces; the rationale is moderator reasoning, stays internal.
+    expect(buildDebaterContext(events, names)).not.toContain('shared unstated premise');
+    expect(buildJudgeContext(events, names)).not.toContain('shared unstated premise');
   });
 });

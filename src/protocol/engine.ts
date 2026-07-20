@@ -466,7 +466,8 @@ async function runModeratorStallCheck(
  * back. A confused/unparseable result degrades to no event (no fabricated
  * question). No deadline; a provider throw propagates to runToTerminal's catch
  * (debate_failed). The engine still owns turn order — this carries information
- * only (running → running); it never reaches a debater/judge context in 8b.
+ * only (running → running); the question surfaces to the debaters via
+ * buildDebaterContext (Phase 8c) but never to the judge context.
  */
 async function runModeratorCurveball(
   params: RunDebateParams,
