@@ -93,8 +93,16 @@ describe('runReplay / runExport against a seeded file store', () => {
 });
 
 describe('resumeDebateCommand', () => {
+  let dir: string;
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'debate-cli-resume-'));
+  });
+
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
   it('resumeDebateCommand refuses an unknown debate id', async () => {
-    const db = join(tmpdir(), `resume-${Math.random().toString(36).slice(2)}.sqlite`);
+    const db = join(dir, 'resume.sqlite');
     await expect(resumeDebateCommand({ id: 'does-not-exist', db })).rejects.toThrow();
   });
 });

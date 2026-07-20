@@ -179,6 +179,10 @@ async function drive(
           payload: { usage_summary: usage.summary() },
         });
         return { debate_id: debateId, state };
+      default: {
+        const _exhaustive: never = action;
+        throw new Error(`drive: unhandled action ${JSON.stringify(_exhaustive)}`);
+      }
     }
   }
 }

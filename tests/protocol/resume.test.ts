@@ -36,6 +36,29 @@ describe('rebuildUsage', () => {
     expect(s.by_role.debater_a).toEqual({ input_tokens: 10, output_tokens: 5 });
     expect(s.llm_call_count).toBe(2); // one accepted + one rejected call
   });
+
+  it('composes seed + post-terminal work on a nested resume-then-crash', () => {
+    const abortedSummary = {
+      total: { input_tokens: 5, output_tokens: 5 },
+      by_role: {
+        debater_a: { input_tokens: 5, output_tokens: 5 },
+        debater_b: { input_tokens: 0, output_tokens: 0 },
+        judge: { input_tokens: 0, output_tokens: 0 },
+      },
+      llm_call_count: 2,
+    };
+    const events = [
+      ev('debate_started', {}, 1),
+      ev('debate_aborted', { reason: 'r', usage_summary: abortedSummary }, 2),
+      ev('debate_resumed', { from_state: 'aborted' }, 3),
+      ev('round_started', { round: 1 }, 4),
+      ev('turn_accepted', { role_key: 'debater_a', round: 1, text: 'A', usage: { input_tokens: 10, output_tokens: 4 } }, 5),
+      // hard crash here: state 'running', stale debate_aborted is still the last terminal event
+    ];
+    const s = rebuildUsage(events).summary();
+    expect(s.llm_call_count).toBe(3); // 2 seeded + 1 post-terminal accepted turn
+    expect(s.by_role.debater_a).toEqual({ input_tokens: 15, output_tokens: 9 }); // 5+10, 5+4
+  });
 });
 
 const cfg = (over: Partial<ConfigSnapshot> = {}): ConfigSnapshot => ({

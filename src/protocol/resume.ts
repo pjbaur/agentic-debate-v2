@@ -12,31 +12,39 @@ const TERMINAL_EVENT_TYPES: ReadonlySet<string> = new Set([
 ]);
 
 /** Rebuild a UsageTracker from a stored stream so a resumed run's terminal
- *  event summarizes the whole debate. Seeds exactly from the last terminal
- *  event's usage_summary when present (the failed/aborted case); otherwise, for
- *  a crashed 'running' debate with no terminal event, reconstructs by-role
- *  tokens from accepted turns and the call count from every attempt + judge
- *  event. The crash case loses only the tokens of pre-crash empty/length
- *  rejected attempts (timeouts carry none) — inherent to a mid-flight crash. */
+ *  event summarizes the whole debate. Seeds from the last terminal event's
+ *  usage_summary when present, then folds in usage recorded after it — see
+ *  the inline comments below for why both halves are needed. */
 export function rebuildUsage(events: StoredEvent[]): UsageTracker {
   const tracker = new UsageTracker();
-  const terminal = [...events].reverse().find((e) => TERMINAL_EVENT_TYPES.has(e.event_type));
-  if (terminal) {
-    tracker.seedFrom((terminal.payload as { usage_summary: UsageSummary }).usage_summary);
-    return tracker;
+  // Seed from the last terminal event's summary (authoritative at stop time),
+  // then fold in any usage recorded AFTER it. A single resume has no post-terminal
+  // work yet (exact by seed); a nested resume (resume, make progress, crash again)
+  // leaves accepted turns past a stale terminal event that the seed alone would
+  // miss. With no terminal event (a first crash), splitIdx stays 0 and this
+  // reconstructs the whole stream. Pre-crash empty/length rejected-attempt tokens
+  // are still lost (not carried on turn_rejected); timeouts carry none.
+  let splitIdx = 0;
+  for (let i = events.length - 1; i >= 0; i--) {
+    const e = events[i];
+    if (e && TERMINAL_EVENT_TYPES.has(e.event_type)) {
+      tracker.seedFrom((e.payload as { usage_summary: UsageSummary }).usage_summary);
+      splitIdx = i + 1;
+      break;
+    }
   }
-  for (const e of events) {
+  for (const e of events.slice(splitIdx)) {
     if (e.event_type === 'turn_accepted') {
       const p = e.payload as TurnAcceptedPayload;
       tracker.record(p.role_key, p.usage);
+    } else if (
+      e.event_type === 'turn_rejected'
+      || e.event_type === 'final_result_recorded'
+      || e.event_type === 'judge_evaluation_failed'
+    ) {
+      tracker.recordCallOnly();
     }
   }
-  const callsWithoutTokens = events.filter(
-    (e) => e.event_type === 'turn_rejected'
-      || e.event_type === 'final_result_recorded'
-      || e.event_type === 'judge_evaluation_failed',
-  ).length;
-  for (let i = 0; i < callsWithoutTokens; i++) tracker.recordCallOnly();
   return tracker;
 }
 
