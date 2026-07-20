@@ -65,11 +65,24 @@ export class NoopFeed implements FeedPort {
 export const NOOP_FEED = new NoopFeed();
 
 /**
+ * Render a `FeedEvent` as one Server-Sent-Events frame: `data: <json>\n\n`, where
+ * `<json>` is the event with a sink-side ISO `ts` stamped at write time (the sink
+ * owns time so the engine never reads `Date` and stays deterministic, mirroring
+ * `JsonlObs`). Shared by `SseFeed` (10b) and the `FanoutFeed` HTTP bridge (10c) so
+ * a client renders byte-for-frame identically whether the source is a `--feed`
+ * sink or the live server. This is the single source of truth for the wire shape.
+ */
+export function feedFrame(event: FeedEvent): string {
+  const line = JSON.stringify({ ts: new Date().toISOString(), ...event });
+  return `data: ${line}\n\n`;
+}
+
+/**
  * Emit feed events as Server-Sent-Events frames (`data: <json>\n\n`) to an
- * injectable sink (default `process.stderr.write`). The sink owns time: it stamps
- * an ISO `ts` at write time so the engine never reads `Date` to build a record and
- * stays deterministic + unit-testable (mirrors `JsonlObs`). This is the 10b feed a
- * 10c client (curl / small HTML page) consumes. Like the obs trace, it is a side
+ * injectable sink (default `process.stderr.write`). The sink owns time (it stamps
+ * the ISO `ts` at write time via {@link feedFrame}) so the engine stays
+ * deterministic + unit-testable (mirrors `JsonlObs`). This is the 10b feed a 10c
+ * client (curl / small HTML page) consumes. Like the obs trace, it is a side
  * channel — it never touches the store or the debate stream.
  */
 export class SseFeed implements FeedPort {
@@ -83,7 +96,6 @@ export class SseFeed implements FeedPort {
   }
 
   emit(event: FeedEvent): void {
-    const line = JSON.stringify({ ts: new Date().toISOString(), ...event });
-    this.sink(`data: ${line}\n\n`);
+    this.sink(feedFrame(event));
   }
 }

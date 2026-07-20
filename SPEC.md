@@ -142,7 +142,7 @@ debaters/judge; obs is not a debate event and adds no schema/config/enum.
 
 ## 12. Out of scope (post-gate, separate decisions)
 
-Streaming UI — in progress. The streaming completion primitive (`LlmPort.stream` — an additive live-token view, batch path byte-identical, no event/config/schema change) landed in Phase 10a; the live client feed (`FeedPort` — an `ObsPort`-variant side channel: engine transitions + accepted-turn deltas, injected/off-by-default, never persisted, rejected deltas discarded so SPEC §5 holds) landed in Phase 10b; the client UI (10c) remains. (Multi-judge landed in Phase 9; a moderator LLM judgment layer landed in Phase 8.)
+Streaming UI — landed (Phases 10a/10b/10c). The streaming completion primitive (`LlmPort.stream` — an additive live-token view, batch path byte-identical, no event/config/schema change) in 10a; the live client feed (`FeedPort` — an `ObsPort`-variant side channel: engine transitions + accepted-turn deltas, injected/off-by-default, never persisted, rejected deltas discarded so SPEC §5 holds) in 10b; a minimal stdlib `node:http` SSE bridge (`FanoutFeed`) + static `EventSource` HTML client in 10c — a client/transport bridge forwarding the feed byte-for-frame, nothing persisted. (Multi-judge landed in Phase 9; a moderator LLM judgment layer landed in Phase 8.)
 
 ## 13. Retention (post-gate, now built)
 

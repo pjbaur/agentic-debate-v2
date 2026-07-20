@@ -331,8 +331,163 @@ Branch `pg-10b-stream-feed` (flat name, PLAN §8). Conventional WIP commit. Do
 **not** mark 10b done or advance `current_phase` — QA (Opus) does that, and only
 ends the loop after 10c.
 
-# Sub-phase 10c — Minimal client UI (spec stub)
+# Sub-phase 10c — Minimal client UI
 
-> Ships after 10b is QA-green. A minimal client (curl recipe / small HTML page)
-> consuming the 10b feed, proving the end-to-end live view. No framework, no new
-> build tooling. Deep spec brainstormed at 10c entry; loop ends on 10c QA-green.
+> Ships after 10b is QA-green. A minimal client that consumes the 10b feed over
+> HTTP, proving the end-to-end live view. No framework, no new build tooling. The
+> final sub-phase of the loop; SUCCESS termination on 10c QA-green.
+
+## Goal
+
+Bridge the 10b `FeedPort` (which emits `data: <json>\n\n` SSE frames to a sink)
+to an HTTP source a client can actually open, then ship one tiny client that
+renders the live debate. The 10b feed's default sink is `process.stderr` / a
+file — neither `curl` nor an `EventSource` can consume those. 10c adds the one
+missing piece: a stdlib (`node:http`) SSE server that fans the 10b feed out to
+connected HTTP clients, plus a static HTML page (vanilla `EventSource`, no
+framework, no build) that renders the stream. This is "consume the 10b feed,
+end-to-end."
+
+The server is a **client/transport bridge**, not a debate-state path: it holds
+no state of its own, writes nothing to the store, and forwards the exact
+`FeedEvent`s the engine already emits. It is the same posture as the obs/feed
+side channel — injected, off-by-default, never persisted — lifted to HTTP.
+
+## Scope decisions (load-bearing; FLAG for QA)
+
+1. **A real HTTP source is required for `curl` / `EventSource`.** The 10b feed
+   frames are SSE-shaped but its sinks are stderr/file. "A curl recipe / small
+   HTML page" (the PLAN §6 10c brief) consuming the feed needs an HTTP endpoint:
+   `curl -N` reads an HTTP stream; `EventSource` requires `http(s)://`. So 10c
+   adds a minimal SSE server. It uses **`node:http` (stdlib) — no framework, no
+   new dependency, no build tooling** (FLAG: the only new runtime surface is one
+   stdlib module). (FLAG: an HTTP server is more than a "client", but it is the
+   minimal honest bridge between the 10b sink and a curl/EventSource client;
+   the alternative — tailing a feed file — is not `curl`-able and not
+   `EventSource`-able, so it does not satisfy the brief.)
+2. **The server fans out the 10b feed unchanged; it produces no new content.**
+   A `FanoutFeed` is a `FeedPort` that writes each `FeedEvent` as the identical
+   10b SSE frame (`feedFrame`, factored out of `SseFeed` — byte-identical) to
+   every connected HTTP response. It adds/transforms nothing: the visibility
+   invariants of 10b (accepted-turn-only, rejected/RFD/rationale never streamed)
+   carry through verbatim, because the server forwards exactly the events the
+   engine emits and nothing else. The server is the load-bearing 10c invariant:
+   **the HTTP client sees the 10b feed, byte-for-frame, nothing more.**
+3. **The debate runs in-process, once, on first client connect.** The `live`
+   CLI command starts the HTTP server and runs ONE `runDebate` (real `PiLlm`,
+   spends money — same as `run`). The debate is kicked off when the FIRST client
+   opens `/feed` (so the operator's page/curl sees the debate from the start);
+   a guard prevents a second run. Late clients get a live tail of subsequent
+   events (no replay of events already sent — minimal; documented). This keeps
+   the server stateless beyond the connected-response set + one boolean.
+4. **`feedFrame` is factored out of `SseFeed` and shared.** 10b's `SseFeed`
+   builds `data: {ts, ...event}\n\n`. 10c extracts that into a `feedFrame(event)`
+   helper in `src/obs/feed.ts`; `SseFeed.emit` calls it, and the new `FanoutFeed`
+   calls it. The refactor is behavior-preserving: `SseFeed`'s observable output
+   is byte-identical, so the 10b `feed.test.ts` frame assertions stay green
+   (FLAG: the one touch to 10b code is this extract — flagged so QA confirms the
+   10b frame tests still pin the exact output).
+5. **The HTML client is a static asset, served from disk, no build step.** A
+   vanilla `feed.html` (plain `<script>`, `new EventSource('/feed')`, a `switch`
+   on `kind`) renders the live debate: topic/genre header, per-speaker turn
+   blocks (`turn_delta` appends accepted-turn text), lifecycle markers (round /
+   judge / moderator / curveball), and a terminal status line. It ships as a
+   sibling file under `src/server/`, read at runtime via `import.meta.url`
+   (works under `tsx`, the `debate` runner). tsconfig compiles only `.ts`, so the
+   `.html` is untouched by `tsc` (no build tooling, no asset pipeline).
+6. **No persistence, no config, no event, no schema, no `user_version`.** The
+   server holds connected HTTP responses + one "started" boolean; it writes
+   nothing to the store. `live` reuses `runDebate` with a `FanoutFeed` injected
+   exactly as `--feed` injects an `SseFeed`. So 10c is `gen:schema` no-diff; the
+   config meta-test field set is unchanged (12); the QA gate's event/config/
+   schema items are N/A by construction. The persisted stream is byte-identical
+   to a `--feed` run (the engine is the same; only the feed sink differs).
+
+## Events / config touched (10c)
+
+- **None.** No new event, no enum, no config field, no schema DDL, no payload
+  change, no `user_version` bump. `gen:schema` is no-diff. `FanoutFeed` is a
+  `FeedPort` (side-channel type, like `SseFeed`), not an `EVENT_TYPES` member.
+
+## Code touched (10c)
+
+- `src/obs/feed.ts` — `feedFrame(event): string` helper extracted; `SseFeed.emit`
+  uses it (behavior-preserving; byte-identical output).
+- `src/server/feed-server.ts` (new) — `FanoutFeed` (writes each `FeedEvent` as
+  the 10b frame to every connected response; drops closed responses; `end()`
+  closes all); `createFeedServer({ port, hostname?, html, run })` → `{ server,
+  feed, url, done, close }` (routes `/` → HTML, `/feed` → SSE + attach +
+  start-once, else 404); `serveFeed` (listen + resolve on listening).
+- `src/server/feed.html` (new, static) — vanilla `EventSource` client rendering
+  the live debate (no framework, no build).
+- `src/cli.ts` — `debate live <topic>` command: builds the config/prompt/personas
+  (mirrors `run`), starts `serveFeed` with a `run(feed)` that calls `runDebate`
+  with the `FanoutFeed`, prints the URL + a curl recipe, awaits `done`, closes.
+
+## Visibility (10c)
+
+**Unchanged from 10b — carried by construction.** The server forwards exactly
+the `FeedEvent`s the engine emits and nothing else; it never reaches into the
+store, `contexts.ts`, or the debate stream. SPEC §5 holds for the HTTP live view
+for the same reason it holds for the 10b feed: accepted-turn text only (rejected
+attempts' buffered deltas were already discarded before any feed emit), RFD and
+rationale never streamed. The HTML client renders only what the feed carries.
+
+## Acceptance criteria (10c)
+
+1. `feedFrame` exists in `src/obs/feed.ts`; `SseFeed.emit` uses it; `SseFeed`'s
+   observable frame output is byte-identical (the 10b `feed.test.ts` stays green).
+2. `FanoutFeed implements FeedPort` (`enabled = true`): `emit` writes the 10b
+   frame to every attached open response; a closed/`writableEnded` response is
+   dropped; `end()` ends all responses and clears the set.
+3. `createFeedServer` routes: `GET /` → `200 text/html` with the page body;
+   `GET /feed` → `200 text/event-stream` (+ `Cache-Control: no-cache`,
+   `Connection: keep-alive`), attaches the response, and starts the debate run
+   exactly once (a guard prevents a second run); any other path → `404`.
+4. End-to-end: with a fake `run(feed)` emitting a scripted `FeedEvent` sequence
+   and resolving, a loopback `GET /feed` (port 0) receives the SAME frames in
+   order as the 10b `SseFeed` would emit (byte-for-frame) — proving the bridge
+   forwards the feed to an HTTP client unchanged.
+5. The HTML page connects via `EventSource('/feed')` and renders every `kind`
+   (debate_started/resumed, round_started/completed, turn_started/accepted/
+   rejected, turn_delta appended per speaker, judge_started/completed,
+   moderator/curveball_started/completed, debate_completed/failed/aborted)
+   without a framework or build step.
+6. `debate live <topic>` starts the server, prints its URL + a `curl -N` recipe,
+   runs the debate on first `/feed` connect, and exits (closing the server)
+   when the run completes. `--port` selects the port (default 8787).
+7. No new event/enum/config/schema/`user_version`; `gen:schema` no-diff; SPEC
+   ≤200; CLAUDE Phase 10 note updated (10c landed → loop terminates).
+8. Engine stays the moderator; `protocol/` imports `llm/port.ts` only; roles stay
+   pure; no `orchestrator` module; `contexts.ts` untouched; nothing new persisted.
+
+## QA checklist (PLAN §5) — 10c
+
+- [ ] `npm run test:run` green; `npx tsc --noEmit` clean.
+- [ ] `npm run gen:schema` → **no diff** (drift meta-test green).
+- [ ] **No new config field** → config meta-test field set unchanged (12); N/A.
+- [ ] **No new event** → N/A by construction (`FanoutFeed` is a `FeedPort`
+      variant, not an `EVENT_TYPES` member).
+- [ ] **Event-sourcing intact** → schema.ts/store untouched, `user_version`
+      legitimately unchanged (no DDL/enum); persisted stream byte-identical to a
+      `--feed` run (only the sink differs).
+- [ ] **Visibility carried from 10b** → server forwards engine `FeedEvent`s only;
+      no rejected text / RFD / rationale reaches the HTTP client; `contexts.ts`
+      untouched; nothing persisted.
+- [ ] **Frame byte-identity** → `feedFrame` shared by `SseFeed` + `FanoutFeed`;
+      the 10b frame assertions stay green; the loopback e2e test asserts the HTTP
+      client receives the identical frames.
+- [ ] Adversarial refute-lens on: (a) config-theater (N/A — no config), (b)
+      server-mutates-feed (it forwards only; no transform), (c) persistence-leak
+      (server writes nothing to the store), (d) visibility-leak (the HTTP client
+      cannot see more than the 10b feed carries), (e) build-tooling/framework (a
+      new dep sneaks in), (f) roles-pure / engine-is-moderator / no-orchestrator
+      / `protocol/`→`port.ts` only.
+- [ ] Docs: SPEC streaming note (≤200 cap held); CLAUDE Phase 10 note (10c landed
+      → the loop terminates SUCCESS after this QA-green).
+
+## Branch / commit (10c)
+
+Branch `pg-10c-minimal-client-ui` (flat name, PLAN §8). Conventional WIP commit.
+Do **not** mark 10c done or advance `current_phase` — QA (Opus) does that, and
+marks the loop SUCCESS only after 10c QA-green.
