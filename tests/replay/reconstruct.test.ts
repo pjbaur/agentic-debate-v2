@@ -143,6 +143,41 @@ describe('reconstruct', () => {
     expect(() => reconstruct([])).toThrow(ReplayError);
   });
 
+  it('surfaces the per-judge panel in stream order (Phase 9b)', () => {
+    seq = 0;
+    const stream: StoredEvent[] = [
+      ev('debate_started', completedStream()[0]!.payload),
+      ev('round_started', { round: 1, speaker_order: ['debater_a', 'debater_b'] }),
+      ev('turn_accepted', { role_key: 'debater_a', round: 1, text: 'A', usage: { input_tokens: 1, output_tokens: 1 } }, 'debater', 'debater_a'),
+      ev('turn_accepted', { role_key: 'debater_b', round: 1, text: 'B', usage: { input_tokens: 1, output_tokens: 1 } }, 'debater', 'debater_b'),
+      ev('round_completed', { round: 1 }),
+      ev('judge_result_recorded', { judge_index: 0, rfd: { debater_a: { clash: 3, impact: 3, framework_integrity: 3 }, debater_b: { clash: 3, impact: 3, framework_integrity: 3 }, rationale: 'j0' }, usage: { input_tokens: 1, output_tokens: 1, cost: null } }, 'judge', 'judge'),
+      ev('judge_result_recorded', { judge_index: 1, rfd: { debater_a: { clash: 5, impact: 5, framework_integrity: 5 }, debater_b: { clash: 1, impact: 1, framework_integrity: 1 }, rationale: 'j1' }, usage: { input_tokens: 1, output_tokens: 1, cost: null } }, 'judge', 'judge'),
+      ev('judge_result_failed', { judge_index: 2, error_kind: 'parse_error', error_message: 'boom', usage: { input_tokens: 1, output_tokens: 1, cost: null } }, 'judge', 'judge'),
+      ev('final_result_recorded', { rfd: RFD }, 'judge', 'judge'),
+      ev('debate_completed', { usage_summary: USAGE }),
+    ];
+    const r = reconstruct(stream);
+    // Three panel entries in stream order: recorded, recorded, failed.
+    expect(r.panel.map((p) => p.kind)).toEqual(['recorded', 'recorded', 'failed']);
+    expect(r.panel.map((p) => p.judge_index)).toEqual([0, 1, 2]);
+    const [j0, , j2] = r.panel;
+    expect(j0!.kind).toBe('recorded');
+    if (j0!.kind === 'recorded') expect(j0!.rfd.debater_a.clash).toBe(3);
+    expect(j2!.kind).toBe('failed');
+    if (j2!.kind === 'failed') {
+      expect(j2!.error_kind).toBe('parse_error');
+      expect(j2!.error_message).toBe('boom');
+    }
+    // The aggregate result is still the final_result_recorded RFD (unchanged shape).
+    expect(r.result.kind).toBe('rfd');
+  });
+
+  it('has an empty panel when no per-judge events exist (judge_count=1 is byte-identical to pre-9b)', () => {
+    // The single-judge stream (completedStream) has only final_result_recorded.
+    expect(reconstruct(completedStream()).panel).toEqual([]);
+  });
+
   it('reports the last terminal usage_summary across a resume', () => {
     const usageA = { total: { input_tokens: 1, output_tokens: 1 }, by_role: { debater_a: { input_tokens: 1, output_tokens: 1 }, debater_b: { input_tokens: 0, output_tokens: 0 }, judge: { input_tokens: 0, output_tokens: 0 } }, llm_call_count: 1 };
     const usageB = { total: { input_tokens: 9, output_tokens: 9 }, by_role: { debater_a: { input_tokens: 3, output_tokens: 3 }, debater_b: { input_tokens: 3, output_tokens: 3 }, judge: { input_tokens: 3, output_tokens: 3 } }, llm_call_count: 3 };
