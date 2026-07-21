@@ -34,11 +34,17 @@ describe('config meta-test', () => {
   it('enumerates exactly the fields the schema declares', () => {
     // CONFIG_FIELDS must not drift from the schema it guards.
     expect([...CONFIG_FIELDS].sort()).toEqual([
+      'apply_modern_context',
+      'genre_hints_enabled',
+      'judge_count',
       'judge_enabled',
       'max_retries_per_turn',
       'max_rounds',
       'max_turn_length',
       'model',
+      'moderator_enabled',
+      'question_round_enabled',
+      'strict_core_text_only',
       'turn_timeout_ms',
     ]);
   });

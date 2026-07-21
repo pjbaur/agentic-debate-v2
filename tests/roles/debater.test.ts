@@ -36,4 +36,42 @@ describe('buildDebaterRequest', () => {
     expect(req.prompt).toContain('Socrates: An opening.');
     expect(req.prompt).toContain('The debate so far');
   });
+
+  it('appends a non-empty genre hint to the system prompt (genre_hints_enabled)', () => {
+    const req = buildDebaterRequest({ persona: PERSONA, roleKey: 'debater_a', topic: 'T', transcript: '', model: 'm', genreHints: 'Define your terms.' });
+    expect(req.system).toBe('You are Socrates.\n\nDefine your terms.');
+  });
+
+  it('leaves the system prompt byte-identical when the hint is null/empty/whitespace', () => {
+    for (const genreHints of [null, undefined, '', '   '] as (string | null | undefined)[]) {
+      const req = buildDebaterRequest({ persona: PERSONA, roleKey: 'debater_a', topic: 'T', transcript: '', model: 'm', genreHints });
+      expect(req.system).toBe('You are Socrates.');
+    }
+  });
+
+  it('appends the strict-core-text instruction (strict_core_text_only, Phase 7)', () => {
+    const req = buildDebaterRequest({ persona: PERSONA, roleKey: 'debater_a', topic: 'T', transcript: '', model: 'm', strictCoreText: 'STRICT CORE TEXT MODE is on.' });
+    expect(req.system).toBe('You are Socrates.\n\nSTRICT CORE TEXT MODE is on.');
+  });
+
+  it('appends the modern-context instruction (apply_modern_context, Phase 7)', () => {
+    const req = buildDebaterRequest({ persona: PERSONA, roleKey: 'debater_a', topic: 'T', transcript: '', model: 'm', modernContext: 'MODERN CONTEXT MODE is on.' });
+    expect(req.system).toBe('You are Socrates.\n\nMODERN CONTEXT MODE is on.');
+  });
+
+  it('composes every extension in a defined order: base, genre hint, strict core text, modern context', () => {
+    const req = buildDebaterRequest({
+      persona: PERSONA, roleKey: 'debater_a', topic: 'T', transcript: '', model: 'm',
+      genreHints: 'GENRE.', strictCoreText: 'STRICT.', modernContext: 'MODERN.',
+    });
+    expect(req.system).toBe('You are Socrates.\n\nGENRE.\n\nSTRICT.\n\nMODERN.');
+  });
+
+  it('drops null/empty/whitespace extension parts (byte-identical when all off)', () => {
+    const req = buildDebaterRequest({
+      persona: PERSONA, roleKey: 'debater_a', topic: 'T', transcript: '', model: 'm',
+      genreHints: '   ', strictCoreText: null, modernContext: undefined,
+    });
+    expect(req.system).toBe('You are Socrates.');
+  });
 });

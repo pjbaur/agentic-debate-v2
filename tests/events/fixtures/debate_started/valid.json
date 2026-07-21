@@ -8,7 +8,13 @@
       "turn_timeout_ms": 60000,
       "max_turn_length": 4000,
       "judge_enabled": true,
-      "model": { "debater_a": "zai/glm-5.1", "debater_b": "zai/glm-5.1", "judge": "zai/glm-5.1" }
+      "judge_count": 1,
+      "genre_hints_enabled": false,
+      "strict_core_text_only": false,
+      "apply_modern_context": false,
+      "moderator_enabled": false,
+      "question_round_enabled": false,
+      "model": { "debater_a": "zai/glm-5.1", "debater_b": "zai/glm-5.1", "judge": "zai/glm-5.1", "moderator": "zai/glm-5.1" }
     },
     "personas": {
       "debater_a": {
@@ -30,6 +36,47 @@
         "prompt": "You are Friedrich Nietzsche."
       }
     },
-    "judge_prompt": { "path": "prompts/philosophy/judge.md", "body": "You are the judge." }
+    "judge_prompt": { "path": "prompts/philosophy/judge.md", "body": "You are the judge." },
+    "genre_hints": null
+  },
+  {
+    "topic": "Does evidence outrank elegance?",
+    "genre": "science",
+    "config": {
+      "max_rounds": 3,
+      "max_retries_per_turn": 2,
+      "turn_timeout_ms": 60000,
+      "max_turn_length": 4000,
+      "judge_enabled": true,
+      "judge_count": 3,
+      "genre_hints_enabled": true,
+      "strict_core_text_only": true,
+      "apply_modern_context": true,
+      "moderator_enabled": true,
+      "question_round_enabled": true,
+      "model": { "debater_a": "zai/glm-5.1", "debater_b": "zai/glm-5.1", "judge": "zai/glm-5.1", "moderator": "zai/glm-5.1" }
+    },
+    "personas": {
+      "debater_a": {
+        "slug": "darwin",
+        "version": "darwin_v1",
+        "name": "Charles Darwin",
+        "genre": "science",
+        "context": "1809-1882, England",
+        "principles": ["Natural selection"],
+        "prompt": "You are Charles Darwin."
+      },
+      "debater_b": {
+        "slug": "curie",
+        "version": "curie_v1",
+        "name": "Marie Curie",
+        "genre": "science",
+        "context": "1867-1934, Poland/France",
+        "principles": ["Evidence is the arbiter"],
+        "prompt": "You are Marie Curie."
+      }
+    },
+    "judge_prompt": { "path": "prompts/science/judge.md", "body": "You are the judge." },
+    "genre_hints": "Genre hint (science): ground claims in evidence."
   }
 ]

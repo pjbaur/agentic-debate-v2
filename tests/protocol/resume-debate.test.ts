@@ -4,8 +4,8 @@ import { CannedLlm } from '@/llm/canned.js';
 import { runDebate, resumeDebate, ResumeError, type RunDebateParams } from '@/protocol/engine.js';
 import { persistStart, persistEvent } from '@/protocol/persist.js';
 import { deriveState } from '@/replay/reconstruct.js';
-import type { ConfigSnapshot, PersonaSnapshot } from '@/events/types.js';
-import type { CompletionRequest, CompletionResult, LlmPort } from '@/llm/port.js';
+import type { ConfigSnapshot, PersonaSnapshot, FinalResultRecordedPayload } from '@/events/types.js';
+import { completeAsStream, type CompletionChunk, type CompletionRequest, type CompletionResult, type LlmPort } from '@/llm/port.js';
 import type { RoleKey } from '@/events/enums.js';
 
 const SOC: PersonaSnapshot = { slug: 'socrates', version: 'v', name: 'Socrates', genre: 'philosophy', context: 'c', principles: ['p'], prompt: 'You are Socrates.' };
@@ -14,7 +14,7 @@ const RFD = JSON.stringify({ debater_a: { clash: 3, impact: 3, framework_integri
 
 const config = (over: Partial<ConfigSnapshot> = {}): ConfigSnapshot => ({
   max_rounds: 1, max_retries_per_turn: 1, turn_timeout_ms: 1000, max_turn_length: 4000,
-  judge_enabled: true, model: { debater_a: 'm', debater_b: 'm', judge: 'm' }, ...over,
+  judge_enabled: true, judge_count: 1, genre_hints_enabled: false, strict_core_text_only: false, apply_modern_context: false, moderator_enabled: false, question_round_enabled: false, model: { debater_a: 'm', debater_b: 'm', judge: 'm', moderator: 'm' }, ...over,
 });
 const params = (store: SqliteStore, port: LlmPort, over: Partial<RunDebateParams> = {}): RunDebateParams => ({
   store, port, debateId: 'd1', topic: 'T', genre: 'philosophy', config: config(),
@@ -29,6 +29,11 @@ class ThrowingLlm implements LlmPort {
     if (req.role === this.throwOn) throw new Error('network down');
     if (this.delegate) return this.delegate.complete(req);
     throw new Error(`unscripted ${req.role}`);
+  }
+  // Phase 10a: stream delegates to the batch path, so the throw/delegate
+  // behavior is inherited identically (the engine does not call stream yet).
+  stream(req: CompletionRequest): AsyncIterable<CompletionChunk> {
+    return completeAsStream(this, req);
   }
 }
 
@@ -85,7 +90,7 @@ describe('resumeDebate', () => {
     // Simulate a hard crash: persist a partial running stream directly, no terminal event.
     let state = persistStart(store, {
       debate_id: 'd1', event_type: 'debate_started', actor_type: 'engine', actor_id: null,
-      payload: { topic: 'T', genre: 'philosophy', config: config(), personas: { debater_a: SOC, debater_b: NIE }, judge_prompt: { path: 'p', body: 'You are the judge.' } },
+      payload: { topic: 'T', genre: 'philosophy', config: config(), personas: { debater_a: SOC, debater_b: NIE }, judge_prompt: { path: 'p', body: 'You are the judge.' }, genre_hints: null },
     });
     state = persistEvent(store, state, {
       debate_id: 'd1', event_type: 'round_started', actor_type: 'engine', actor_id: null,
@@ -93,7 +98,7 @@ describe('resumeDebate', () => {
     });
     state = persistEvent(store, state, {
       debate_id: 'd1', event_type: 'turn_accepted', actor_type: 'debater', actor_id: 'debater_a',
-      payload: { role_key: 'debater_a', round: 1, text: 'A', usage: { input_tokens: 1, output_tokens: 1 } },
+      payload: { role_key: 'debater_a', round: 1, text: 'A', usage: { input_tokens: 1, output_tokens: 1, cost: null } },
     });
     expect(store.readState('d1')).toBe('running');
 
@@ -113,5 +118,47 @@ describe('resumeDebate', () => {
     await runDebate(params(store, port));
     await expect(resumeDebate({ store, port, debateId: 'd1' })).rejects.toBeInstanceOf(ResumeError);
     await expect(resumeDebate({ store, port, debateId: 'nope' })).rejects.toBeInstanceOf(ResumeError);
+  });
+
+  it('resumes a debate crashed mid-panel to the same aggregate as a non-resumed run (Phase 9b)', async () => {
+    const panelRfd = (aClash: number, rationale: string) => JSON.stringify({
+      debater_a: { clash: aClash, impact: 3, framework_integrity: 3 },
+      debater_b: { clash: 3, impact: 3, framework_integrity: 3 },
+      rationale,
+    });
+    const A = panelRfd(3, 'j0'), B = panelRfd(3, 'j1'), C = panelRfd(5, 'j2');
+
+    // Reference: a full non-resumed 3-judge run → aggregate over [A, B, C].
+    const refStore = openStore(':memory:');
+    await runDebate(params(refStore, new CannedLlm({
+      debater_a: [{ text: 'A' }], debater_b: [{ text: 'B' }],
+      judge: [{ text: A }, { text: B }, { text: C }],
+    }), { config: config({ judge_count: 3 }) }));
+    const refRfd = (refStore.readStream('d1').find((e) => e.event_type === 'final_result_recorded')!.payload as FinalResultRecordedPayload).rfd;
+    refStore.close();
+
+    // Mid-panel crash: persist through round_completed + judge index 0 (k=1 of 3).
+    let state = persistStart(store, {
+      debate_id: 'd1', event_type: 'debate_started', actor_type: 'engine', actor_id: null,
+      payload: { topic: 'T', genre: 'philosophy', config: config({ judge_count: 3 }), personas: { debater_a: SOC, debater_b: NIE }, judge_prompt: { path: 'p', body: 'You are the judge.' }, genre_hints: null },
+    });
+    state = persistEvent(store, state, { debate_id: 'd1', event_type: 'round_started', actor_type: 'engine', actor_id: null, payload: { round: 1, speaker_order: ['debater_a', 'debater_b'] } });
+    state = persistEvent(store, state, { debate_id: 'd1', event_type: 'turn_accepted', actor_type: 'debater', actor_id: 'debater_a', payload: { role_key: 'debater_a', round: 1, text: 'A', usage: { input_tokens: 1, output_tokens: 1, cost: null } } });
+    state = persistEvent(store, state, { debate_id: 'd1', event_type: 'turn_accepted', actor_type: 'debater', actor_id: 'debater_b', payload: { role_key: 'debater_b', round: 1, text: 'B', usage: { input_tokens: 1, output_tokens: 1, cost: null } } });
+    state = persistEvent(store, state, { debate_id: 'd1', event_type: 'round_completed', actor_type: 'engine', actor_id: null, payload: { round: 1 } });
+    state = persistEvent(store, state, { debate_id: 'd1', event_type: 'judge_result_recorded', actor_type: 'judge', actor_id: 'judge', payload: { judge_index: 0, rfd: JSON.parse(A), usage: { input_tokens: 5, output_tokens: 5, cost: null } } });
+    expect(store.readState('d1')).toBe('running');
+
+    // Resume: only judges 1 and 2 remain (the aggregate emits no port call).
+    const outcome = await resumeDebate({ store, port: new CannedLlm({ judge: [{ text: B }, { text: C }] }), debateId: 'd1' });
+    expect(outcome.state).toBe('completed');
+    const t = types(store);
+    expect(t.filter((x) => x === 'judge_result_recorded')).toHaveLength(3); // pre-crash j0 + resumed j1, j2
+    expect(t.filter((x) => x === 'final_result_recorded')).toHaveLength(1);
+    expect(t.at(-1)).toBe('debate_completed');
+
+    // Resume-stable: the aggregate is identical to the non-resumed run over the same 3 RFDs.
+    const resumedRfd = (store.readStream('d1').find((e) => e.event_type === 'final_result_recorded')!.payload as FinalResultRecordedPayload).rfd;
+    expect(resumedRfd).toEqual(refRfd);
   });
 });

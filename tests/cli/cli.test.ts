@@ -1,16 +1,16 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openStore, type SqliteStore } from '@/store/sqlite.js';
 import { runDebate } from '@/protocol/engine.js';
 import { CannedLlm } from '@/llm/canned.js';
-import { flagsToRawConfig, formatReplay, runReplay, runExport, resumeDebateCommand } from '@/cli.js';
+import { flagsToRawConfig, formatReplay, runReplay, runExport, resumeDebateCommand, buildObs, runPrune, pruneFlagsToPolicy, loadRedactionPolicyFile, formatStats, runStats } from '@/cli.js';
 import type { ConfigSnapshot, PersonaSnapshot } from '@/events/types.js';
 import type { DebateReplay } from '@/replay/reconstruct.js';
 
 const P = (name: string): PersonaSnapshot => ({ slug: name.toLowerCase(), version: 'v', name, genre: 'philosophy', context: 'c', principles: ['p'], prompt: `You are ${name}.` });
-const CONFIG: ConfigSnapshot = { max_rounds: 1, max_retries_per_turn: 1, turn_timeout_ms: 1000, max_turn_length: 4000, judge_enabled: true, model: { debater_a: 'm', debater_b: 'm', judge: 'm' } };
+const CONFIG: ConfigSnapshot = { max_rounds: 1, max_retries_per_turn: 1, turn_timeout_ms: 1000, max_turn_length: 4000, judge_enabled: true, judge_count: 1, genre_hints_enabled: false, strict_core_text_only: false, apply_modern_context: false, moderator_enabled: false, question_round_enabled: false, model: { debater_a: 'm', debater_b: 'm', judge: 'm', moderator: 'm' } };
 const RFD = JSON.stringify({ debater_a: { clash: 4, impact: 3, framework_integrity: 5 }, debater_b: { clash: 3, impact: 4, framework_integrity: 2 }, rationale: 'ok' });
 
 describe('flagsToRawConfig', () => {
@@ -29,6 +29,33 @@ describe('flagsToRawConfig', () => {
   });
 });
 
+describe('buildObs', () => {
+  it('returns a disabled sink (no-op) when --trace is absent', () => {
+    expect(buildObs({}).enabled).toBe(false);
+    expect(buildObs({ traceFile: '/tmp/x' }).enabled).toBe(false); // file alone is not enough
+  });
+
+  it('returns an enabled JSON-lines sink for stderr when only --trace is set', () => {
+    expect(buildObs({ trace: true }).enabled).toBe(true);
+  });
+
+  it('routes --trace-file to a file-writing sink that appends JSON lines', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'debate-trace-'));
+    try {
+      const path = join(dir, 'trace.jsonl');
+      const obs = buildObs({ trace: true, traceFile: path });
+      expect(obs.enabled).toBe(true);
+      obs.trace({ kind: 'debate_started', debate_id: 'd', topic: 't', genre: 'g' });
+      obs.trace({ kind: 'round_started', debate_id: 'd', round: 1 });
+      const written = readFileSync(path, 'utf-8').split('\n').filter(Boolean);
+      expect(written).toHaveLength(2);
+      expect((JSON.parse(written[0]!) as { kind: string }).kind).toBe('debate_started');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe('formatReplay', () => {
   it('shows the transcript, the state, and the RFD scores', () => {
     const replay: DebateReplay = {
@@ -36,6 +63,7 @@ describe('formatReplay', () => {
       turns: [{ role_key: 'debater_a', name: 'Socrates', round: 1, text: 'A' }],
       transcript: 'Socrates: A',
       result: { kind: 'rfd', rfd: { debater_a: { clash: 4, impact: 3, framework_integrity: 5 }, debater_b: { clash: 3, impact: 4, framework_integrity: 2 }, rationale: 'ok' } },
+      panel: [],
       usage_summary: null,
     };
     const out = formatReplay(replay);
@@ -48,9 +76,75 @@ describe('formatReplay', () => {
     const replay: DebateReplay = {
       debate_id: 'd1', topic: 'T', genre: 'philosophy', state: 'completed', turns: [], transcript: '',
       result: { kind: 'judge_failed', error_kind: 'parse_error', error_message: 'bad json' },
+      panel: [],
       usage_summary: null,
     };
     expect(formatReplay(replay)).toContain('parse_error');
+  });
+
+  it('reports the total cost when it is a number, and omits it when null', () => {
+    const base: DebateReplay = {
+      debate_id: 'd1', topic: 'T', genre: 'philosophy', state: 'completed', turns: [], transcript: '',
+      result: { kind: 'none' }, panel: [], usage_summary: null,
+    };
+    const withCost: DebateReplay = {
+      ...base,
+      usage_summary: {
+        total: { input_tokens: 30, output_tokens: 12, cost: 0.42 },
+        by_role: {
+          debater_a: { input_tokens: 10, output_tokens: 5, cost: 0.2 },
+          debater_b: { input_tokens: 12, output_tokens: 6, cost: 0.22 },
+          judge: { input_tokens: 8, output_tokens: 1, cost: 0 },
+          moderator: { input_tokens: 0, output_tokens: 0, cost: 0 },
+        },
+        llm_call_count: 3,
+      },
+    };
+    const shown = formatReplay(withCost);
+    expect(shown).toContain('3 calls');
+    expect(shown).toContain('$0.42 cost');
+
+    // A legacy pre-cost summary (or any non-numeric cost) drops the segment —
+    // the tracker itself always sums to a number, so this is the read-back guard.
+    const noCost: DebateReplay = {
+      ...withCost,
+      usage_summary: { ...withCost.usage_summary!, total: { input_tokens: 30, output_tokens: 12, cost: null } },
+    };
+    const hidden = formatReplay(noCost);
+    expect(hidden).toContain('30 in / 12 out tokens');
+    expect(hidden).not.toContain('cost');
+  });
+
+  it('surfaces the per-judge panel before the aggregate RFD (Phase 9b)', () => {
+    const replay: DebateReplay = {
+      debate_id: 'd1', topic: 'T', genre: 'philosophy', state: 'completed', turns: [], transcript: '',
+      result: { kind: 'rfd', rfd: { debater_a: { clash: 4, impact: 3, framework_integrity: 3 }, debater_b: { clash: 3, impact: 3, framework_integrity: 3 }, rationale: 'Judge 1: j1\n\nJudge 2: j2' } },
+      panel: [
+        { judge_index: 0, kind: 'recorded', rfd: { debater_a: { clash: 3, impact: 3, framework_integrity: 3 }, debater_b: { clash: 3, impact: 3, framework_integrity: 3 }, rationale: 'j1' } },
+        { judge_index: 1, kind: 'failed', error_kind: 'parse_error', error_message: 'bad json' },
+      ],
+      usage_summary: null,
+    };
+    const out = formatReplay(replay);
+    // Panel header + both judges, 1-based display index, before the aggregate RFD.
+    expect(out).toContain('panel — 2 judge(s):');
+    expect(out).toContain('judge 1:');
+    expect(out).toContain('judge 2: failed (parse_error): bad json');
+    expect(out.indexOf('panel —')).toBeLessThan(out.indexOf('RFD:'));
+    // The aggregate RFD still renders after the panel.
+    expect(out).toContain('rationale: Judge 1: j1');
+  });
+
+  it('renders no panel block when the panel is empty (judge_count=1 byte-identical to pre-9b)', () => {
+    const replay: DebateReplay = {
+      debate_id: 'd1', topic: 'T', genre: 'philosophy', state: 'completed', turns: [], transcript: '',
+      result: { kind: 'rfd', rfd: { debater_a: { clash: 4, impact: 3, framework_integrity: 5 }, debater_b: { clash: 3, impact: 4, framework_integrity: 2 }, rationale: 'ok' } },
+      panel: [],
+      usage_summary: null,
+    };
+    const out = formatReplay(replay);
+    expect(out).not.toContain('panel');
+    expect(out).toContain('RFD:');
   });
 });
 
@@ -92,6 +186,89 @@ describe('runReplay / runExport against a seeded file store', () => {
   });
 });
 
+describe('runExport --redact-file + loadRedactionPolicyFile', () => {
+  const SECRET = 'TOPSECRET-TOKEN';
+  let dir: string;
+  let dbPath: string;
+  let policyPath: string;
+
+  beforeEach(async () => {
+    dir = mkdtempSync(join(tmpdir(), 'debate-cli-redact-'));
+    dbPath = join(dir, 'debates.db');
+    policyPath = join(dir, 'policy.json');
+    writeFileSync(policyPath, JSON.stringify({ patterns: [{ match: SECRET }] }));
+    const store: SqliteStore = openStore(dbPath);
+    const port = new CannedLlm({
+      debater_a: [{ text: `leak ${SECRET} here` }],
+      debater_b: [{ text: 'clean' }],
+      judge: [{ text: JSON.stringify({ debater_a: { clash: 3, impact: 3, framework_integrity: 3 }, debater_b: { clash: 3, impact: 3, framework_integrity: 3 }, rationale: SECRET }) }],
+    });
+    await runDebate({
+      store, port, debateId: 'red-1', topic: `${SECRET} topic`, genre: 'philosophy', config: CONFIG,
+      personas: { debater_a: P('Socrates'), debater_b: P('Nietzsche') },
+      judgePrompt: { path: 'prompts/philosophy/judge.md', body: 'You are the judge.' },
+    });
+    store.close();
+  });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  it('masks the secret everywhere it appears in the export', () => {
+    const out = runExport(dbPath, 'red-1', policyPath);
+    expect(out).not.toContain(SECRET);
+    expect(out).toContain('[REDACTED]');
+  });
+
+  it('without a policy path the secret is still present (off by default)', () => {
+    expect(runExport(dbPath, 'red-1')).toContain(SECRET);
+  });
+
+  it('throws on a missing policy file', () => {
+    expect(() => runExport(dbPath, 'red-1', join(dir, 'nope.json'))).toThrow();
+  });
+
+  it('throws on a malformed policy file', () => {
+    const bad = join(dir, 'bad.json');
+    writeFileSync(bad, JSON.stringify({ patterns: [{ match: '' }] }));
+    expect(() => runExport(dbPath, 'red-1', bad)).toThrow();
+  });
+
+  it('loadRedactionPolicyFile parses a valid file into a policy', () => {
+    expect(loadRedactionPolicyFile(policyPath)).toEqual({
+      patterns: [{ match: SECRET }],
+    });
+  });
+});
+
+describe('buildObs --redact-file', () => {
+  it('masks the trace topic when --trace and --redact-file are both set', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'debate-trace-redact-'));
+    try {
+      const path = join(dir, 'trace.jsonl');
+      const policyPath = join(dir, 'policy.json');
+      writeFileSync(policyPath, JSON.stringify({ patterns: [{ match: 'secret' }] }));
+      const obs = buildObs({ trace: true, traceFile: path, redactFile: policyPath });
+      expect(obs.enabled).toBe(true);
+      obs.trace({ kind: 'debate_started', debate_id: 'd', topic: 'a secret topic', genre: 'g' });
+      const written = readFileSync(path, 'utf-8').split('\n').filter(Boolean);
+      const rec = JSON.parse(written[0]!) as { topic: string };
+      expect(rec.topic).toBe('a [REDACTED] topic');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('--redact-file without --trace stays disabled (file alone is not enough)', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'debate-trace-redact2-'));
+    try {
+      const policyPath = join(dir, 'policy.json');
+      writeFileSync(policyPath, JSON.stringify({ patterns: [{ match: 'x' }] }));
+      expect(buildObs({ redactFile: policyPath }).enabled).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe('resumeDebateCommand', () => {
   let dir: string;
 
@@ -104,5 +281,175 @@ describe('resumeDebateCommand', () => {
   it('resumeDebateCommand refuses an unknown debate id', async () => {
     const db = join(dir, 'resume.sqlite');
     await expect(resumeDebateCommand({ id: 'does-not-exist', db })).rejects.toThrow();
+  });
+});
+
+describe('pruneFlagsToPolicy', () => {
+  it('maps the provided string knobs, coercing to numbers', () => {
+    expect(pruneFlagsToPolicy({ maxAgeMs: '1000', maxCount: '2' })).toEqual({
+      max_age_ms: 1000,
+      max_count: 2,
+    });
+  });
+
+  it('omits unset knobs', () => {
+    expect(pruneFlagsToPolicy({})).toEqual({});
+  });
+});
+
+describe('runPrune against a seeded multi-debate file store', () => {
+  let dir: string;
+  let dbPath: string;
+
+  beforeEach(async () => {
+    dir = mkdtempSync(join(tmpdir(), 'debate-cli-prune-'));
+    dbPath = join(dir, 'debates.db');
+    // Seed three debates with spaced created_at so retention ordering is stable.
+    const ids = ['old', 'mid', 'new'];
+    for (const id of ids) {
+      const store: SqliteStore = openStore(dbPath);
+      const port = new CannedLlm({ debater_a: [{ text: 'A.' }], debater_b: [{ text: 'B.' }], judge: [{ text: RFD }] });
+      await runDebate({
+        store, port, debateId: id, topic: 'T', genre: 'philosophy', config: CONFIG,
+        personas: { debater_a: P('Socrates'), debater_b: P('Nietzsche') },
+        judgePrompt: { path: 'prompts/philosophy/judge.md', body: 'You are the judge.' },
+      });
+      store.close();
+      await new Promise((r) => setTimeout(r, 10));
+    }
+  });
+
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  it('--max-count 1 leaves only the newest debate and prunes the rest', () => {
+    const now = Date.now();
+    const { planned, pruned } = runPrune(dbPath, { max_count: 1 }, now, false);
+    expect(planned).toEqual(pruned);
+    expect(pruned).toHaveLength(2);
+    expect(pruned).not.toContain('new'); // newest kept
+    // A pruned debate is gone — export now throws.
+    expect(() => runExport(dbPath, pruned[0]!)).toThrow();
+  });
+
+  it('--dry-run plans but deletes nothing (a planned id still exports)', () => {
+    const { planned, pruned } = runPrune(dbPath, { max_count: 1 }, Date.now(), true);
+    expect(planned).toHaveLength(2);
+    expect(pruned).toEqual([]);
+    // Nothing deleted: all three still export cleanly.
+    expect(() => runExport(dbPath, 'old')).not.toThrow();
+    expect(() => runExport(dbPath, 'new')).not.toThrow();
+  });
+
+  it('refuses to run with no policy knob (no wipe)', () => {
+    expect(() => runPrune(dbPath, {}, Date.now(), false)).toThrow(/max-age-ms or --max-count/);
+    expect(() => runPrune(dbPath, {}, Date.now(), true)).toThrow(/max-age-ms or --max-count/);
+  });
+});
+
+describe('formatStats', () => {
+  it('renders a populated rollup with counts, wins, mean KPI, and totals', () => {
+    const out = formatStats({
+      debates: 3,
+      by_state: { pending: 0, running: 0, completed: 2, aborted: 1, failed: 0 },
+      adjudicated: 2,
+      judge_failed: 0,
+      wins: { debater_a: 1, debater_b: 1, draw: 0 },
+      mean_kpi: {
+        debater_a: { clash: 3, impact: 2.5, framework_integrity: 3.5 },
+        debater_b: { clash: 4, impact: 4.5, framework_integrity: 3.5 },
+      },
+      accepted_turns: 7,
+      total_cost: 0.5,
+      total_input_tokens: 300,
+      total_output_tokens: 110,
+      total_llm_calls: 9,
+    });
+    expect(out).toContain('stats — 3 debate');
+    expect(out).toContain('completed=2 aborted=1');
+    expect(out).toContain('wins: debater_a=1 debater_b=1 draw=0');
+    expect(out).toContain('mean KPI');
+    expect(out).toContain('$0.50 cost');
+  });
+
+  it('notes "none adjudicated" when mean_kpi is null', () => {
+    const out = formatStats({
+      debates: 0,
+      by_state: { pending: 0, running: 0, completed: 0, aborted: 0, failed: 0 },
+      adjudicated: 0,
+      judge_failed: 0,
+      wins: { debater_a: 0, debater_b: 0, draw: 0 },
+      mean_kpi: null,
+      accepted_turns: 0,
+      total_cost: 0,
+      total_input_tokens: 0,
+      total_output_tokens: 0,
+      total_llm_calls: 0,
+    });
+    expect(out).toContain('none adjudicated');
+    expect(out).toContain('$0 cost');
+  });
+});
+
+describe('runStats against a seeded multi-debate file store', () => {
+  let dir: string;
+  let dbPath: string;
+
+  beforeEach(async () => {
+    dir = mkdtempSync(join(tmpdir(), 'debate-cli-stats-'));
+    dbPath = join(dir, 'debates.db');
+    // Two adjudicated debates with different scripted RFDs (a-wins, b-wins),
+    // plus one judge-disabled debate (no RFD). created_at spaced for stable order.
+    const rfdA = JSON.stringify({ debater_a: { clash: 5, impact: 5, framework_integrity: 5 }, debater_b: { clash: 1, impact: 1, framework_integrity: 1 }, rationale: 'a' });
+    const rfdB = JSON.stringify({ debater_a: { clash: 1, impact: 1, framework_integrity: 1 }, debater_b: { clash: 5, impact: 5, framework_integrity: 5 }, rationale: 'b' });
+    const seed: Array<{ id: string; rfd: string | null }> = [
+      { id: 'a-win', rfd: rfdA },
+      { id: 'b-win', rfd: rfdB },
+      { id: 'no-judge', rfd: null },
+    ];
+    for (const { id, rfd } of seed) {
+      const store: SqliteStore = openStore(dbPath);
+      const judgeScript = rfd === null ? [] : [{ text: rfd }];
+      const port = new CannedLlm({ debater_a: [{ text: 'A.' }], debater_b: [{ text: 'B.' }], judge: judgeScript });
+      const config: ConfigSnapshot = rfd === null ? { ...CONFIG, judge_enabled: false } : CONFIG;
+      await runDebate({
+        store, port, debateId: id, topic: 'T', genre: 'philosophy', config,
+        personas: { debater_a: P('Socrates'), debater_b: P('Nietzsche') },
+        judgePrompt: { path: 'prompts/philosophy/judge.md', body: 'You are the judge.' },
+      });
+      store.close();
+      await new Promise((r) => setTimeout(r, 10));
+    }
+  });
+
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  it('prints a human rollup over all three debates', () => {
+    const out = runStats(dbPath);
+    expect(out).toContain('stats — 3 debate');
+    expect(out).toContain('completed=3');
+    expect(out).toContain('adjudicated: 2');
+    expect(out).toContain('wins: debater_a=1 debater_b=1 draw=0');
+  });
+
+  it('--json round-trips the same structured Stats', () => {
+    const parsed = JSON.parse(runStats(dbPath, { json: true })) as { debates: number; wins: { debater_a: number; debater_b: number; draw: number }; adjudicated: number; mean_kpi: unknown };
+    expect(parsed.debates).toBe(3);
+    expect(parsed.adjudicated).toBe(2);
+    expect(parsed.wins).toEqual({ debater_a: 1, debater_b: 1, draw: 0 });
+    expect(parsed.mean_kpi).not.toBeNull();
+  });
+
+  it('is read-only: every debate still exports after stats runs', () => {
+    runStats(dbPath);
+    for (const id of ['a-win', 'b-win', 'no-judge']) {
+      expect(() => runExport(dbPath, id)).not.toThrow();
+    }
+  });
+
+  it('rolls up an empty store to zero debates', () => {
+    const empty = join(dir, 'empty.db');
+    const out = runStats(empty);
+    expect(out).toContain('stats — 0 debate');
+    expect(out).toContain('none adjudicated');
   });
 });

@@ -1,0 +1,33 @@
+[
+  {},
+  {
+    "judge_index": -1,
+    "error_kind": "parse_error",
+    "error_message": "negative judge_index",
+    "usage": { "input_tokens": 1, "output_tokens": 1, "cost": null }
+  },
+  {
+    "judge_index": 0,
+    "error_kind": "not_a_real_kind",
+    "error_message": "unknown error_kind",
+    "usage": { "input_tokens": 1, "output_tokens": 1, "cost": null }
+  },
+  {
+    "judge_index": 0,
+    "error_kind": "parse_error",
+    "error_message": "",
+    "usage": { "input_tokens": 1, "output_tokens": 1, "cost": null }
+  },
+  {
+    "judge_index": 0,
+    "error_kind": "parse_error",
+    "error_message": "missing usage"
+  },
+  {
+    "judge_index": 0,
+    "error_kind": "parse_error",
+    "error_message": "extra field",
+    "usage": { "input_tokens": 1, "output_tokens": 1, "cost": null },
+    "rfd": { "debater_a": { "clash": 1, "impact": 1, "framework_integrity": 1 }, "debater_b": { "clash": 1, "impact": 1, "framework_integrity": 1 }, "rationale": "x" }
+  }
+]

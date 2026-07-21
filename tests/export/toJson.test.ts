@@ -3,10 +3,11 @@ import { openStore, type SqliteStore } from '@/store/sqlite.js';
 import { runDebate } from '@/protocol/engine.js';
 import { CannedLlm } from '@/llm/canned.js';
 import { buildExport, exportDebate, toJson } from '@/export/toJson.js';
+import type { RedactionPolicy } from '@/protocol/redaction.js';
 import type { ConfigSnapshot, PersonaSnapshot } from '@/events/types.js';
 
 const P = (name: string): PersonaSnapshot => ({ slug: name.toLowerCase(), version: 'v', name, genre: 'philosophy', context: 'c', principles: ['p'], prompt: `You are ${name}.` });
-const CONFIG: ConfigSnapshot = { max_rounds: 1, max_retries_per_turn: 1, turn_timeout_ms: 1000, max_turn_length: 4000, judge_enabled: true, model: { debater_a: 'm', debater_b: 'm', judge: 'm' } };
+const CONFIG: ConfigSnapshot = { max_rounds: 1, max_retries_per_turn: 1, turn_timeout_ms: 1000, max_turn_length: 4000, judge_enabled: true, judge_count: 1, genre_hints_enabled: false, strict_core_text_only: false, apply_modern_context: false, moderator_enabled: false, question_round_enabled: false, model: { debater_a: 'm', debater_b: 'm', judge: 'm', moderator: 'm' } };
 const RFD = JSON.stringify({ debater_a: { clash: 3, impact: 3, framework_integrity: 3 }, debater_b: { clash: 3, impact: 3, framework_integrity: 3 }, rationale: 'ok' });
 
 async function seed(store: SqliteStore): Promise<void> {
@@ -58,5 +59,107 @@ describe('exportDebate + toJson', () => {
 
   it('the exported state matches the store state (event-sourced)', () => {
     expect(exportDebate(store, 'd1').state).toBe(store.readState('d1'));
+  });
+});
+
+describe('redacted export', () => {
+  const SECRET = 'TOPSECRET-TOKEN';
+  const POLICY: RedactionPolicy = { patterns: [{ match: SECRET }] };
+  let store: SqliteStore;
+
+  beforeEach(async () => {
+    store = openStore(':memory:');
+    // The secret token is placed in the topic, a debater turn, and the rationale.
+    const port = new CannedLlm({
+      debater_a: [{ text: `argue about ${SECRET} please` }],
+      debater_b: [{ text: 'B' }],
+      judge: [
+        {
+          text: JSON.stringify({
+            debater_a: { clash: 3, impact: 3, framework_integrity: 3 },
+            debater_b: { clash: 3, impact: 3, framework_integrity: 3 },
+            rationale: `because ${SECRET}`,
+          }),
+        },
+      ],
+    });
+    await runDebate({
+      store,
+      port,
+      debateId: 'd1',
+      topic: `the ${SECRET} topic`,
+      genre: 'philosophy',
+      config: CONFIG,
+      personas: { debater_a: P('Socrates'), debater_b: P('Nietzsche') },
+      judgePrompt: { path: 'prompts/philosophy/judge.md', body: 'You are the judge.' },
+    });
+  });
+  afterEach(() => store.close());
+
+  it('masks topic, turn text, and rationale — the secret is absent from the export', () => {
+    const json = toJson(exportDebate(store, 'd1', POLICY));
+    expect(json).not.toContain(SECRET);
+    expect(json).toContain('[REDACTED]');
+  });
+
+  it('never mutates the stored stream — readStream still has the plaintext', () => {
+    exportDebate(store, 'd1', POLICY);
+    const stream = JSON.stringify(store.readStream('d1'));
+    expect(stream).toContain(SECRET);
+  });
+
+  it('no-policy export is byte-identical to the unredacted path', () => {
+    expect(toJson(exportDebate(store, 'd1'))).toBe(toJson(exportDebate(store, 'd1', undefined)));
+  });
+
+  it('masking cannot perturb derived state', () => {
+    expect(exportDebate(store, 'd1', POLICY).state).toBe(exportDebate(store, 'd1').state);
+  });
+
+  it('buildExport masks a raw event list without touching the input', () => {
+    const events = store.readStream('d1');
+    const before = JSON.stringify(events);
+    buildExport('d1', events, POLICY);
+    expect(JSON.stringify(events)).toBe(before); // input untouched
+  });
+});
+
+describe('multi-judge export (Phase 9b)', () => {
+  let store: SqliteStore;
+  beforeEach(async () => {
+    store = openStore(':memory:');
+    // A 3-judge panel: each judge result becomes a judge_result_recorded event,
+    // then one aggregate final_result_recorded. Export carries all of them.
+    const port = new CannedLlm({
+      debater_a: [{ text: 'A' }],
+      debater_b: [{ text: 'B' }],
+      judge: [
+        { text: JSON.stringify({ debater_a: { clash: 3, impact: 3, framework_integrity: 3 }, debater_b: { clash: 3, impact: 3, framework_integrity: 3 }, rationale: 'j1' }) },
+        { text: JSON.stringify({ debater_a: { clash: 4, impact: 3, framework_integrity: 3 }, debater_b: { clash: 3, impact: 3, framework_integrity: 3 }, rationale: 'j2' }) },
+        { text: JSON.stringify({ debater_a: { clash: 5, impact: 3, framework_integrity: 3 }, debater_b: { clash: 3, impact: 3, framework_integrity: 3 }, rationale: 'j3' }) },
+      ],
+    });
+    await runDebate({
+      store, port, debateId: 'd1', topic: 'T', genre: 'philosophy', config: { ...CONFIG, judge_count: 3 },
+      personas: { debater_a: P('Socrates'), debater_b: P('Nietzsche') },
+      judgePrompt: { path: 'prompts/philosophy/judge.md', body: 'You are the judge.' },
+    });
+  });
+  afterEach(() => store.close());
+
+  it('carries the per-judge events and the aggregate in sequence', () => {
+    const exp = exportDebate(store, 'd1');
+    const perJudge = exp.events.filter((e) => e.event_type === 'judge_result_recorded');
+    expect(perJudge).toHaveLength(3);
+    expect(perJudge.map((e) => (e.payload as { judge_index: number }).judge_index)).toEqual([0, 1, 2]);
+    expect(exp.events.filter((e) => e.event_type === 'final_result_recorded')).toHaveLength(1);
+    // Per-judge events precede the aggregate (sequence-correct).
+    const lastPerJudge = perJudge.at(-1)!.sequence_number;
+    const aggregate = exp.events.find((e) => e.event_type === 'final_result_recorded')!.sequence_number;
+    expect(lastPerJudge).toBeLessThan(aggregate);
+  });
+
+  it('is byte-stable: re-exporting the panel debate is identical', () => {
+    expect(toJson(exportDebate(store, 'd1'))).toBe(toJson(exportDebate(store, 'd1')));
   });
 });

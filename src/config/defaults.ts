@@ -8,6 +8,8 @@ export interface ModelConfig {
   debater_a: string;
   debater_b: string;
   judge: string;
+  /** Model for the optional moderator LLM judgment calls (Phase 8). */
+  moderator: string;
 }
 
 /** A raw, user-supplied config: every field optional, filled from defaults. */
@@ -17,6 +19,31 @@ export interface RawConfig {
   turn_timeout_ms?: number;
   max_turn_length?: number;
   judge_enabled?: boolean;
+  /** Opt-in (Phase 9): number of judges on the panel. `1` (the default) is the
+   *  pre-Phase-9 single judge — byte-identical stream (one call, one
+   *  final_result_recorded.rfd, no per-judge events). `>1` runs N judges whose
+   *  per-judge RFDs (`judge_result_recorded` / `judge_result_failed`) are
+   *  aggregated into the single `final_result_recorded.rfd`. Inert without
+   *  `judge_enabled`. */
+  judge_count?: number;
+  /** Opt-in (Phase 8): enable the moderator LLM judgment layer. When true the
+   *  engine makes a moderator call after each accepted turn to detect stalls.
+   *  Off by default → no moderator call, byte-identical stream. */
+  moderator_enabled?: boolean;
+  /** Opt-in (Phase 8b): after a detected stall (requires moderator_enabled), the
+   *  moderator authors a curveball question → a curveball_injected event. Off by
+   *  default → no curveball call, byte-identical stream. Inert without
+   *  moderator_enabled (no stalls are ever detected). */
+  question_round_enabled?: boolean;
+  /** Opt-in (Phase 6): append the per-genre hint to the debater + judge system
+   *  prompts. Off by default, so prompts are byte-identical to the pre-flag run. */
+  genre_hints_enabled?: boolean;
+  /** Opt-in (Phase 7): append the strict-core-text instruction to the debater +
+   *  judge system prompts. Off by default → byte-identical to the pre-flag run. */
+  strict_core_text_only?: boolean;
+  /** Opt-in (Phase 7): append the modern-context instruction to the debater +
+   *  judge system prompts. Off by default → byte-identical to the pre-flag run. */
+  apply_modern_context?: boolean;
   model?: Partial<ModelConfig>;
 }
 
@@ -32,9 +59,16 @@ export const CONFIG_DEFAULTS: ConfigSnapshot = {
   turn_timeout_ms: 60_000,
   max_turn_length: 4_000,
   judge_enabled: true,
+  judge_count: 1,
+  moderator_enabled: false,
+  question_round_enabled: false,
+  genre_hints_enabled: false,
+  strict_core_text_only: false,
+  apply_modern_context: false,
   model: {
     debater_a: DEFAULT_MODEL,
     debater_b: DEFAULT_MODEL,
     judge: DEFAULT_MODEL,
+    moderator: DEFAULT_MODEL,
   },
 };

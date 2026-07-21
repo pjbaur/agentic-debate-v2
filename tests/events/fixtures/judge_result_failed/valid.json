@@ -1,0 +1,14 @@
+[
+  {
+    "judge_index": 0,
+    "error_kind": "parse_error",
+    "error_message": "Unexpected token < in JSON at position 0",
+    "usage": { "input_tokens": 80, "output_tokens": 10, "cost": 0.01 }
+  },
+  {
+    "judge_index": 1,
+    "error_kind": "validation_error",
+    "error_message": "/rfd/debater_a/clash must be <= 5",
+    "usage": { "input_tokens": 70, "output_tokens": 5, "cost": null }
+  }
+]

@@ -18,13 +18,20 @@ const STARTED: DebateEvent<'debate_started'> = {
       turn_timeout_ms: 1000,
       max_turn_length: 100,
       judge_enabled: true,
-      model: { debater_a: 'm', debater_b: 'm', judge: 'm' },
+      judge_count: 1,
+      genre_hints_enabled: false,
+      strict_core_text_only: false,
+      apply_modern_context: false,
+      moderator_enabled: false,
+      question_round_enabled: false,
+      model: { debater_a: 'm', debater_b: 'm', judge: 'm', moderator: 'm' },
     },
     personas: {
       debater_a: { slug: 's', version: 'v', name: 'S', genre: 'philosophy', context: 'c', principles: ['p'], prompt: 'p' },
       debater_b: { slug: 'n', version: 'v', name: 'N', genre: 'philosophy', context: 'c', principles: ['p'], prompt: 'p' },
     },
     judge_prompt: { path: 'prompts/philosophy/judge.md', body: 'You are the judge.' },
+    genre_hints: null,
   },
 };
 
@@ -65,7 +72,7 @@ describe('persistEvent', () => {
   it('moves to a terminal state on a terminal event', () => {
     const state = persistEvent(store, 'running', {
       debate_id: 'd1', event_type: 'debate_completed', actor_type: 'engine', actor_id: null,
-      payload: { usage_summary: { total: { input_tokens: 0, output_tokens: 0 }, by_role: { debater_a: { input_tokens: 0, output_tokens: 0 }, debater_b: { input_tokens: 0, output_tokens: 0 }, judge: { input_tokens: 0, output_tokens: 0 } }, llm_call_count: 0 } },
+      payload: { usage_summary: { total: { input_tokens: 0, output_tokens: 0, cost: 0 }, by_role: { debater_a: { input_tokens: 0, output_tokens: 0, cost: 0 }, debater_b: { input_tokens: 0, output_tokens: 0, cost: 0 }, judge: { input_tokens: 0, output_tokens: 0, cost: 0 }, moderator: { input_tokens: 0, output_tokens: 0, cost: 0 } }, llm_call_count: 0 } },
     });
     expect(state).toBe('completed');
     expect(store.readState('d1')).toBe('completed');
@@ -75,12 +82,12 @@ describe('persistEvent', () => {
     // A turn_accepted from a terminal state must not persist.
     persistEvent(store, 'running', {
       debate_id: 'd1', event_type: 'debate_completed', actor_type: 'engine', actor_id: null,
-      payload: { usage_summary: { total: { input_tokens: 0, output_tokens: 0 }, by_role: { debater_a: { input_tokens: 0, output_tokens: 0 }, debater_b: { input_tokens: 0, output_tokens: 0 }, judge: { input_tokens: 0, output_tokens: 0 } }, llm_call_count: 0 } },
+      payload: { usage_summary: { total: { input_tokens: 0, output_tokens: 0, cost: 0 }, by_role: { debater_a: { input_tokens: 0, output_tokens: 0, cost: 0 }, debater_b: { input_tokens: 0, output_tokens: 0, cost: 0 }, judge: { input_tokens: 0, output_tokens: 0, cost: 0 }, moderator: { input_tokens: 0, output_tokens: 0, cost: 0 } }, llm_call_count: 0 } },
     });
     const before = store.readStream('d1').length;
     expect(() => persistEvent(store, 'completed', {
       debate_id: 'd1', event_type: 'turn_accepted', actor_type: 'debater', actor_id: 'debater_a',
-      payload: { role_key: 'debater_a', round: 1, text: 't', usage: { input_tokens: 0, output_tokens: 0 } },
+      payload: { role_key: 'debater_a', round: 1, text: 't', usage: { input_tokens: 0, output_tokens: 0, cost: 0 } },
     })).toThrow(IllegalTransitionError);
     expect(store.readStream('d1')).toHaveLength(before);
   });

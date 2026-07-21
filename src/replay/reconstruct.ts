@@ -4,6 +4,8 @@ import type {
   DebateStartedPayload,
   FinalResultRecordedPayload,
   JudgeEvaluationFailedPayload,
+  JudgeResultFailedPayload,
+  JudgeResultRecordedPayload,
   Rfd,
   TurnAcceptedPayload,
 } from '../events/types.js';
@@ -25,6 +27,28 @@ export type ReplayResult =
   | { kind: 'judge_failed'; error_kind: JudgeErrorKind; error_message: string }
   | { kind: 'none' };
 
+/**
+ * One panel judge's adjudication, surfaced for the operator (Phase 9b). The
+ * per-judge events (`judge_result_recorded` / `judge_result_failed`) are
+ * adjudication detail that 9a left queryable only in the raw stream; 9b lifts
+ * them into this read-side view so `replay` can show how the panel voted
+ * alongside the aggregate `result`. Empty at `judge_count === 1` (no per-judge
+ * events are emitted), so the default debate's replay is byte-identical to
+ * pre-9b. Never enters a debater/judge context — this is the operator view only.
+ */
+export interface PanelJudgeRecorded {
+  judge_index: number;
+  kind: 'recorded';
+  rfd: Rfd;
+}
+export interface PanelJudgeFailed {
+  judge_index: number;
+  kind: 'failed';
+  error_kind: JudgeErrorKind;
+  error_message: string;
+}
+export type PanelJudge = PanelJudgeRecorded | PanelJudgeFailed;
+
 export interface DebateReplay {
   debate_id: string;
   topic: string;
@@ -33,6 +57,8 @@ export interface DebateReplay {
   turns: ReplayTurn[];
   transcript: string;
   result: ReplayResult;
+  /** Per-judge panel results in stream order; empty unless `judge_count > 1`. */
+  panel: PanelJudge[];
   usage_summary: UsageSummary | null;
 }
 
@@ -86,10 +112,13 @@ const TERMINAL_EVENT_TYPES: ReadonlySet<string> = new Set([
 /**
  * Reconstruct a debate's transcript and result from its event stream. Pure and
  * read-only: it takes the ordered StoredEvent[] and returns a view. The
- * transcript comes from buildJudgeContext — the same accepted-turns-only
- * function the debaters and judge saw — so a replay can never show more than
- * the debate did, and acceptance #4's "identical transcript" is a shared-code
- * fact rather than a re-implementation that could drift.
+ * transcript comes from buildJudgeContext — the judge's accepted-turns-only
+ * view — so a replay can never show more than the judge's record, and
+ * acceptance #4's "identical transcript" is a shared-code fact rather than a
+ * re-implementation that could drift. (Phase 8c widened the *debater* view to
+ * also surface moderator curveballs via buildDebaterContext; replay
+ * intentionally stays on the stricter judge view. Moderator interventions
+ * remain in the raw event stream for direct query.)
  */
 export function reconstruct(events: StoredEvent[]): DebateReplay {
   const started = events.find((e) => e.event_type === 'debate_started');
@@ -126,6 +155,21 @@ export function reconstruct(events: StoredEvent[]): DebateReplay {
     ? (terminal.payload as { usage_summary: UsageSummary }).usage_summary
     : null;
 
+  // Phase 9b: lift the per-judge panel events into a read-side view. The stream
+  // is sequence-ordered, so the filter preserves panel order (judge 0, 1, …).
+  // Empty at judge_count === 1 — the fast path emits no per-judge events — so a
+  // default debate's replay carries an empty panel (byte-identical to pre-9b).
+  const panel: PanelJudge[] = events
+    .filter((e) => e.event_type === 'judge_result_recorded' || e.event_type === 'judge_result_failed')
+    .map((e): PanelJudge => {
+      if (e.event_type === 'judge_result_recorded') {
+        const p = e.payload as JudgeResultRecordedPayload;
+        return { judge_index: p.judge_index, kind: 'recorded', rfd: p.rfd };
+      }
+      const p = e.payload as JudgeResultFailedPayload;
+      return { judge_index: p.judge_index, kind: 'failed', error_kind: p.error_kind, error_message: p.error_message };
+    });
+
   return {
     debate_id: started.debate_id,
     topic: startPayload.topic,
@@ -134,6 +178,7 @@ export function reconstruct(events: StoredEvent[]): DebateReplay {
     turns,
     transcript,
     result,
+    panel,
     usage_summary,
   };
 }

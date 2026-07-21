@@ -1,0 +1,43 @@
+[
+  {},
+  {
+    "judge_index": -1,
+    "rfd": {
+      "debater_a": { "clash": 4, "impact": 3, "framework_integrity": 5 },
+      "debater_b": { "clash": 3, "impact": 4, "framework_integrity": 2 },
+      "rationale": "negative judge_index"
+    },
+    "usage": { "input_tokens": 1, "output_tokens": 1, "cost": null }
+  },
+  {
+    "judge_index": 0,
+    "rfd": {
+      "debater_a": { "clash": 0, "impact": 3, "framework_integrity": 5 },
+      "debater_b": { "clash": 3, "impact": 4, "framework_integrity": 2 },
+      "rationale": "kpi below range"
+    },
+    "usage": { "input_tokens": 1, "output_tokens": 1, "cost": null }
+  },
+  {
+    "judge_index": 0,
+    "rfd": {
+      "debater_a": { "clash": 4, "impact": 3, "framework_integrity": 5 },
+      "debater_b": { "clash": 3, "impact": 4, "framework_integrity": 2 },
+      "rationale": "blank rationale",
+      "winner": "debater_a"
+    },
+    "usage": { "input_tokens": 1, "output_tokens": 1, "cost": null }
+  },
+  {
+    "judge_index": 0,
+    "usage": { "input_tokens": 1, "output_tokens": 1, "cost": null }
+  },
+  {
+    "judge_index": 0,
+    "rfd": {
+      "debater_a": { "clash": 4, "impact": 3, "framework_integrity": 5 },
+      "debater_b": { "clash": 3, "impact": 4, "framework_integrity": 2 },
+      "rationale": "missing usage"
+    }
+  }
+]

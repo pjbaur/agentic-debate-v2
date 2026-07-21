@@ -22,7 +22,7 @@ describe('model', () => {
     );
   });
   it('rejects an unknown model role', () => {
-    expect(() => validateConfig({ model: { moderator: 'x' } as object })).toThrow(
+    expect(() => validateConfig({ model: { audience: 'x' } as object })).toThrow(
       ConfigValidationError,
     );
   });

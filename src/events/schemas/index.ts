@@ -26,6 +26,11 @@ export const DebateStartedSchema = Type.Object(
       { path: Type.String({ minLength: 1 }), body: Type.String({ minLength: 1 }) },
       closed,
     ),
+    /** The per-genre hint body snapshotted when `genre_hints_enabled` was on at
+     *  start (Phase 6); `null` when the flag was off. Mirrors `judge_prompt`:
+     *  a later edit to `prompts/<genre>/hints.md` cannot change what a past or
+     *  resumed debate saw. */
+    genre_hints: Type.Union([Type.String({ minLength: 1 }), Type.Null()]),
   },
   closed,
 );
@@ -67,6 +72,85 @@ export const RoundCompletedSchema = Type.Object(
   closed,
 );
 
+/**
+ * A moderator stall-detection judgment that found the exchange stalled (Phase 8a,
+ * `moderator_enabled`). Authored by the engine (`actor_type='engine'`,
+ * `actor_id=null`) — the moderator is the engine wearing a judgment hat, not an
+ * actor. `role_key`/`round` identify the turn that triggered detection; `usage`
+ * is the moderator call's cost (reconstructable on resume, like `turn_accepted`).
+ * A `running → running` data event: it carries information without moving the
+ * lifecycle, and it never reaches a debater/judge context (visibility intact).
+ */
+export const StallDetectedSchema = Type.Object(
+  {
+    role_key: DebaterRoleKeySchema,
+    round: Type.Integer({ minimum: 1 }),
+    rationale: Type.String({ minLength: 1 }),
+    usage: UsageSchema,
+  },
+  closed,
+);
+
+/**
+ * A moderator-authored curveball injected after a stall (Phase 8b,
+ * `question_round_enabled` + a detected stall). Authored by the engine
+ * (`actor_type='engine'`, `actor_id=null`) — the moderator acting on its own
+ * stall judgment, still not an actor. `role_key`/`round` identify the stalled
+ * speaker the curveball targets; `question` is the reframing prompt; `usage` is
+ * the authoring call's cost. A `running → running` data event: the engine still
+ * owns turn order, so it carries information without moving the lifecycle. In
+ * 8b it is engine-internal — never appended to a debater/judge context (the
+ * deliberate visibility change is 8c).
+ */
+export const CurveballInjectedSchema = Type.Object(
+  {
+    role_key: DebaterRoleKeySchema,
+    round: Type.Integer({ minimum: 1 }),
+    question: Type.String({ minLength: 1 }),
+    rationale: Type.String({ minLength: 1 }),
+    usage: UsageSchema,
+  },
+  closed,
+);
+
+/**
+ * One panel judge's successful RFD (Phase 9a, `judge_count > 1`). Authored by
+ * `actor_type='judge'`, `actor_id='judge'`. `judge_index` is the judge's
+ * 0-based position in the panel (0..judge_count-1); `rfd` is its raw scores;
+ * `usage` is the call's cost (reconstructable on resume, like `turn_accepted`).
+ * A `running → running` data event: the engine still owns the judge phase, and
+ * the AGGREGATE that completes adjudication is carried by `final_result_recorded`.
+ * At `judge_count === 1` the engine takes a byte-identical fast path and emits
+ * NO per-judge event — only the aggregate.
+ */
+export const JudgeResultRecordedSchema = Type.Object(
+  {
+    judge_index: Type.Integer({ minimum: 0 }),
+    rfd: RfdSchema,
+    usage: UsageSchema,
+  },
+  closed,
+);
+
+/**
+ * One panel judge's parse/validation failure (Phase 9a, `judge_count > 1`).
+ * Authored by `actor_type='judge'`, `actor_id='judge'`. A failed judge is
+ * non-fatal: the panel continues and the aggregate folds only the successful
+ * judges; only when ALL N judges fail does the engine emit a single
+ * `judge_evaluation_failed` (acceptance #11 preserved). Carries `usage` so a
+ * failed judge's cost is recoverable on resume (unlike the aggregate
+ * `judge_evaluation_failed`, which carries none).
+ */
+export const JudgeResultFailedSchema = Type.Object(
+  {
+    judge_index: Type.Integer({ minimum: 0 }),
+    error_kind: JudgeErrorKindSchema,
+    error_message: Type.String({ minLength: 1 }),
+    usage: UsageSchema,
+  },
+  closed,
+);
+
 export const FinalResultRecordedSchema = Type.Object({ rfd: RfdSchema }, closed);
 
 export const JudgeEvaluationFailedSchema = Type.Object(
@@ -85,6 +169,7 @@ const UsageSummarySchema = Type.Object(
         debater_a: UsageSchema,
         debater_b: UsageSchema,
         judge: UsageSchema,
+        moderator: UsageSchema,
       },
       closed,
     ),
@@ -129,6 +214,10 @@ export const EVENT_PAYLOAD_SCHEMAS: Record<EventType, TSchema> = {
   turn_accepted: TurnAcceptedSchema,
   turn_rejected: TurnRejectedSchema,
   round_completed: RoundCompletedSchema,
+  stall_detected: StallDetectedSchema,
+  curveball_injected: CurveballInjectedSchema,
+  judge_result_recorded: JudgeResultRecordedSchema,
+  judge_result_failed: JudgeResultFailedSchema,
   final_result_recorded: FinalResultRecordedSchema,
   judge_evaluation_failed: JudgeEvaluationFailedSchema,
   debate_completed: DebateCompletedSchema,

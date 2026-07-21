@@ -1,0 +1,46 @@
+[
+  {},
+  {
+    "role_key": "debater_a",
+    "round": 1,
+    "question": "extra field rejected",
+    "rationale": "rationale",
+    "usage": { "input_tokens": 1, "output_tokens": 1, "cost": 0 },
+    "extra": true
+  },
+  {
+    "role_key": "judge",
+    "round": 1,
+    "question": "judge is not a debater role key",
+    "rationale": "r",
+    "usage": { "input_tokens": 1, "output_tokens": 1, "cost": 0 }
+  },
+  {
+    "role_key": "debater_a",
+    "round": 0,
+    "question": "round below minimum",
+    "rationale": "r",
+    "usage": { "input_tokens": 1, "output_tokens": 1, "cost": 0 }
+  },
+  {
+    "role_key": "debater_a",
+    "round": 1,
+    "question": "",
+    "rationale": "blank question",
+    "usage": { "input_tokens": 1, "output_tokens": 1, "cost": 0 }
+  },
+  {
+    "role_key": "debater_a",
+    "round": 1,
+    "question": "blank rationale",
+    "rationale": "",
+    "usage": { "input_tokens": 1, "output_tokens": 1, "cost": 0 }
+  },
+  {
+    "role_key": "debater_a",
+    "round": 1,
+    "question": "negative cost",
+    "rationale": "r",
+    "usage": { "input_tokens": 1, "output_tokens": 1, "cost": -1 }
+  }
+]

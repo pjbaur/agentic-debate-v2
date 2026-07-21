@@ -14,7 +14,11 @@ export const RFD = JSON.stringify({ debater_a: { clash: 3, impact: 3, framework_
  * callers never see (or leak) it. `events` is the materialized stream; `types`
  * is its event-type projection for the common case.
  */
-export async function runWith(raw: RawConfig, script: CannedScript): Promise<{ port: CannedLlm; state: string; types: string[]; events: StoredEvent[] }> {
+export async function runWith(
+  raw: RawConfig,
+  script: CannedScript,
+  opts: { genreHints?: string | null } = {},
+): Promise<{ port: CannedLlm; state: string; types: string[]; events: StoredEvent[] }> {
   const store = openStore(':memory:');
   const port = new CannedLlm(script);
   try {
@@ -23,6 +27,7 @@ export async function runWith(raw: RawConfig, script: CannedScript): Promise<{ p
       config: validateConfig(raw),
       personas: { debater_a: P('Socrates'), debater_b: P('Nietzsche') },
       judgePrompt: { path: 'prompts/philosophy/judge.md', body: 'You are the judge.' },
+      genreHints: opts.genreHints,
     });
     const events = store.readStream('d1');
     return { port, state: outcome.state, types: events.map((e) => e.event_type), events };

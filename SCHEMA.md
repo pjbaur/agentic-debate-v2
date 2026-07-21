@@ -4,7 +4,7 @@
 > Do NOT edit by hand. Run `npm run gen:schema` to regenerate. A meta-test
 > (`tests/docs/schema.test.ts`) fails if this file drifts from the schemas.
 
-Storage schema version (fingerprint of the DDL): `2050707878`
+Storage schema version (fingerprint of the DDL): `659004211`
 
 ## Enums
 
@@ -19,6 +19,10 @@ constraints, and the TypeScript types alike.
 - `turn_accepted`
 - `turn_rejected`
 - `round_completed`
+- `stall_detected`
+- `curveball_injected`
+- `judge_result_recorded`
+- `judge_result_failed`
 - `final_result_recorded`
 - `judge_evaluation_failed`
 - `debate_completed`
@@ -51,6 +55,7 @@ constraints, and the TypeScript types alike.
 - `debater_a`
 - `debater_b`
 - `judge`
+- `moderator`
 
 ### DEBATER_ROLE_KEYS
 
@@ -84,7 +89,7 @@ CREATE TABLE IF NOT EXISTS debates (
 CREATE TABLE IF NOT EXISTS events (
   debate_id        TEXT NOT NULL REFERENCES debates(id),
   sequence_number  INTEGER NOT NULL,
-  event_type       TEXT NOT NULL CHECK (event_type IN ('debate_started','round_started','turn_accepted','turn_rejected','round_completed','final_result_recorded','judge_evaluation_failed','debate_completed','debate_failed','debate_aborted','debate_resumed')),
+  event_type       TEXT NOT NULL CHECK (event_type IN ('debate_started','round_started','turn_accepted','turn_rejected','round_completed','stall_detected','curveball_injected','judge_result_recorded','judge_result_failed','final_result_recorded','judge_evaluation_failed','debate_completed','debate_failed','debate_aborted','debate_resumed')),
   actor_type       TEXT NOT NULL CHECK (actor_type IN ('engine','debater','judge')),
   actor_id         TEXT,
   payload          TEXT NOT NULL,
@@ -113,7 +118,8 @@ schema before it can be persisted.
     "genre",
     "config",
     "personas",
-    "judge_prompt"
+    "judge_prompt",
+    "genre_hints"
   ],
   "properties": {
     "topic": {
@@ -133,6 +139,12 @@ schema before it can be persisted.
         "turn_timeout_ms",
         "max_turn_length",
         "judge_enabled",
+        "judge_count",
+        "moderator_enabled",
+        "question_round_enabled",
+        "genre_hints_enabled",
+        "strict_core_text_only",
+        "apply_modern_context",
         "model"
       ],
       "properties": {
@@ -155,13 +167,33 @@ schema before it can be persisted.
         "judge_enabled": {
           "type": "boolean"
         },
+        "judge_count": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "moderator_enabled": {
+          "type": "boolean"
+        },
+        "question_round_enabled": {
+          "type": "boolean"
+        },
+        "genre_hints_enabled": {
+          "type": "boolean"
+        },
+        "strict_core_text_only": {
+          "type": "boolean"
+        },
+        "apply_modern_context": {
+          "type": "boolean"
+        },
         "model": {
           "additionalProperties": false,
           "type": "object",
           "required": [
             "debater_a",
             "debater_b",
-            "judge"
+            "judge",
+            "moderator"
           ],
           "properties": {
             "debater_a": {
@@ -173,6 +205,10 @@ schema before it can be persisted.
               "type": "string"
             },
             "judge": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "moderator": {
               "minLength": 1,
               "type": "string"
             }
@@ -299,6 +335,17 @@ schema before it can be persisted.
           "type": "string"
         }
       }
+    },
+    "genre_hints": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
     }
   }
 }
@@ -379,7 +426,8 @@ schema before it can be persisted.
       "type": "object",
       "required": [
         "input_tokens",
-        "output_tokens"
+        "output_tokens",
+        "cost"
       ],
       "properties": {
         "input_tokens": {
@@ -389,6 +437,17 @@ schema before it can be persisted.
         "output_tokens": {
           "minimum": 0,
           "type": "integer"
+        },
+        "cost": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       }
     }
@@ -462,6 +521,329 @@ schema before it can be persisted.
     "round": {
       "minimum": 1,
       "type": "integer"
+    }
+  }
+}
+```
+
+### `stall_detected`
+
+```json
+{
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "role_key",
+    "round",
+    "rationale",
+    "usage"
+  ],
+  "properties": {
+    "role_key": {
+      "anyOf": [
+        {
+          "const": "debater_a",
+          "type": "string"
+        },
+        {
+          "const": "debater_b",
+          "type": "string"
+        }
+      ]
+    },
+    "round": {
+      "minimum": 1,
+      "type": "integer"
+    },
+    "rationale": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "usage": {
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "input_tokens",
+        "output_tokens",
+        "cost"
+      ],
+      "properties": {
+        "input_tokens": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "output_tokens": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cost": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    }
+  }
+}
+```
+
+### `curveball_injected`
+
+```json
+{
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "role_key",
+    "round",
+    "question",
+    "rationale",
+    "usage"
+  ],
+  "properties": {
+    "role_key": {
+      "anyOf": [
+        {
+          "const": "debater_a",
+          "type": "string"
+        },
+        {
+          "const": "debater_b",
+          "type": "string"
+        }
+      ]
+    },
+    "round": {
+      "minimum": 1,
+      "type": "integer"
+    },
+    "question": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "rationale": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "usage": {
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "input_tokens",
+        "output_tokens",
+        "cost"
+      ],
+      "properties": {
+        "input_tokens": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "output_tokens": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cost": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    }
+  }
+}
+```
+
+### `judge_result_recorded`
+
+```json
+{
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "judge_index",
+    "rfd",
+    "usage"
+  ],
+  "properties": {
+    "judge_index": {
+      "minimum": 0,
+      "type": "integer"
+    },
+    "rfd": {
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "debater_a",
+        "debater_b",
+        "rationale"
+      ],
+      "properties": {
+        "debater_a": {
+          "additionalProperties": false,
+          "type": "object",
+          "required": [
+            "clash",
+            "impact",
+            "framework_integrity"
+          ],
+          "properties": {
+            "clash": {
+              "minimum": 1,
+              "maximum": 5,
+              "type": "integer"
+            },
+            "impact": {
+              "minimum": 1,
+              "maximum": 5,
+              "type": "integer"
+            },
+            "framework_integrity": {
+              "minimum": 1,
+              "maximum": 5,
+              "type": "integer"
+            }
+          }
+        },
+        "debater_b": {
+          "additionalProperties": false,
+          "type": "object",
+          "required": [
+            "clash",
+            "impact",
+            "framework_integrity"
+          ],
+          "properties": {
+            "clash": {
+              "minimum": 1,
+              "maximum": 5,
+              "type": "integer"
+            },
+            "impact": {
+              "minimum": 1,
+              "maximum": 5,
+              "type": "integer"
+            },
+            "framework_integrity": {
+              "minimum": 1,
+              "maximum": 5,
+              "type": "integer"
+            }
+          }
+        },
+        "rationale": {
+          "minLength": 1,
+          "type": "string"
+        }
+      }
+    },
+    "usage": {
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "input_tokens",
+        "output_tokens",
+        "cost"
+      ],
+      "properties": {
+        "input_tokens": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "output_tokens": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cost": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    }
+  }
+}
+```
+
+### `judge_result_failed`
+
+```json
+{
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "judge_index",
+    "error_kind",
+    "error_message",
+    "usage"
+  ],
+  "properties": {
+    "judge_index": {
+      "minimum": 0,
+      "type": "integer"
+    },
+    "error_kind": {
+      "anyOf": [
+        {
+          "const": "parse_error",
+          "type": "string"
+        },
+        {
+          "const": "validation_error",
+          "type": "string"
+        }
+      ]
+    },
+    "error_message": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "usage": {
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "input_tokens",
+        "output_tokens",
+        "cost"
+      ],
+      "properties": {
+        "input_tokens": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "output_tokens": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cost": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
     }
   }
 }
@@ -603,7 +985,8 @@ schema before it can be persisted.
           "type": "object",
           "required": [
             "input_tokens",
-            "output_tokens"
+            "output_tokens",
+            "cost"
           ],
           "properties": {
             "input_tokens": {
@@ -613,6 +996,17 @@ schema before it can be persisted.
             "output_tokens": {
               "minimum": 0,
               "type": "integer"
+            },
+            "cost": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           }
         },
@@ -622,7 +1016,8 @@ schema before it can be persisted.
           "required": [
             "debater_a",
             "debater_b",
-            "judge"
+            "judge",
+            "moderator"
           ],
           "properties": {
             "debater_a": {
@@ -630,7 +1025,8 @@ schema before it can be persisted.
               "type": "object",
               "required": [
                 "input_tokens",
-                "output_tokens"
+                "output_tokens",
+                "cost"
               ],
               "properties": {
                 "input_tokens": {
@@ -640,6 +1036,17 @@ schema before it can be persisted.
                 "output_tokens": {
                   "minimum": 0,
                   "type": "integer"
+                },
+                "cost": {
+                  "anyOf": [
+                    {
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 }
               }
             },
@@ -648,7 +1055,8 @@ schema before it can be persisted.
               "type": "object",
               "required": [
                 "input_tokens",
-                "output_tokens"
+                "output_tokens",
+                "cost"
               ],
               "properties": {
                 "input_tokens": {
@@ -658,6 +1066,17 @@ schema before it can be persisted.
                 "output_tokens": {
                   "minimum": 0,
                   "type": "integer"
+                },
+                "cost": {
+                  "anyOf": [
+                    {
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 }
               }
             },
@@ -666,7 +1085,8 @@ schema before it can be persisted.
               "type": "object",
               "required": [
                 "input_tokens",
-                "output_tokens"
+                "output_tokens",
+                "cost"
               ],
               "properties": {
                 "input_tokens": {
@@ -676,6 +1096,47 @@ schema before it can be persisted.
                 "output_tokens": {
                   "minimum": 0,
                   "type": "integer"
+                },
+                "cost": {
+                  "anyOf": [
+                    {
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            },
+            "moderator": {
+              "additionalProperties": false,
+              "type": "object",
+              "required": [
+                "input_tokens",
+                "output_tokens",
+                "cost"
+              ],
+              "properties": {
+                "input_tokens": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "output_tokens": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "cost": {
+                  "anyOf": [
+                    {
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 }
               }
             }
@@ -720,7 +1181,8 @@ schema before it can be persisted.
           "type": "object",
           "required": [
             "input_tokens",
-            "output_tokens"
+            "output_tokens",
+            "cost"
           ],
           "properties": {
             "input_tokens": {
@@ -730,6 +1192,17 @@ schema before it can be persisted.
             "output_tokens": {
               "minimum": 0,
               "type": "integer"
+            },
+            "cost": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           }
         },
@@ -739,7 +1212,8 @@ schema before it can be persisted.
           "required": [
             "debater_a",
             "debater_b",
-            "judge"
+            "judge",
+            "moderator"
           ],
           "properties": {
             "debater_a": {
@@ -747,7 +1221,8 @@ schema before it can be persisted.
               "type": "object",
               "required": [
                 "input_tokens",
-                "output_tokens"
+                "output_tokens",
+                "cost"
               ],
               "properties": {
                 "input_tokens": {
@@ -757,6 +1232,17 @@ schema before it can be persisted.
                 "output_tokens": {
                   "minimum": 0,
                   "type": "integer"
+                },
+                "cost": {
+                  "anyOf": [
+                    {
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 }
               }
             },
@@ -765,7 +1251,8 @@ schema before it can be persisted.
               "type": "object",
               "required": [
                 "input_tokens",
-                "output_tokens"
+                "output_tokens",
+                "cost"
               ],
               "properties": {
                 "input_tokens": {
@@ -775,6 +1262,17 @@ schema before it can be persisted.
                 "output_tokens": {
                   "minimum": 0,
                   "type": "integer"
+                },
+                "cost": {
+                  "anyOf": [
+                    {
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 }
               }
             },
@@ -783,7 +1281,8 @@ schema before it can be persisted.
               "type": "object",
               "required": [
                 "input_tokens",
-                "output_tokens"
+                "output_tokens",
+                "cost"
               ],
               "properties": {
                 "input_tokens": {
@@ -793,6 +1292,47 @@ schema before it can be persisted.
                 "output_tokens": {
                   "minimum": 0,
                   "type": "integer"
+                },
+                "cost": {
+                  "anyOf": [
+                    {
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            },
+            "moderator": {
+              "additionalProperties": false,
+              "type": "object",
+              "required": [
+                "input_tokens",
+                "output_tokens",
+                "cost"
+              ],
+              "properties": {
+                "input_tokens": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "output_tokens": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "cost": {
+                  "anyOf": [
+                    {
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 }
               }
             }
@@ -837,7 +1377,8 @@ schema before it can be persisted.
           "type": "object",
           "required": [
             "input_tokens",
-            "output_tokens"
+            "output_tokens",
+            "cost"
           ],
           "properties": {
             "input_tokens": {
@@ -847,6 +1388,17 @@ schema before it can be persisted.
             "output_tokens": {
               "minimum": 0,
               "type": "integer"
+            },
+            "cost": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           }
         },
@@ -856,7 +1408,8 @@ schema before it can be persisted.
           "required": [
             "debater_a",
             "debater_b",
-            "judge"
+            "judge",
+            "moderator"
           ],
           "properties": {
             "debater_a": {
@@ -864,7 +1417,8 @@ schema before it can be persisted.
               "type": "object",
               "required": [
                 "input_tokens",
-                "output_tokens"
+                "output_tokens",
+                "cost"
               ],
               "properties": {
                 "input_tokens": {
@@ -874,6 +1428,17 @@ schema before it can be persisted.
                 "output_tokens": {
                   "minimum": 0,
                   "type": "integer"
+                },
+                "cost": {
+                  "anyOf": [
+                    {
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 }
               }
             },
@@ -882,7 +1447,8 @@ schema before it can be persisted.
               "type": "object",
               "required": [
                 "input_tokens",
-                "output_tokens"
+                "output_tokens",
+                "cost"
               ],
               "properties": {
                 "input_tokens": {
@@ -892,6 +1458,17 @@ schema before it can be persisted.
                 "output_tokens": {
                   "minimum": 0,
                   "type": "integer"
+                },
+                "cost": {
+                  "anyOf": [
+                    {
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 }
               }
             },
@@ -900,7 +1477,8 @@ schema before it can be persisted.
               "type": "object",
               "required": [
                 "input_tokens",
-                "output_tokens"
+                "output_tokens",
+                "cost"
               ],
               "properties": {
                 "input_tokens": {
@@ -910,6 +1488,47 @@ schema before it can be persisted.
                 "output_tokens": {
                   "minimum": 0,
                   "type": "integer"
+                },
+                "cost": {
+                  "anyOf": [
+                    {
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            },
+            "moderator": {
+              "additionalProperties": false,
+              "type": "object",
+              "required": [
+                "input_tokens",
+                "output_tokens",
+                "cost"
+              ],
+              "properties": {
+                "input_tokens": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "output_tokens": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "cost": {
+                  "anyOf": [
+                    {
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 }
               }
             }

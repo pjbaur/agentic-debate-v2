@@ -8,13 +8,17 @@ import {
 } from '@/events/enums.js';
 
 describe('enums', () => {
-  it('declares exactly the eleven core event types', () => {
+  it('declares exactly the canonical event types', () => {
     expect([...EVENT_TYPES]).toEqual([
       'debate_started',
       'round_started',
       'turn_accepted',
       'turn_rejected',
       'round_completed',
+      'stall_detected',
+      'curveball_injected',
+      'judge_result_recorded',
+      'judge_result_failed',
       'final_result_recorded',
       'judge_evaluation_failed',
       'debate_completed',
@@ -47,7 +51,7 @@ describe('enums', () => {
   });
 
   it('declares generic role keys, never persona- or genre-specific ones', () => {
-    expect([...ROLE_KEYS]).toEqual(['debater_a', 'debater_b', 'judge']);
+    expect([...ROLE_KEYS]).toEqual(['debater_a', 'debater_b', 'judge', 'moderator']);
   });
 
   it('has no duplicate members in any enum', () => {

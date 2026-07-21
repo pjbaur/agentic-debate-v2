@@ -75,8 +75,10 @@ describe('parsePersona', () => {
     // The real canonical_texts uses two-line items (citation: + passage:). The
     // continuation line matches neither the list-item nor the key/value pattern,
     // so the parser rejects it. This pins that the core's minimal parser will not
-    // silently absorb the deferred strict_core_text_only feature's real shape.
-    // (A single-key nested item is not detected — see the loader docstring.)
+    // silently absorb nested canonical_texts data. (The Phase 7
+    // strict_core_text_only flag shipped prompt-only and did not add this parser
+    // support — canonical_texts remains a separate, still-deferred concern. A
+    // single-key nested item is not detected — see the loader docstring.)
     const nested = `---
 slug: x
 version: v
@@ -97,7 +99,8 @@ Body.`;
   it('does not detect a single-key nested item — a known limit of the minimal parser', () => {
     // Documented honestly: a single-key nested mapping is captured as raw list
     // text, not rejected. Core personas must not use nested frontmatter. If this
-    // ever needs to throw, that is the strict_core_text_only feature's job.
+    // ever needs to throw, that is the still-deferred canonical_texts parser
+    // feature's job (Phase 7's strict_core_text_only shipped prompt-only).
     const singleKey = `---
 slug: x
 version: v
@@ -135,6 +138,23 @@ describe('loadPersona', () => {
     expect(n.slug).toBe('nietzsche');
     expect(n.name).toBe('Friedrich Nietzsche');
     expect(Value.Check(PersonaSnapshotSchema, n)).toBe(true);
+  });
+
+  it('loads the bundled Darwin persona (science genre) and it validates', () => {
+    const d = loadPersona('darwin', PERSONAS_DIR);
+    expect(d.slug).toBe('darwin');
+    expect(d.name).toBe('Charles Darwin');
+    expect(d.genre).toBe('science');
+    expect(d.principles.length).toBeGreaterThan(0);
+    expect(Value.Check(PersonaSnapshotSchema, d)).toBe(true);
+  });
+
+  it('loads the bundled Curie persona (science genre) and it validates', () => {
+    const c = loadPersona('curie', PERSONAS_DIR);
+    expect(c.slug).toBe('curie');
+    expect(c.name).toBe('Marie Curie');
+    expect(c.genre).toBe('science');
+    expect(Value.Check(PersonaSnapshotSchema, c)).toBe(true);
   });
 
   it('throws for an unknown slug', () => {

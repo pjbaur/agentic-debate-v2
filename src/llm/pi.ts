@@ -1,6 +1,12 @@
 import { builtinModels } from '@earendil-works/pi-ai/providers/all';
-import type { Context, Models, TextContent } from '@earendil-works/pi-ai';
-import type { CompletionRequest, CompletionResult, LlmPort } from './port.js';
+import type {
+  AssistantMessage,
+  AssistantMessageEvent,
+  Context,
+  Models,
+  TextContent,
+} from '@earendil-works/pi-ai';
+import type { CompletionChunk, CompletionRequest, CompletionResult, LlmPort } from './port.js';
 
 /** Split a "provider/model" identifier. Provider defaults to zai when absent. */
 export function parseModelId(model: string): { provider: string; modelId: string } {
@@ -19,10 +25,12 @@ export function parseModelId(model: string): { provider: string; modelId: string
 // methods of a lazily-constructed default `Models` instance instead of
 // top-level exports.
 type CompleteFn = Models['completeSimple'];
+type StreamFn = Models['streamSimple'];
 type ModelResolver = Models['getModel'];
 
 export interface PiLlmDeps {
   completeFn?: CompleteFn;
+  streamFn?: StreamFn;
   modelResolver?: ModelResolver;
 }
 
@@ -40,22 +48,53 @@ function getDefaultModels(): Models {
  * The completion function and model resolver are injectable so the text/usage
  * mapping is unit-testable without a network call; the defaults are bound
  * methods of the real pi-ai `builtinModels()` collection, used by `npm run
- * smoke`. pi-ai reports a computed cost, which this adapter deliberately
- * discards — the core has no cost field.
+ * smoke`. pi-ai reports a computed cost (`usage.cost.total`, USD); this adapter
+ * surfaces it on the result so the engine can carry it into the persisted usage.
  */
 export class PiLlm implements LlmPort {
   private readonly completeFn: CompleteFn;
+  private readonly streamFn: StreamFn;
   private readonly modelResolver: ModelResolver;
 
   constructor(deps: PiLlmDeps = {}) {
     // Build the default collection at most once, and only when a dep is missing
-    // — injecting both (as unit tests do) still constructs nothing.
-    const models = deps.completeFn && deps.modelResolver ? undefined : getDefaultModels();
+    // — injecting all three (as unit tests do) still constructs nothing.
+    const models = deps.completeFn && deps.streamFn && deps.modelResolver ? undefined : getDefaultModels();
     this.completeFn = deps.completeFn ?? models!.completeSimple.bind(models);
+    this.streamFn = deps.streamFn ?? models!.streamSimple.bind(models);
     this.modelResolver = deps.modelResolver ?? models!.getModel.bind(models);
   }
 
   async complete(req: CompletionRequest): Promise<CompletionResult> {
+    const { model, context } = this.resolve(req);
+    const message = await this.completeFn(model, context);
+    return this.mapResult(message);
+  }
+
+  /**
+   * Live-token variant of {@link complete} (Phase 10a). Translates the pi-ai
+   * stream protocol into the provider-agnostic {@link CompletionChunk} union:
+   * each `text_delta` is a `delta` chunk, the terminal `done` is a `done` chunk
+   * mapped identically to {@link complete} (shared {@link mapResult}), and an
+   * `error` event throws (mirroring `complete`'s throw contract). Non-text
+   * content (thinking/tool deltas) is ignored — the batch path discards it too.
+   */
+  async *stream(req: CompletionRequest): AsyncIterable<CompletionChunk> {
+    const { model, context } = this.resolve(req);
+    const events = this.streamFn(model, context);
+    for await (const event of events) {
+      if (event.type === 'text_delta') {
+        yield { type: 'delta', text: event.delta };
+      } else if (event.type === 'done') {
+        yield { type: 'done', result: this.mapResult(event.message) };
+      } else if (event.type === 'error') {
+        throw new Error(streamErrorMessage(event));
+      }
+    }
+  }
+
+  /** Resolve the model + build the single-turn pi-ai Context for a request. */
+  private resolve(req: CompletionRequest): { model: NonNullable<ReturnType<ModelResolver>>; context: Context } {
     const { provider, modelId } = parseModelId(req.model);
     const model = this.modelResolver(provider, modelId);
     if (!model) {
@@ -65,14 +104,37 @@ export class PiLlm implements LlmPort {
       systemPrompt: req.system,
       messages: [{ role: 'user', content: req.prompt, timestamp: Date.now() }],
     };
-    const message = await this.completeFn(model, context);
+    return { model, context };
+  }
+
+  /**
+   * Map a pi-ai AssistantMessage to a CompletionResult. Shared by {@link complete}
+   * and {@link stream} so the streamed `done` result cannot drift from the batch
+   * result: text = the joined `text` content blocks; usage tokens + the provider-
+   * computed cost (Phase 2) are surfaced verbatim.
+   */
+  private mapResult(message: AssistantMessage): CompletionResult {
     const text = message.content
       .filter((block): block is TextContent => block.type === 'text')
       .map((block) => block.text)
       .join('\n');
     return {
       text,
-      usage: { input_tokens: message.usage.input, output_tokens: message.usage.output },
+      usage: {
+        input_tokens: message.usage.input,
+        output_tokens: message.usage.output,
+        cost: message.usage.cost.total,
+      },
     };
   }
+}
+
+/** Build a readable message from a pi-ai stream `error` event's partial message. */
+function streamErrorMessage(event: Extract<AssistantMessageEvent, { type: 'error' }>): string {
+  const partial = event.error;
+  const detail =
+    typeof partial.errorMessage === 'string' && partial.errorMessage.length > 0
+      ? partial.errorMessage
+      : `stream ${event.reason}`;
+  return `pi-ai stream error: ${detail}`;
 }

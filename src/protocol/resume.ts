@@ -1,7 +1,8 @@
 import type { StoredEvent } from '../store/sqlite.js';
 import { DEBATER_ROLE_KEYS, type DebaterRoleKey } from '../events/enums.js';
 import type {
-  ConfigSnapshot, RoundStartedPayload, RoundCompletedPayload, TurnAcceptedPayload,
+  ConfigSnapshot, RoundStartedPayload, RoundCompletedPayload, StallDetectedPayload,
+  CurveballInjectedPayload, JudgeResultRecordedPayload, JudgeResultFailedPayload, TurnAcceptedPayload,
 } from '../events/types.js';
 import { UsageTracker, type UsageSummary } from './usage.js';
 
@@ -37,6 +38,32 @@ export function rebuildUsage(events: StoredEvent[]): UsageTracker {
     if (e.event_type === 'turn_accepted') {
       const p = e.payload as TurnAcceptedPayload;
       tracker.record(p.role_key, p.usage);
+    } else if (e.event_type === 'stall_detected') {
+      // A moderator stall-detection call that found a stall carries its own
+      // usage (Phase 8a); fold it into the moderator bucket. A non-stalled
+      // moderator call leaves no event, so its tokens are lossy on resume — the
+      // same lossy-resume model already documented above for rejected attempts.
+      const p = e.payload as StallDetectedPayload;
+      tracker.record('moderator', p.usage);
+    } else if (e.event_type === 'curveball_injected') {
+      // A moderator curveball-authoring call that produced a question carries its
+      // own usage (Phase 8b); fold it into the same moderator bucket. A curveball
+      // whose authoring produced no event (blank question) is lossy on resume,
+      // exactly like a non-stalled call above.
+      const p = e.payload as CurveballInjectedPayload;
+      tracker.record('moderator', p.usage);
+    } else if (e.event_type === 'judge_result_recorded') {
+      // A panel judge's successful call carries its own usage (Phase 9a); fold it
+      // into the judge bucket. (At judge_count === 1 no per-judge event exists, so
+      // resume is byte-identical to pre-9a — the single judge's tokens were in the
+      // live tracker and the terminal summary, lossy on resume exactly as before.)
+      const p = e.payload as JudgeResultRecordedPayload;
+      tracker.record('judge', p.usage);
+    } else if (e.event_type === 'judge_result_failed') {
+      // A panel judge's failed call also carries usage (unlike the aggregate
+      // judge_evaluation_failed, which carries none); fold it into the judge bucket.
+      const p = e.payload as JudgeResultFailedPayload;
+      tracker.record('judge', p.usage);
     } else if (
       e.event_type === 'turn_rejected'
       || e.event_type === 'final_result_recorded'

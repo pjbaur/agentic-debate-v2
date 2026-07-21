@@ -29,12 +29,13 @@ function completedStream(): StoredEvent[] {
     ev('debate_started', {
       topic: 'Is the examined life worth living?',
       genre: 'philosophy',
-      config: { max_rounds: 1, max_retries_per_turn: 1, turn_timeout_ms: 1000, max_turn_length: 4000, judge_enabled: true, model: { debater_a: 'm', debater_b: 'm', judge: 'm' } },
+      config: { max_rounds: 1, max_retries_per_turn: 1, turn_timeout_ms: 1000, max_turn_length: 4000, judge_enabled: true, genre_hints_enabled: false, strict_core_text_only: false, apply_modern_context: false, moderator_enabled: false, question_round_enabled: false, model: { debater_a: 'm', debater_b: 'm', judge: 'm', moderator: 'm' } },
       personas: {
         debater_a: { slug: 'socrates', version: 'v', name: 'Socrates', genre: 'philosophy', context: 'c', principles: ['p'], prompt: 'p' },
         debater_b: { slug: 'nietzsche', version: 'v', name: 'Nietzsche', genre: 'philosophy', context: 'c', principles: ['p'], prompt: 'p' },
       },
       judge_prompt: { path: 'prompts/philosophy/judge.md', body: 'You are the judge.' },
+      genre_hints: null,
     }),
     ev('round_started', { round: 1, speaker_order: ['debater_a', 'debater_b'] }),
     ev('turn_accepted', { role_key: 'debater_a', round: 1, text: 'The examined life.', usage: { input_tokens: 10, output_tokens: 5 } }, 'debater', 'debater_a'),
@@ -140,6 +141,41 @@ describe('reconstruct', () => {
 
   it('throws ReplayError when the stream has no debate_started', () => {
     expect(() => reconstruct([])).toThrow(ReplayError);
+  });
+
+  it('surfaces the per-judge panel in stream order (Phase 9b)', () => {
+    seq = 0;
+    const stream: StoredEvent[] = [
+      ev('debate_started', completedStream()[0]!.payload),
+      ev('round_started', { round: 1, speaker_order: ['debater_a', 'debater_b'] }),
+      ev('turn_accepted', { role_key: 'debater_a', round: 1, text: 'A', usage: { input_tokens: 1, output_tokens: 1 } }, 'debater', 'debater_a'),
+      ev('turn_accepted', { role_key: 'debater_b', round: 1, text: 'B', usage: { input_tokens: 1, output_tokens: 1 } }, 'debater', 'debater_b'),
+      ev('round_completed', { round: 1 }),
+      ev('judge_result_recorded', { judge_index: 0, rfd: { debater_a: { clash: 3, impact: 3, framework_integrity: 3 }, debater_b: { clash: 3, impact: 3, framework_integrity: 3 }, rationale: 'j0' }, usage: { input_tokens: 1, output_tokens: 1, cost: null } }, 'judge', 'judge'),
+      ev('judge_result_recorded', { judge_index: 1, rfd: { debater_a: { clash: 5, impact: 5, framework_integrity: 5 }, debater_b: { clash: 1, impact: 1, framework_integrity: 1 }, rationale: 'j1' }, usage: { input_tokens: 1, output_tokens: 1, cost: null } }, 'judge', 'judge'),
+      ev('judge_result_failed', { judge_index: 2, error_kind: 'parse_error', error_message: 'boom', usage: { input_tokens: 1, output_tokens: 1, cost: null } }, 'judge', 'judge'),
+      ev('final_result_recorded', { rfd: RFD }, 'judge', 'judge'),
+      ev('debate_completed', { usage_summary: USAGE }),
+    ];
+    const r = reconstruct(stream);
+    // Three panel entries in stream order: recorded, recorded, failed.
+    expect(r.panel.map((p) => p.kind)).toEqual(['recorded', 'recorded', 'failed']);
+    expect(r.panel.map((p) => p.judge_index)).toEqual([0, 1, 2]);
+    const [j0, , j2] = r.panel;
+    expect(j0!.kind).toBe('recorded');
+    if (j0!.kind === 'recorded') expect(j0!.rfd.debater_a.clash).toBe(3);
+    expect(j2!.kind).toBe('failed');
+    if (j2!.kind === 'failed') {
+      expect(j2!.error_kind).toBe('parse_error');
+      expect(j2!.error_message).toBe('boom');
+    }
+    // The aggregate result is still the final_result_recorded RFD (unchanged shape).
+    expect(r.result.kind).toBe('rfd');
+  });
+
+  it('has an empty panel when no per-judge events exist (judge_count=1 is byte-identical to pre-9b)', () => {
+    // The single-judge stream (completedStream) has only final_result_recorded.
+    expect(reconstruct(completedStream()).panel).toEqual([]);
   });
 
   it('reports the last terminal usage_summary across a resume', () => {

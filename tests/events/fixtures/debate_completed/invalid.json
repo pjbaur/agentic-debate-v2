@@ -1,13 +1,13 @@
 [
   {},
-  { "usage_summary": { "total": { "input_tokens": 1, "output_tokens": 1 }, "llm_call_count": 1 } },
+  { "usage_summary": { "total": { "input_tokens": 1, "output_tokens": 1, "cost": 0 }, "llm_call_count": 1 } },
   {
     "usage_summary": {
-      "total": { "input_tokens": 1, "output_tokens": 1 },
+      "total": { "input_tokens": 1, "output_tokens": 1, "cost": 0 },
       "by_role": {
-        "debater_a": { "input_tokens": 1, "output_tokens": 1 },
-        "debater_b": { "input_tokens": 1, "output_tokens": 1 },
-        "judge": { "input_tokens": 1, "output_tokens": 1 }
+        "debater_a": { "input_tokens": 1, "output_tokens": 1, "cost": 0 },
+        "debater_b": { "input_tokens": 1, "output_tokens": 1, "cost": 0 },
+        "judge": { "input_tokens": 1, "output_tokens": 1, "cost": 0 }
       },
       "llm_call_count": -1
     }
@@ -16,21 +16,32 @@
     "usage_summary": {
       "total": { "input_tokens": 1, "output_tokens": 1, "cost_usd": 0.5 },
       "by_role": {
-        "debater_a": { "input_tokens": 1, "output_tokens": 1 },
-        "debater_b": { "input_tokens": 1, "output_tokens": 1 },
-        "judge": { "input_tokens": 1, "output_tokens": 1 }
+        "debater_a": { "input_tokens": 1, "output_tokens": 1, "cost": 0 },
+        "debater_b": { "input_tokens": 1, "output_tokens": 1, "cost": 0 },
+        "judge": { "input_tokens": 1, "output_tokens": 1, "cost": 0 }
       },
       "llm_call_count": 1
     }
   },
   {
     "usage_summary": {
-      "total": { "input_tokens": 1, "output_tokens": 1 },
+      "total": { "input_tokens": 1, "output_tokens": 1, "cost": -0.5 },
       "by_role": {
-        "debater_a": { "input_tokens": 1, "output_tokens": 1 },
-        "moderator": { "input_tokens": 1, "output_tokens": 1 },
-        "debater_b": { "input_tokens": 1, "output_tokens": 1 },
-        "judge": { "input_tokens": 1, "output_tokens": 1 }
+        "debater_a": { "input_tokens": 1, "output_tokens": 1, "cost": 0 },
+        "debater_b": { "input_tokens": 1, "output_tokens": 1, "cost": 0 },
+        "judge": { "input_tokens": 1, "output_tokens": 1, "cost": 0 }
+      },
+      "llm_call_count": 1
+    }
+  },
+  {
+    "usage_summary": {
+      "total": { "input_tokens": 1, "output_tokens": 1, "cost": 0 },
+      "by_role": {
+        "debater_a": { "input_tokens": 1, "output_tokens": 1, "cost": 0 },
+        "audience": { "input_tokens": 1, "output_tokens": 1, "cost": 0 },
+        "debater_b": { "input_tokens": 1, "output_tokens": 1, "cost": 0 },
+        "judge": { "input_tokens": 1, "output_tokens": 1, "cost": 0 }
       },
       "llm_call_count": 1
     }

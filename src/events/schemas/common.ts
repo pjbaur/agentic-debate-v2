@@ -35,14 +35,19 @@ export const JudgeErrorKindSchema = literalUnion(JUDGE_ERROR_KINDS);
 export const ReopenableStateSchema = literalUnion(REOPENABLE_STATES);
 
 /**
- * Token counts only. No cost field: pi-ai reports a computed cost, but
- * surfacing it is a post-gate decision, so the core has no place to put it.
- * additionalProperties: false is what makes that a build-time fact.
+ * Token counts plus a nullable cost. `cost` is the USD total the provider
+ * already computed (pi-ai's `usage.cost.total`); `null` means unknown/unpriced
+ * (fixture ports, or any future port without pricing). Reused by the terminal
+ * `usage_summary` (total + per-role), where the aggregate is a well-defined
+ * number (a null call cost contributes 0). additionalProperties: false is what
+ * makes the shape a build-time fact. Reverses the prior "no cost field"
+ * convention (Phase 2).
  */
 export const UsageSchema = Type.Object(
   {
     input_tokens: Type.Integer({ minimum: 0 }),
     output_tokens: Type.Integer({ minimum: 0 }),
+    cost: Type.Union([Type.Number({ minimum: 0 }), Type.Null()]),
   },
   { additionalProperties: false },
 );
@@ -92,11 +97,26 @@ export const ConfigSnapshotSchema = Type.Object(
     turn_timeout_ms: Type.Integer({ minimum: 1 }),
     max_turn_length: Type.Integer({ minimum: 1 }),
     judge_enabled: Type.Boolean(),
+    /** Opt-in (Phase 9): panel size. `1` (default) = single judge,
+     *  byte-identical to pre-Phase-9. `>1` runs N judges (each routed through
+     *  the `judge` role + `config.model.judge` + the `judge` usage bucket) whose
+     *  per-judge RFDs are aggregated into the single `final_result_recorded.rfd`.
+     *  Inert without `judge_enabled`. */
+    judge_count: Type.Integer({ minimum: 1 }),
+    moderator_enabled: Type.Boolean(),
+    /** Opt-in (Phase 8b): when a stall is detected (requires moderator_enabled),
+     *  the moderator authors a curveball question, persisted as a
+     *  curveball_injected event. Off by default → no curveball call, byte-identical. */
+    question_round_enabled: Type.Boolean(),
+    genre_hints_enabled: Type.Boolean(),
+    strict_core_text_only: Type.Boolean(),
+    apply_modern_context: Type.Boolean(),
     model: Type.Object(
       {
         debater_a: Type.String({ minLength: 1 }),
         debater_b: Type.String({ minLength: 1 }),
         judge: Type.String({ minLength: 1 }),
+        moderator: Type.String({ minLength: 1 }),
       },
       { additionalProperties: false },
     ),

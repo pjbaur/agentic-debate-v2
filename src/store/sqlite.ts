@@ -31,6 +31,18 @@ export interface StoredEvent {
   created_at: string;
 }
 
+/**
+ * A debate row's public projection. `created_at` is NOT NULL on every row;
+ * `updated_at` is set on state changes and is otherwise null. Retention reads
+ * `created_at` for both age and recency (see `src/protocol/retention.ts`).
+ */
+export interface DebateRow {
+  id: string;
+  state: string;
+  created_at: string;
+  updated_at: string | null;
+}
+
 interface EventRow {
   debate_id: string;
   sequence_number: number;
@@ -141,6 +153,36 @@ export class SqliteStore {
       .prepare('SELECT * FROM events WHERE debate_id = ? ORDER BY sequence_number ASC')
       .all(debateId) as EventRow[];
     return rows.map((row) => ({ ...row, payload: JSON.parse(row.payload) as unknown }));
+  }
+
+  /**
+   * Every debate row, ordered `created_at` ASC (oldest first) so the retention
+   * selector can reason about age and recency in a single pass. Read-only: like
+   * `readStream`/`readState` it needs no transaction.
+   */
+  listDebates(): DebateRow[] {
+    return this.db
+      .prepare('SELECT id, state, created_at, updated_at FROM debates ORDER BY created_at ASC')
+      .all() as DebateRow[];
+  }
+
+  /**
+   * Delete an entire debate stream: every event for the debate, then the debate
+   * row. Requires the `Tx` handle — the only sanctioned delete path goes through
+   * `transact`, exactly like `appendEvent`/`setState`, so a non-atomic prune is
+   * unrepresentable. This is the one exception to "the stream is immutable"
+   * (documented in SPEC §13): whole-stream only, operator-invoked, never partial.
+   *
+   * The `events.debate_id` FK carries no `ON DELETE CASCADE`, so the events must
+   * be deleted before the debate row. Deleting both explicitly also survives a
+   * future relaxation of the FK. Idempotent for an unknown id: deleting zero rows
+   * is not an error, so an operator re-running prune after a partial failure
+   * does not abort the batch.
+   */
+  deleteStream(_tx: Tx, debateId: string): void {
+    this.assertInTransaction();
+    this.db.prepare('DELETE FROM events WHERE debate_id = ?').run(debateId);
+    this.db.prepare('DELETE FROM debates WHERE id = ?').run(debateId);
   }
 
   readState(debateId: string): DebateState | null {
