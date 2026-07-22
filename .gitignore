@@ -4,4 +4,9 @@ dist/
 *.db-journal
 .env
 *.tgz
+
+# Local-only: autonomous-loop config + live dev logs (not part of the published core)
+.claude/settings.json
 docs/post-gate/driver.log
+docs/post-gate/LEDGER.md
+docs/NOTES.md
