@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { openStore, type SqliteStore } from '@/store/sqlite.js';
 import { runDebate } from '@/protocol/engine.js';
 import { CannedLlm } from '@/llm/canned.js';
-import { flagsToRawConfig, formatReplay, runReplay, runExport, resumeDebateCommand, buildObs, runPrune, pruneFlagsToPolicy, loadRedactionPolicyFile, formatStats, runStats } from '@/cli.js';
+import { flagsToRawConfig, formatReplay, runReplay, runExport, resumeDebateCommand, rejudgeDebateCommand, buildObs, runPrune, pruneFlagsToPolicy, loadRedactionPolicyFile, formatStats, runStats } from '@/cli.js';
 import type { ConfigSnapshot, PersonaSnapshot } from '@/events/types.js';
 import type { DebateReplay } from '@/replay/reconstruct.js';
 
@@ -145,6 +145,40 @@ describe('formatReplay', () => {
     const out = formatReplay(replay);
     expect(out).not.toContain('panel');
     expect(out).toContain('RFD:');
+  });
+
+  it('groups the panel by attempt when a debate was re-judged (Phase A)', () => {
+    const kpis = { clash: 3, impact: 3, framework_integrity: 3 };
+    const replay: DebateReplay = {
+      debate_id: 'd1', topic: 'T', genre: 'philosophy', state: 'completed', turns: [], transcript: '',
+      result: { kind: 'rfd', rfd: { debater_a: kpis, debater_b: kpis, rationale: 'ok' }, attempt: 2 },
+      panel: [
+        // attempt 1 (no attempt field — the first pass) both failed
+        { judge_index: 0, kind: 'failed', error_kind: 'parse_error', error_message: 'a1 boom' },
+        { judge_index: 1, kind: 'failed', error_kind: 'parse_error', error_message: 'a1 boom2' },
+        // attempt 2 (re-judge) both recorded
+        { judge_index: 0, kind: 'recorded', rfd: { debater_a: kpis, debater_b: kpis, rationale: 'r0' }, attempt: 2 },
+        { judge_index: 1, kind: 'recorded', rfd: { debater_a: kpis, debater_b: kpis, rationale: 'r1' }, attempt: 2 },
+      ],
+      usage_summary: null,
+    };
+    const out = formatReplay(replay);
+    // Two attempt-labeled headers, each with its own judge count, in order.
+    expect(out).toContain('panel (attempt 1) — 2 judge(s):');
+    expect(out).toContain('panel (attempt 2) — 2 judge(s):');
+    expect(out.indexOf('panel (attempt 1)')).toBeLessThan(out.indexOf('panel (attempt 2)'));
+    expect(out).toContain('judge 1: failed (parse_error): a1 boom');
+  });
+});
+
+describe('rejudgeDebateCommand', () => {
+  let dir: string;
+  beforeEach(() => { dir = mkdtempSync(join(tmpdir(), 'debate-cli-rejudge-')); });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  it('rejudgeDebateCommand refuses an unknown debate id', async () => {
+    const db = join(dir, 'rejudge.sqlite');
+    await expect(rejudgeDebateCommand({ id: 'does-not-exist', db })).rejects.toThrow();
   });
 });
 

@@ -42,5 +42,13 @@
       "rationale": "extra winner field",
       "winner": "debater_a"
     }
+  },
+  {
+    "rfd": {
+      "debater_a": { "clash": 4, "impact": 3, "framework_integrity": 5 },
+      "debater_b": { "clash": 3, "impact": 4, "framework_integrity": 2 },
+      "rationale": "attempt below the minimum of 2"
+    },
+    "attempt": 1
   }
 ]

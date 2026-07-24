@@ -70,9 +70,37 @@ export function rebuildUsage(events: StoredEvent[]): UsageTracker {
       || e.event_type === 'judge_evaluation_failed'
     ) {
       tracker.recordCallOnly();
+    } else if (e.event_type === 'debate_rejudged') {
+      // Phase A: reopening a debate for a fresh judge attempt makes NO LLM call —
+      // it is an operator action. Explicit no-op branch (the fresh attempt's judge
+      // calls fold via their own events above). Because the seed is always the LAST
+      // terminal event and only post-terminal events are folded, an attempt's
+      // aggregate can never be double-counted with the seed (no N+1 across a rejudge).
     }
   }
   return tracker;
+}
+
+/** The current judge attempt number, a pure function of the stream: the first
+ *  pass is attempt 1; each `debate_rejudged` opens a new attempt (Phase A). */
+export function currentAttempt(events: StoredEvent[]): number {
+  return 1 + events.filter((e) => e.event_type === 'debate_rejudged').length;
+}
+
+/** The events belonging to the current judge attempt window: everything after
+ *  the last `debate_rejudged` (or the whole stream when never rejudged). The
+ *  judge phase scopes "how many judges have run?" and "is the judge done?" to
+ *  this window so a re-run starts a fresh panel instead of seeing the prior
+ *  attempt's judge events as already-done (Phase A). */
+export function judgeEventsInCurrentAttempt(events: StoredEvent[]): StoredEvent[] {
+  let lastRejudgeIdx = -1;
+  for (let i = events.length - 1; i >= 0; i--) {
+    if (events[i]!.event_type === 'debate_rejudged') {
+      lastRejudgeIdx = i;
+      break;
+    }
+  }
+  return events.slice(lastRejudgeIdx + 1);
 }
 
 export type NextAction =
@@ -115,7 +143,11 @@ export function nextAction(events: StoredEvent[], config: ConfigSnapshot): NextA
 
 function judgePhase(events: StoredEvent[], config: ConfigSnapshot): NextAction {
   if (!config.judge_enabled) return { kind: 'complete_debate' };
-  const judgeDone = events.some(
+  // Phase A: scope the "judge done?" check to the current attempt window (events
+  // after the last debate_rejudged). A prior attempt's aggregate is outside the
+  // window, so a re-judged debate re-enters run_judge for a fresh attempt. With no
+  // debate_rejudged the window is the whole stream (single-pass unchanged).
+  const judgeDone = judgeEventsInCurrentAttempt(events).some(
     (e) => e.event_type === 'final_result_recorded' || e.event_type === 'judge_evaluation_failed',
   );
   return judgeDone ? { kind: 'complete_debate' } : { kind: 'run_judge' };

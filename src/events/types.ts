@@ -11,6 +11,7 @@ import type {
   DebateAbortedSchema,
   DebateCompletedSchema,
   DebateFailedSchema,
+  DebateRejudgedSchema,
   DebateResumedSchema,
   DebateStartedSchema,
   FinalResultRecordedSchema,
@@ -51,6 +52,7 @@ export type DebateCompletedPayload = Static<typeof DebateCompletedSchema>;
 export type DebateFailedPayload = Static<typeof DebateFailedSchema>;
 export type DebateAbortedPayload = Static<typeof DebateAbortedSchema>;
 export type DebateResumedPayload = Static<typeof DebateResumedSchema>;
+export type DebateRejudgedPayload = Static<typeof DebateRejudgedSchema>;
 
 export interface EventPayloadMap {
   debate_started: DebateStartedPayload;
@@ -68,6 +70,7 @@ export interface EventPayloadMap {
   debate_failed: DebateFailedPayload;
   debate_aborted: DebateAbortedPayload;
   debate_resumed: DebateResumedPayload;
+  debate_rejudged: DebateRejudgedPayload;
 }
 
 export type PayloadFor<E extends EventType> = EventPayloadMap[E];

@@ -91,6 +91,12 @@ export function computeDebateStats(events: StoredEvent[]): DebateStats {
   const rfdEvent = events.find((e) => e.event_type === 'final_result_recorded');
   const judgeFailEvent = events.find((e) => e.event_type === 'judge_evaluation_failed');
   const adjudicated = rfdEvent !== undefined;
+  // Phase A: a re-judged debate has BOTH attempt 1's judge_evaluation_failed and
+  // attempt 2's final_result_recorded. The RFD wins (a successful attempt stops
+  // re-judging, so there is exactly one), so the debate is adjudicated, NOT
+  // judge-failed — otherwise it would double-count as both. A never-rejudged
+  // failure (no RFD) still reads judge_failed = true.
+  const judge_failed = judgeFailEvent !== undefined && rfdEvent === undefined;
 
   let winner: Winner | null = null;
   let kpi_sums: { debater_a: number; debater_b: number } | null = null;
@@ -116,7 +122,7 @@ export function computeDebateStats(events: StoredEvent[]): DebateStats {
     genre: startPayload.genre,
     accepted_turns: events.filter((e) => e.event_type === 'turn_accepted').length,
     adjudicated,
-    judge_failed: judgeFailEvent !== undefined,
+    judge_failed,
     winner,
     kpi_sums,
     kpis,

@@ -90,6 +90,21 @@ describe('assertLegalTransition', () => {
     expect(changesState('debate_resumed')).toBe(true);
     expect(targetState('debate_resumed')).toBe('running');
   });
+
+  it('re-judges a terminated debate: debate_rejudged from completed/failed/aborted -> running (Phase A)', () => {
+    // Unlike debate_resumed (crash recovery, failed|aborted only), debate_rejudged
+    // reopens a debate whose judge FAILED — which leaves it `completed`. So its
+    // from-set is exactly TERMINAL_STATES (completed|failed|aborted), NOT the
+    // 2-member REOPENABLE_STATES.
+    expect(STATE_TRANSITIONS.debate_rejudged).toEqual({ from: ['completed', 'failed', 'aborted'], to: 'running' });
+    expect(() => assertLegalTransition('completed', 'debate_rejudged')).not.toThrow();
+    expect(() => assertLegalTransition('failed', 'debate_rejudged')).not.toThrow();
+    expect(() => assertLegalTransition('aborted', 'debate_rejudged')).not.toThrow();
+    expect(() => assertLegalTransition('running', 'debate_rejudged')).toThrow(IllegalTransitionError);
+    expect(() => assertLegalTransition('pending', 'debate_rejudged')).toThrow(IllegalTransitionError);
+    expect(changesState('debate_rejudged')).toBe(true);
+    expect(targetState('debate_rejudged')).toBe('running');
+  });
 });
 
 describe('targetState / changesState / isTerminal', () => {

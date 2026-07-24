@@ -153,6 +153,24 @@ only; a resolved item is deleted, not annotated).
   `user_version` (gen:schema no-diff); `stats` gains no panel dimension (the
   aggregate RFD already drives winner/mean-KPI; a dissent metric is a deferred
   follow-up).
+- Phase A (post-gate wave 2) reverses the one-shot judge phase: an operator
+  `debate rejudge <id>` re-runs a FAILED judge panel, append-only. A judge failure
+  leaves the debate `completed`; `rejudge` refuses unless the current attempt
+  failed with no later RFD (and refuses a judge-disabled debate), then appends an
+  engine-authored `debate_rejudged` event (`from ∈ TERMINAL_STATES → running`,
+  `{from_state}` — a distinct intent from crash-recovery `debate_resumed`, which
+  excludes `completed`) and drives a fresh attempt through the same loop. The judge
+  phase becomes *attempt-scoped* (`currentAttempt`/`judgeEventsInCurrentAttempt` in
+  `resume.ts` — events after the last `debate_rejudged`): `runJudge` counts panel
+  judges and `judgePhase` decides "done?" over the current window only. Judge events
+  carry an OPTIONAL `attempt ≥ 2` stamped only when `> 1`, so a normal single-pass
+  debate (at `judge_count` 1 or N) is byte-identical to pre-Phase-A. `reconstruct`
+  surfaces the winning RFD + tags per-attempt panels; `stats.judge_failed` is
+  `hasFailure && !hasRfd` so a re-judged debate is adjudicated, not double-counted.
+  Re-runs are unbounded. It is operator policy, not a `ConfigSnapshot` field, and
+  visibility is unchanged (per-attempt judge events never reach a debater/judge
+  context). Adding `debate_rejudged` to `EVENT_TYPES` bumps `user_version` (the sole
+  wave-2 bump); the optional `attempt` is payload-only (no further bump).
 
 ## Scope (post-gate, NOT in the core)
 
@@ -202,6 +220,15 @@ stream is byte-identical to a `--feed` run (only the sink differs), and there is
 new event/config/schema/`user_version` change or persistence/visibility effect. All
 three streaming sub-phases (10a/10b/10c) are QA-green; the post-gate loop terminates
 SUCCESS here.)
+
+Post-gate wave 2 reopens three items that were deferred in `docs/ISSUES.md`
+(A judge-rejudge → B cross-genre → C persona-memory). Phase A landed the operator
+`debate rejudge <id>` — an append-only re-run of a FAILED judge panel (SPEC §19):
+a new engine-authored `debate_rejudged` event reopens the terminated debate, the
+judge phase becomes attempt-scoped, and judge events carry an optional `attempt ≥ 2`
+omitted on the first pass (byte-identical off). It is the ONE wave-2 phase that
+bumps `user_version` (it adds `debate_rejudged` to `EVENT_TYPES`); B and C are
+payload/config additions only. Do not build B or C without their own decision.
 
 ## Stack and commands
 

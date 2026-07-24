@@ -25,6 +25,7 @@ describe('enums', () => {
       'debate_failed',
       'debate_aborted',
       'debate_resumed',
+      'debate_rejudged',
     ]);
   });
 

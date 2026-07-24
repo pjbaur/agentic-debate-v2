@@ -2,6 +2,8 @@
  * The debate CLI. Subcommands:
  *   run          — run a real debate against PiLlm (spends money) and persist it
  *   resume <id>  — resume a stopped debate against PiLlm (spends money)
+ *   rejudge <id> — re-run a failed judge panel, append-only (spends money);
+ *                  reopens a judge_evaluation_failed debate for a fresh attempt
  *   live <topic> — run a debate and stream it live over a local SSE server
  *                  (spends money); open the printed URL or `curl -N <url>feed`
  *   replay <id>  — reconstruct and print a stored debate's transcript and result
@@ -23,7 +25,8 @@ import { validateConfig } from './config/validate.js';
 import type { ModelConfig, RawConfig } from './config/defaults.js';
 import type { ConfigSnapshot } from './events/types.js';
 import { loadPersona } from './personas/loader.js';
-import { runDebate, resumeDebate } from './protocol/engine.js';
+import { runDebate, resumeDebate, rejudgeDebate } from './protocol/engine.js';
+import { currentAttempt } from './protocol/resume.js';
 import { PiLlm } from './llm/pi.js';
 import { JsonlObs, NOOP_OBS, RedactingObs, type ObsPort } from './obs/port.js';
 import { NOOP_FEED, SseFeed, type FeedPort } from './obs/feed.js';
@@ -182,19 +185,41 @@ function formatKpis(label: string, k: { clash: number; impact: number; framework
  * re-counts the *successful* judges, so the two labels coincide for an all-success
  * panel but diverge when a judge failed (the aggregate skips it; the panel keeps
  * its slot).
+ *
+ * Phase A: a re-judged debate's panel spans multiple attempts. Entries are grouped
+ * by `attempt` (undefined = attempt 1, the first pass). A single attempt keeps the
+ * `panel — N judge(s):` header verbatim (byte-identical to pre-A); with two+
+ * attempts each group is headed `panel (attempt K) — N judge(s):`.
  */
 function formatPanel(panel: DebateReplay['panel']): string[] {
   if (panel.length === 0) return [];
-  const lines: string[] = [`panel — ${panel.length} judge(s):`];
+  const groups = new Map<number, DebateReplay['panel']>();
   for (const judge of panel) {
-    const n = judge.judge_index + 1;
-    if (judge.kind === 'recorded') {
-      lines.push(`  judge ${n}:`);
-      lines.push(kpiRow('debater_a', judge.rfd.debater_a, '    '));
-      lines.push(kpiRow('debater_b', judge.rfd.debater_b, '    '));
-      lines.push(`    rationale: ${judge.rfd.rationale}`);
-    } else {
-      lines.push(`  judge ${n}: failed (${judge.error_kind}): ${judge.error_message}`);
+    const attempt = judge.attempt ?? 1;
+    const group = groups.get(attempt);
+    if (group) group.push(judge);
+    else groups.set(attempt, [judge]);
+  }
+  const attempts = [...groups.keys()].sort((a, b) => a - b);
+  const labelled = attempts.length > 1;
+  const lines: string[] = [];
+  for (const attempt of attempts) {
+    const judges = groups.get(attempt)!;
+    lines.push(
+      labelled
+        ? `panel (attempt ${attempt}) — ${judges.length} judge(s):`
+        : `panel — ${judges.length} judge(s):`,
+    );
+    for (const judge of judges) {
+      const n = judge.judge_index + 1;
+      if (judge.kind === 'recorded') {
+        lines.push(`  judge ${n}:`);
+        lines.push(kpiRow('debater_a', judge.rfd.debater_a, '    '));
+        lines.push(kpiRow('debater_b', judge.rfd.debater_b, '    '));
+        lines.push(`    rationale: ${judge.rfd.rationale}`);
+      } else {
+        lines.push(`  judge ${n}: failed (${judge.error_kind}): ${judge.error_message}`);
+      }
     }
   }
   return lines;
@@ -393,6 +418,26 @@ export async function resumeDebateCommand(
 }
 
 /**
+ * Re-run a failed judge panel against the real PiLlm (Phase A operator action).
+ * Rehydrates everything from the stream and appends a fresh judge attempt; refuses
+ * (throws) a debate that was not judge-failed, a judge-disabled one, or an unknown
+ * id. Returns the id, terminal state, and the attempt number the re-run produced
+ * (2 for the first re-judge, 3 for the next, …) so the caller can report it.
+ */
+export async function rejudgeDebateCommand(
+  opts: { id: string; db?: string; trace?: boolean; traceFile?: string; redactFile?: string; feed?: boolean; feedFile?: string },
+): Promise<{ debate_id: string; state: string; attempt: number }> {
+  const dbPath = opts.db ?? DEFAULT_DB;
+  const store = openStore(dbPath);
+  try {
+    const outcome = await rejudgeDebate({ store, port: new PiLlm(), obs: buildObs(opts), feed: buildFeed(opts), debateId: opts.id });
+    return { ...outcome, attempt: currentAttempt(store.readStream(opts.id)) };
+  } finally {
+    store.close();
+  }
+}
+
+/**
  * Run a real debate and stream it live over a local SSE server (Phase 10c).
  * Spends money (real `PiLlm`, like `run`). The server serves a static HTML client
  * at `/` and the live feed at `/feed`; the debate runs once, on the first `/feed`
@@ -541,6 +586,34 @@ function buildCli() {
           feedFile: opts.feedFile as string | undefined,
         });
         console.log(`debate ${outcome.debate_id} — ${outcome.state}`);
+        console.log(`replay it: npm run debate -- replay ${outcome.debate_id} --db ${opts.db as string}`);
+      } catch (error) {
+        console.error(error instanceof Error ? error.message : String(error));
+        process.exitCode = 1;
+      }
+    });
+
+  cli
+    .command('rejudge <id>', 'Re-run a failed judge panel, append-only (operator action; spends money)')
+    .option('--db <path>', 'SQLite file to read/persist', { default: DEFAULT_DB })
+    .option('--trace', 'Emit JSON-lines engine trace to stderr (operator side channel)')
+    .option('--trace-file <path>', 'Write the JSON-lines engine trace to a file instead of stderr')
+    .option('--redact-file <path>', 'Mask sensitive content in the trace via a RedactionPolicy JSON file (requires --trace)')
+    .option('--feed', 'Emit the live client feed (SSE) of engine transitions + accepted-turn deltas to stderr')
+    .option('--feed-file <path>', 'Write the live client feed (SSE) to a file instead of stderr')
+    .action(async (id: string, opts: Record<string, unknown>) => {
+      try {
+        console.error('WARNING: `rejudge` calls a real LLM and spends money.');
+        const outcome = await rejudgeDebateCommand({
+          id,
+          db: opts.db as string | undefined,
+          trace: opts.trace as boolean | undefined,
+          traceFile: opts.traceFile as string | undefined,
+          redactFile: opts.redactFile as string | undefined,
+          feed: opts.feed as boolean | undefined,
+          feedFile: opts.feedFile as string | undefined,
+        });
+        console.log(`debate ${outcome.debate_id} — ${outcome.state} (judge attempt ${outcome.attempt})`);
         console.log(`replay it: npm run debate -- replay ${outcome.debate_id} --db ${opts.db as string}`);
       } catch (error) {
         console.error(error instanceof Error ? error.message : String(error));

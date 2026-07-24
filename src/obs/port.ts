@@ -23,6 +23,7 @@ import type { UsageSummary } from '../protocol/usage.js';
 export type TraceEvent =
   | { kind: 'debate_started'; debate_id: string; topic: string; genre: string }
   | { kind: 'debate_resumed'; debate_id: string; from_state: DebateState }
+  | { kind: 'debate_rejudged'; debate_id: string; from_state: DebateState }
   | { kind: 'round_started'; debate_id: string; round: number }
   | {
       kind: 'turn_started';

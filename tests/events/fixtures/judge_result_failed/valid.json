@@ -10,5 +10,12 @@
     "error_kind": "validation_error",
     "error_message": "/rfd/debater_a/clash must be <= 5",
     "usage": { "input_tokens": 70, "output_tokens": 5, "cost": null }
+  },
+  {
+    "judge_index": 0,
+    "error_kind": "parse_error",
+    "error_message": "Second attempt (Phase A rejudge) failed too.",
+    "usage": { "input_tokens": 60, "output_tokens": 8, "cost": 0.01 },
+    "attempt": 2
   }
 ]

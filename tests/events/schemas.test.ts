@@ -104,4 +104,29 @@ describe('EVENT_PAYLOAD_SCHEMAS', () => {
       payload: { from_state: 'completed' },
     } as unknown as DebateEvent<'debate_resumed'>)).toThrow();
   });
+
+  it('debate_rejudged accepts every terminal from_state (incl. completed) but rejects a live one (Phase A)', () => {
+    // Unlike debate_resumed, debate_rejudged reopens a `completed` debate (a judge
+    // failure leaves it completed). Its from_state is TERMINAL_STATES, not the
+    // 2-member reopenable set.
+    for (const from_state of ['completed', 'failed', 'aborted']) {
+      expect(Value.Check(EVENT_PAYLOAD_SCHEMAS.debate_rejudged, { from_state })).toBe(true);
+    }
+    for (const from_state of ['running', 'pending']) {
+      expect(Value.Check(EVENT_PAYLOAD_SCHEMAS.debate_rejudged, { from_state })).toBe(false);
+    }
+    expect(Value.Check(EVENT_PAYLOAD_SCHEMAS.debate_rejudged, {})).toBe(false);
+  });
+
+  it('the judge events carry an OPTIONAL attempt>=2 — omitted validates, 1 or non-integer rejected (Phase A)', () => {
+    // Byte-identical-off hinges on this: attempt is omitted on the first pass, so
+    // a normal run's judge payloads are unchanged; a re-run stamps >=2.
+    const frr = (extra: object = {}) => ({ rfd: { debater_a: { clash: 3, impact: 3, framework_integrity: 3 }, debater_b: { clash: 3, impact: 3, framework_integrity: 3 }, rationale: 'r' }, ...extra });
+    expect(Value.Check(EVENT_PAYLOAD_SCHEMAS.final_result_recorded, frr())).toBe(true); // omitted
+    expect(Value.Check(EVENT_PAYLOAD_SCHEMAS.final_result_recorded, frr({ attempt: 2 }))).toBe(true);
+    expect(Value.Check(EVENT_PAYLOAD_SCHEMAS.final_result_recorded, frr({ attempt: 1 }))).toBe(false); // below min
+    expect(Value.Check(EVENT_PAYLOAD_SCHEMAS.final_result_recorded, frr({ attempt: 2.5 }))).toBe(false); // non-integer
+    expect(Value.Check(EVENT_PAYLOAD_SCHEMAS.judge_evaluation_failed, { error_kind: 'parse_error', error_message: 'x', attempt: 3 })).toBe(true);
+    expect(Value.Check(EVENT_PAYLOAD_SCHEMAS.judge_evaluation_failed, { error_kind: 'parse_error', error_message: 'x', attempt: 1 })).toBe(false);
+  });
 });

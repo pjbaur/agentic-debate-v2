@@ -178,6 +178,39 @@ describe('reconstruct', () => {
     expect(reconstruct(completedStream()).panel).toEqual([]);
   });
 
+  it('surfaces a re-judged debate as the attempt-2 RFD and tags per-attempt panels (Phase A)', () => {
+    seq = 0;
+    const kpis = { clash: 3, impact: 3, framework_integrity: 3 };
+    const start = completedStream()[0]!.payload;
+    const stream: StoredEvent[] = [
+      ev('debate_started', start),
+      ev('round_started', { round: 1, speaker_order: ['debater_a', 'debater_b'] }),
+      ev('turn_accepted', { role_key: 'debater_a', round: 1, text: 'A', usage: { input_tokens: 1, output_tokens: 1 } }, 'debater', 'debater_a'),
+      ev('turn_accepted', { role_key: 'debater_b', round: 1, text: 'B', usage: { input_tokens: 1, output_tokens: 1 } }, 'debater', 'debater_b'),
+      ev('round_completed', { round: 1 }),
+      // attempt 1: a 2-judge panel that all failed → judge_evaluation_failed (no attempt field).
+      ev('judge_result_failed', { judge_index: 0, error_kind: 'parse_error', error_message: 'a1-0', usage: { input_tokens: 1, output_tokens: 1, cost: null } }, 'judge', 'judge'),
+      ev('judge_result_failed', { judge_index: 1, error_kind: 'parse_error', error_message: 'a1-1', usage: { input_tokens: 1, output_tokens: 1, cost: null } }, 'judge', 'judge'),
+      ev('judge_evaluation_failed', { error_kind: 'parse_error', error_message: '2/2 panel judges failed. First: a1-0' }, 'judge', 'judge'),
+      ev('debate_completed', { usage_summary: USAGE }),
+      // rejudge → attempt 2: a fresh 2-judge panel that succeeded (attempt:2 stamped).
+      ev('debate_rejudged', { from_state: 'completed' }),
+      ev('judge_result_recorded', { judge_index: 0, rfd: { debater_a: kpis, debater_b: kpis, rationale: 'a2-0' }, usage: { input_tokens: 1, output_tokens: 1, cost: null }, attempt: 2 }, 'judge', 'judge'),
+      ev('judge_result_recorded', { judge_index: 1, rfd: { debater_a: kpis, debater_b: kpis, rationale: 'a2-1' }, usage: { input_tokens: 1, output_tokens: 1, cost: null }, attempt: 2 }, 'judge', 'judge'),
+      ev('final_result_recorded', { rfd: { debater_a: kpis, debater_b: kpis, rationale: 'agg' }, attempt: 2 }, 'judge', 'judge'),
+      ev('debate_completed', { usage_summary: USAGE }),
+    ];
+    const r = reconstruct(stream);
+    // The RFD (only one — the successful attempt) wins over the stale failure.
+    expect(r.result.kind).toBe('rfd');
+    if (r.result.kind === 'rfd') expect(r.result.attempt).toBe(2);
+    // The panel spans both attempts, each tagged: attempt-1 failures (no attempt),
+    // attempt-2 successes (attempt 2).
+    expect(r.panel.map((p) => p.kind)).toEqual(['failed', 'failed', 'recorded', 'recorded']);
+    expect(r.panel.map((p) => p.attempt)).toEqual([undefined, undefined, 2, 2]);
+    expect(r.state).toBe('completed');
+  });
+
   it('reports the last terminal usage_summary across a resume', () => {
     const usageA = { total: { input_tokens: 1, output_tokens: 1 }, by_role: { debater_a: { input_tokens: 1, output_tokens: 1 }, debater_b: { input_tokens: 0, output_tokens: 0 }, judge: { input_tokens: 0, output_tokens: 0 } }, llm_call_count: 1 };
     const usageB = { total: { input_tokens: 9, output_tokens: 9 }, by_role: { debater_a: { input_tokens: 3, output_tokens: 3 }, debater_b: { input_tokens: 3, output_tokens: 3 }, judge: { input_tokens: 3, output_tokens: 3 } }, llm_call_count: 3 };

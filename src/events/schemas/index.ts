@@ -6,12 +6,21 @@ import {
   JudgeErrorKindSchema,
   PersonaSnapshotSchema,
   RejectionReasonCodeSchema,
+  RejudgeableStateSchema,
   ReopenableStateSchema,
   RfdSchema,
   UsageSchema,
 } from './common.js';
 
 const closed = { additionalProperties: false } as const;
+
+/**
+ * The judge-attempt discriminator (Phase A). OPTIONAL and present only on a
+ * re-run's judge events (`≥ 2`); it is OMITTED on the first attempt, so a normal
+ * single-pass debate's judge events are byte-identical to pre-Phase-A. The engine
+ * stamps `attempt = currentAttempt` and spreads it in only when `> 1`.
+ */
+const AttemptField = Type.Optional(Type.Integer({ minimum: 2 }));
 
 export const DebateStartedSchema = Type.Object(
   {
@@ -128,6 +137,7 @@ export const JudgeResultRecordedSchema = Type.Object(
     judge_index: Type.Integer({ minimum: 0 }),
     rfd: RfdSchema,
     usage: UsageSchema,
+    attempt: AttemptField,
   },
   closed,
 );
@@ -147,17 +157,36 @@ export const JudgeResultFailedSchema = Type.Object(
     error_kind: JudgeErrorKindSchema,
     error_message: Type.String({ minLength: 1 }),
     usage: UsageSchema,
+    attempt: AttemptField,
   },
   closed,
 );
 
-export const FinalResultRecordedSchema = Type.Object({ rfd: RfdSchema }, closed);
+export const FinalResultRecordedSchema = Type.Object(
+  { rfd: RfdSchema, attempt: AttemptField },
+  closed,
+);
 
 export const JudgeEvaluationFailedSchema = Type.Object(
   {
     error_kind: JudgeErrorKindSchema,
     error_message: Type.String({ minLength: 1 }),
+    attempt: AttemptField,
   },
+  closed,
+);
+
+/**
+ * An operator re-opening a terminated debate to re-run its failed judge attempt
+ * (Phase A `debate rejudge`). Authored by the engine (`actor_type='engine'`,
+ * `actor_id=null`). `from_state` is the terminal state the debate was in when
+ * `rejudge` was invoked (`completed` after a judge failure; `failed`/`aborted`
+ * are also re-judgeable). A `terminal → running` transition (the second
+ * `terminal → running` besides `debate_resumed`) that reopens the judge phase;
+ * the fresh attempt's judge events append after it, carrying `attempt ≥ 2`.
+ */
+export const DebateRejudgedSchema = Type.Object(
+  { from_state: RejudgeableStateSchema },
   closed,
 );
 
@@ -224,4 +253,5 @@ export const EVENT_PAYLOAD_SCHEMAS: Record<EventType, TSchema> = {
   debate_failed: DebateFailedSchema,
   debate_aborted: DebateAbortedSchema,
   debate_resumed: DebateResumedSchema,
+  debate_rejudged: DebateRejudgedSchema,
 };

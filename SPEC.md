@@ -177,12 +177,7 @@ surfaces where free text leaves the trust boundary. An operator supplies a
 
 ## 15. Stats / rollups (post-gate, now built)
 
-`debate stats [--json]` — read-only cross-debate rollup over `readStream` (pure
-read-side like replay/export; never `transact`, never mutates): counts by state;
-per-role-slot wins/draws over recorded-RFD debates (higher unweighted KPI sum
-wins, equal sums draw); mean KPI per debater; total turns; cost/token/call totals
-(null cost → 0). Winner is read-time derived — no `winner`/`stats` field, config,
-or schema change.
+`debate stats [--json]` — read-only cross-debate rollup over `readStream` (pure read-side like replay/export; never `transact`, never mutates): counts by state; per-role-slot wins/draws over recorded-RFD debates (higher unweighted KPI sum wins, equal sums draw); mean KPI per debater; total turns; cost/token/call totals (null cost → 0). Winner is read-time derived — no `winner`/`stats` field, config, or schema change.
 
 ## 16. Prompt extension flags (post-gate, now built)
 
@@ -195,3 +190,7 @@ Reverses "no moderator LLM in the core": an optional moderator LLM makes *judgme
 ## 18. Multi-judge (post-gate, now built — Phase 9: 9a panel + per-judge results; 9b finalized aggregate + replay/export surfacing)
 
 Reverses one-judge/one-RFD: `judge_count` (default 1) runs N judges, each through the single `judge` role + `config.model.judge` + the `judge` usage bucket (mirrors Phase 8's shared moderator role). Each result is a `judge_result_recorded` / `judge_result_failed` detail event; the panel aggregates (mean-rolled KPIs + joined rationale) into the one `final_result_recorded.rfd` (shape unchanged). `judge_count=1` is byte-identical to pre-Phase-9 (no per-judge events); a failed judge is non-fatal — all-failed → `judge_evaluation_failed`. The two new `EVENT_TYPES` members bump `user_version`; per-judge events never reach a debater/judge context. Phase 9b finalized the aggregate as mean-rolled KPIs + mechanically joined rationale (no LLM synthesis — the read side stays pure/deterministic) and surfaces the per-judge panel in `reconstruct`/`replay` (read-only, byte-identical at `judge_count=1` where the panel is empty); `final_result_recorded.rfd`'s shape is unchanged, so `stats`/`export` read-side is untouched and old single-judge streams still load.
+
+## 19. Judge re-run (post-gate wave 2 — Phase A)
+
+Reverses the one-shot judge phase: an operator `debate rejudge <id>` re-runs a FAILED judge panel, append-only. A judge failure leaves the debate `completed` (after `judge_evaluation_failed`); `rejudge` refuses unless the current attempt failed judging with no later RFD (and refuses a judge-disabled debate — nothing to re-run), then appends an engine-authored `debate_rejudged` event (`from ∈ {completed,failed,aborted} → running`, payload `{from_state}` — the second `terminal → running` transition besides `debate_resumed`) and drives a fresh judge attempt through the same loop, rehydrating config/personas/topic from `debate_started` and seeding usage from the stream. The judge phase is attempt-scoped (events after the last `debate_rejudged`); judge events carry an OPTIONAL `attempt ≥ 2` discriminator, omitted on the first pass so a normal single-pass debate (at `judge_count` 1 or N) is byte-identical to pre-Phase-A. Re-runs are unbounded (a failed re-run is itself re-judgeable). `reconstruct`/`stats` surface the winning RFD (the successful later attempt wins over the stale failure) and never double-count a re-judged debate as judge-failed; the per-attempt panel is tagged by `attempt`. Nothing is rewritten and visibility is unchanged (per-attempt judge events never reach a debater/judge context). Adding `debate_rejudged` to `EVENT_TYPES` changes the `event_type` CHECK → `user_version` bumps (the sole wave-2 bump); the optional `attempt` is a payload add (no further bump). No `ConfigSnapshot` field — `rejudge` is an operator surface like `resume`/`prune`/`export`, never an automatic retry.
