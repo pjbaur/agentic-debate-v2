@@ -211,6 +211,33 @@ describe('reconstruct', () => {
     expect(r.state).toBe('completed');
   });
 
+  it('surfaces the LAST judge failure after a re-judge that fails again (Phase A)', () => {
+    seq = 0;
+    const start = completedStream()[0]!.payload;
+    const stream: StoredEvent[] = [
+      ev('debate_started', start),
+      ev('round_started', { round: 1, speaker_order: ['debater_a', 'debater_b'] }),
+      ev('turn_accepted', { role_key: 'debater_a', round: 1, text: 'A', usage: { input_tokens: 1, output_tokens: 1 } }, 'debater', 'debater_a'),
+      ev('turn_accepted', { role_key: 'debater_b', round: 1, text: 'B', usage: { input_tokens: 1, output_tokens: 1 } }, 'debater', 'debater_b'),
+      ev('round_completed', { round: 1 }),
+      // attempt 1: the judge fails (no attempt field).
+      ev('judge_evaluation_failed', { error_kind: 'parse_error', error_message: 'a1 not json' }, 'judge', 'judge'),
+      ev('debate_completed', { usage_summary: USAGE }),
+      // rejudge → attempt 2: fails AGAIN, with a different error kind (attempt:2 stamped).
+      ev('debate_rejudged', { from_state: 'completed' }),
+      ev('judge_evaluation_failed', { error_kind: 'validation_error', error_message: 'a2 boom', attempt: 2 }, 'judge', 'judge'),
+      ev('debate_completed', { usage_summary: USAGE }),
+    ];
+    const r = reconstruct(stream);
+    // The surfaced failure must be attempt 2's — not attempt 1's stale one.
+    expect(r.result.kind).toBe('judge_failed');
+    if (r.result.kind === 'judge_failed') {
+      expect(r.result.attempt).toBe(2);
+      expect(r.result.error_kind).toBe('validation_error');
+      expect(r.result.error_message).toBe('a2 boom');
+    }
+  });
+
   it('reports the last terminal usage_summary across a resume', () => {
     const usageA = { total: { input_tokens: 1, output_tokens: 1 }, by_role: { debater_a: { input_tokens: 1, output_tokens: 1 }, debater_b: { input_tokens: 0, output_tokens: 0 }, judge: { input_tokens: 0, output_tokens: 0 } }, llm_call_count: 1 };
     const usageB = { total: { input_tokens: 9, output_tokens: 9 }, by_role: { debater_a: { input_tokens: 3, output_tokens: 3 }, debater_b: { input_tokens: 3, output_tokens: 3 }, judge: { input_tokens: 3, output_tokens: 3 } }, llm_call_count: 3 };

@@ -15,7 +15,7 @@ import {
 } from '../roles/moderator.js';
 import { classifyTurn, runWithDeadline, TurnTimeoutError } from './limits.js';
 import { persistEvent, persistStart } from './persist.js';
-import { currentAttempt, judgeEventsInCurrentAttempt, nextAction, rebuildUsage } from './resume.js';
+import { currentAttempt, eventsInCurrentAttempt, nextAction, rebuildUsage } from './resume.js';
 import { UsageTracker } from './usage.js';
 
 export interface RunDebateParams {
@@ -185,7 +185,7 @@ export async function rejudgeDebate({ store, port, debateId, obs: injectedObs, f
     throw new RejudgeError(`debate ${debateId} ran with the judge disabled — nothing to re-judge`);
   }
   // Refuse unless the current attempt window failed judging with no valid RFD.
-  const window = judgeEventsInCurrentAttempt(events);
+  const window = eventsInCurrentAttempt(events);
   const hasRfd = window.some((e) => e.event_type === 'final_result_recorded');
   const hasFailure = window.some((e) => e.event_type === 'judge_evaluation_failed');
   if (hasRfd || !hasFailure) {
@@ -520,7 +520,7 @@ async function runJudge(
   const stream = store.readStream(debateId);
   const attempt = currentAttempt(stream);
   const attemptField = attempt > 1 ? { attempt } : {};
-  const window = judgeEventsInCurrentAttempt(stream);
+  const window = eventsInCurrentAttempt(stream);
   // How many panel judges have adjudicated in THIS attempt (each emits one event).
   const doneCount = window.filter(
     (e) => e.event_type === 'judge_result_recorded' || e.event_type === 'judge_result_failed',

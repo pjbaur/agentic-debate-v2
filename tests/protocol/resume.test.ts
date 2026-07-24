@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { rebuildUsage, nextAction, currentAttempt, judgeEventsInCurrentAttempt } from '@/protocol/resume.js';
+import { rebuildUsage, nextAction, currentAttempt, eventsInCurrentAttempt } from '@/protocol/resume.js';
 import type { StoredEvent } from '@/store/sqlite.js';
 import type { ConfigSnapshot } from '@/events/types.js';
 
@@ -260,7 +260,7 @@ describe('nextAction', () => {
   });
 });
 
-describe('currentAttempt / judgeEventsInCurrentAttempt (Phase A)', () => {
+describe('currentAttempt / eventsInCurrentAttempt (Phase A)', () => {
   it('currentAttempt = 1 + count(debate_rejudged)', () => {
     expect(currentAttempt([ev('debate_started', {}, 1)])).toBe(1);
     expect(currentAttempt([ev('debate_started', {}, 1), ev('debate_rejudged', { from_state: 'completed' }, 2)])).toBe(2);
@@ -271,12 +271,12 @@ describe('currentAttempt / judgeEventsInCurrentAttempt (Phase A)', () => {
     ])).toBe(3);
   });
 
-  it('judgeEventsInCurrentAttempt returns the whole stream when never rejudged', () => {
+  it('eventsInCurrentAttempt returns the whole stream when never rejudged', () => {
     const events = [ev('debate_started', {}, 1), ev('judge_evaluation_failed', { error_kind: 'parse_error', error_message: 'x' }, 2)];
-    expect(judgeEventsInCurrentAttempt(events)).toEqual(events);
+    expect(eventsInCurrentAttempt(events)).toEqual(events);
   });
 
-  it('judgeEventsInCurrentAttempt returns only the events after the last debate_rejudged', () => {
+  it('eventsInCurrentAttempt returns only the events after the last debate_rejudged', () => {
     const events = [
       ev('debate_started', {}, 1),
       ev('judge_evaluation_failed', { error_kind: 'parse_error', error_message: 'x' }, 2),
@@ -285,7 +285,7 @@ describe('currentAttempt / judgeEventsInCurrentAttempt (Phase A)', () => {
       ev('final_result_recorded', { rfd: {}, attempt: 2 }, 5),
       ev('debate_completed', { usage_summary: {} }, 6),
     ];
-    expect(judgeEventsInCurrentAttempt(events).map((e) => e.event_type)).toEqual([
+    expect(eventsInCurrentAttempt(events).map((e) => e.event_type)).toEqual([
       'final_result_recorded',
       'debate_completed',
     ]);

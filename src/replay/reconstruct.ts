@@ -150,10 +150,13 @@ export function reconstruct(events: StoredEvent[]): DebateReplay {
   // RFD wins over a stale failure: after a re-judge, attempt 1's
   // judge_evaluation_failed and attempt 2's final_result_recorded coexist; the RFD
   // (there is only one — a successful attempt stops re-judging) is the outcome.
-  // `attempt` is surfaced from the winning event when present (Phase A).
+  // With no RFD, the LAST failure is the outcome: a re-judge that fails again
+  // leaves one judge_evaluation_failed per attempt, and the latest attempt's is
+  // the current one. `attempt` is surfaced from the winning event when present
+  // (Phase A).
   let result: ReplayResult = { kind: 'none' };
   const rfdEvent = events.find((e) => e.event_type === 'final_result_recorded');
-  const judgeFailEvent = events.find((e) => e.event_type === 'judge_evaluation_failed');
+  const judgeFailEvent = [...events].reverse().find((e) => e.event_type === 'judge_evaluation_failed');
   if (rfdEvent) {
     const p = rfdEvent.payload as FinalResultRecordedPayload;
     result = { kind: 'rfd', rfd: p.rfd, ...(p.attempt !== undefined ? { attempt: p.attempt } : {}) };

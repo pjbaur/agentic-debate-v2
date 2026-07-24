@@ -75,7 +75,11 @@ export function rebuildUsage(events: StoredEvent[]): UsageTracker {
       // it is an operator action. Explicit no-op branch (the fresh attempt's judge
       // calls fold via their own events above). Because the seed is always the LAST
       // terminal event and only post-terminal events are folded, an attempt's
-      // aggregate can never be double-counted with the seed (no N+1 across a rejudge).
+      // aggregate can never be double-counted with the seed — so at judge_count=1
+      // (and whenever the seed covers the attempt) a rejudge adds no phantom call.
+      // (A crash-after-aggregate PANEL resume still counts N per-judge record()s
+      // plus the aggregate's recordCallOnly() — the pre-existing Phase-9 lossy
+      // resume model, independent of rejudge.)
     }
   }
   return tracker;
@@ -92,7 +96,7 @@ export function currentAttempt(events: StoredEvent[]): number {
  *  judge phase scopes "how many judges have run?" and "is the judge done?" to
  *  this window so a re-run starts a fresh panel instead of seeing the prior
  *  attempt's judge events as already-done (Phase A). */
-export function judgeEventsInCurrentAttempt(events: StoredEvent[]): StoredEvent[] {
+export function eventsInCurrentAttempt(events: StoredEvent[]): StoredEvent[] {
   let lastRejudgeIdx = -1;
   for (let i = events.length - 1; i >= 0; i--) {
     if (events[i]!.event_type === 'debate_rejudged') {
@@ -147,7 +151,7 @@ function judgePhase(events: StoredEvent[], config: ConfigSnapshot): NextAction {
   // after the last debate_rejudged). A prior attempt's aggregate is outside the
   // window, so a re-judged debate re-enters run_judge for a fresh attempt. With no
   // debate_rejudged the window is the whole stream (single-pass unchanged).
-  const judgeDone = judgeEventsInCurrentAttempt(events).some(
+  const judgeDone = eventsInCurrentAttempt(events).some(
     (e) => e.event_type === 'final_result_recorded' || e.event_type === 'judge_evaluation_failed',
   );
   return judgeDone ? { kind: 'complete_debate' } : { kind: 'run_judge' };
