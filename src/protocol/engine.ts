@@ -42,6 +42,15 @@ export interface RunDebateParams {
    *  overrides the shared hint for that debater's system prompt (the judge always
    *  uses `genreHints`). Snapshotted into `debate_started.debater_genre_hints`. */
   debaterGenreHints?: { debater_a: string | null; debater_b: string | null } | null;
+  /** Per-role persona-memory digests (Phase C `persona_memory_enabled`).
+   *  Absent/`null` ⇒ the flag was off — no cross-debate query ran, no digest is
+   *  applied, and `debate_started.persona_memory` snapshots as `null` (the
+   *  byte-identical default). When present, `personaMemory[roleKey]` is that
+   *  debater's digest of its OWN prior debates (or `null` if it had none),
+   *  appended to that debater's system prompt and snapshotted into
+   *  `debate_started.persona_memory`. Re-applied verbatim by `resume`/`rejudge`
+   *  (never re-queried). The engine hot path never reads across debates. */
+  personaMemory?: { debater_a: string | null; debater_b: string | null } | null;
   /** Operator trace sink. Optional — defaults to a no-op sink (off). Never
    *  persisted; the engine skips record construction entirely when disabled. */
   obs?: ObsPort;
@@ -80,6 +89,7 @@ export async function runDebate(params: RunDebateParams): Promise<DebateOutcome>
       genre_hints: params.genreHints ?? null,
       debater_genres: params.debaterGenres ?? null,
       debater_genre_hints: params.debaterGenreHints ?? null,
+      persona_memory: params.personaMemory ?? null,
     },
   });
   const started = { kind: 'debate_started' as const, debate_id: params.debateId, topic: params.topic, genre: params.genre };
@@ -138,6 +148,9 @@ export async function resumeDebate({ store, port, debateId, obs: injectedObs, fe
     // cross-genre debate resumes with each debater's own-genre hint intact.
     debaterGenres: sp.debater_genres ?? null,
     debaterGenreHints: sp.debater_genre_hints ?? null,
+    // Phase C: re-apply the persona-memory snapshot so a resumed memory-enabled
+    // debate replays the digest resolved at start — never a fresh cross-debate query.
+    personaMemory: sp.persona_memory ?? null,
   };
 
   let state: DebateState = current;
@@ -228,6 +241,9 @@ export async function rejudgeDebate({ store, port, debateId, obs: injectedObs, f
     // these keeps the reopened params complete and identical to the resume path.
     debaterGenres: sp.debater_genres ?? null,
     debaterGenreHints: sp.debater_genre_hints ?? null,
+    // Phase C: re-apply the persona-memory snapshot on rejudge too (same rationale
+    // as Phase B's fields — the reopened params stay complete and query-free).
+    personaMemory: sp.persona_memory ?? null,
   };
 
   // Reopen the terminated debate for a fresh judge attempt (current → running).
@@ -379,6 +395,9 @@ async function runTurn(
   // absent (single-genre) it falls back to the shared `genreHints` (which the
   // judge also uses), so a single-genre run is byte-identical to pre-Phase-B.
   const roleGenreHint = params.debaterGenreHints?.[roleKey] ?? genreHints;
+  // Phase C persona memory: this debater's own-history digest, from the snapshot
+  // (resolved once at CLI start). Absent (flag off) → null, byte-identical.
+  const rolePersonaMemory = params.personaMemory?.[roleKey] ?? null;
   let state = startState;
 
   for (let attempt = 1; attempt <= config.max_retries_per_turn; attempt++) {
@@ -395,6 +414,7 @@ async function runTurn(
       genreHints: roleGenreHint,
       strictCoreText: flags.strictCoreText,
       modernContext: flags.modernContext,
+      personaMemory: rolePersonaMemory,
     });
 
     let text: string;

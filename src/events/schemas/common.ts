@@ -119,6 +119,12 @@ export const ConfigSnapshotSchema = Type.Object(
     genre_hints_enabled: Type.Boolean(),
     strict_core_text_only: Type.Boolean(),
     apply_modern_context: Type.Boolean(),
+    /** Opt-in (Phase C): append a labeled digest of the persona's OWN prior
+     *  debates (topic/genre/side/outcome) to that debater's system prompt. Off by
+     *  default → no cross-debate query, `persona_memory` snapshotted as `null`,
+     *  prompts byte-identical. Resolved read-time at CLI start and snapshotted into
+     *  `debate_started.persona_memory`; the engine never reads across debates. */
+    persona_memory_enabled: Type.Boolean(),
     model: Type.Object(
       {
         debater_a: Type.String({ minLength: 1 }),

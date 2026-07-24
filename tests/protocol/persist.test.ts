@@ -22,6 +22,7 @@ const STARTED: DebateEvent<'debate_started'> = {
       genre_hints_enabled: false,
       strict_core_text_only: false,
       apply_modern_context: false,
+      persona_memory_enabled: false,
       moderator_enabled: false,
       question_round_enabled: false,
       model: { debater_a: 'm', debater_b: 'm', judge: 'm', moderator: 'm' },
@@ -34,6 +35,7 @@ const STARTED: DebateEvent<'debate_started'> = {
     genre_hints: null,
     debater_genres: null,
     debater_genre_hints: null,
+    persona_memory: null,
   },
 };
 

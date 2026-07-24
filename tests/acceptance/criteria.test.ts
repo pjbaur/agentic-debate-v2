@@ -210,6 +210,25 @@ describe('#10 debaters never receive rejected attempts, judge reasoning, or inte
     expect(bCall?.prompt).toContain('Socrates real turn');
     store.close();
   });
+
+  it('a persona-memory digest never appears in any judge prompt or system (Phase C)', async () => {
+    // Persona memory rides the debater SYSTEM prompt only; the judge context is
+    // unchanged. Prove the digest reaches a debater but never the judge.
+    const { store, port } = await runWith(
+      { max_rounds: 1 },
+      { debater_a: [{ text: 'A' }], debater_b: [{ text: 'B' }], judge: [{ text: RFD }] },
+      openStore(':memory:'),
+      { personaMemory: { debater_a: 'PERSONA-MEMORY-MARKER-A', debater_b: 'PERSONA-MEMORY-MARKER-B' } },
+    );
+    // The debater carries its own digest (the seam is live)…
+    expect(port.calls.find((c) => c.role === 'debater_a')?.system).toContain('PERSONA-MEMORY-MARKER-A');
+    // …but the judge sees it in neither its system nor its prompt.
+    for (const call of port.calls.filter((c) => c.role === 'judge')) {
+      expect(call.system).not.toContain('PERSONA-MEMORY-MARKER');
+      expect(call.prompt).not.toContain('PERSONA-MEMORY-MARKER');
+    }
+    store.close();
+  });
 });
 
 describe('#11 unparseable/invalid judge JSON yields judge_evaluation_failed then debate_completed', () => {

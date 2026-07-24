@@ -183,6 +183,7 @@
       "apply_modern_context": false,
       "moderator_enabled": false,
       "question_round_enabled": false,
+      "persona_memory_enabled": false,
       "model": { "debater_a": "m", "debater_b": "m", "judge": "m", "moderator": "m" }
     },
     "personas": {
@@ -192,6 +193,7 @@
     "judge_prompt": { "path": "p", "body": "b" },
     "genre_hints": null,
     "debater_genres": { "debater_a": "science" },
-    "debater_genre_hints": null
+    "debater_genre_hints": null,
+    "persona_memory": null
   }
 ]

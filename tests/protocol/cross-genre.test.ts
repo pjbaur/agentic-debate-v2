@@ -115,6 +115,7 @@ describe('cross-genre debater hint routing (Phase B)', () => {
           genre_hints: 'NOMINAL-HINT',
           debater_genres: { debater_a: 'science', debater_b: 'philosophy' },
           debater_genre_hints: { debater_a: 'A-SCIENCE-HINT', debater_b: 'B-PHIL-HINT' },
+          persona_memory: null,
         },
       });
       state = persistEvent(store, state, {

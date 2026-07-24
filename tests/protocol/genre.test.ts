@@ -104,6 +104,7 @@ describe('genre_hints snapshot + resume', () => {
           genre_hints: 'RESUMED HINT MARKER',
           debater_genres: null,
           debater_genre_hints: null,
+          persona_memory: null,
         },
       });
       state = persistEvent(store, state, {

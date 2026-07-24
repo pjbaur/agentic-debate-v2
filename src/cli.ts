@@ -24,15 +24,16 @@ import { cac } from 'cac';
 import { validateConfig } from './config/validate.js';
 import type { ModelConfig, RawConfig } from './config/defaults.js';
 import { parseDebatePreset, type DebatePreset } from './config/preset.js';
-import type { ConfigSnapshot } from './events/types.js';
+import type { ConfigSnapshot, PersonaSnapshot } from './events/types.js';
 import { loadPersona } from './personas/loader.js';
 import { runDebate, resumeDebate, rejudgeDebate } from './protocol/engine.js';
 import { currentAttempt } from './protocol/resume.js';
+import { buildPersonaDigest } from './memory/digest.js';
 import { PiLlm } from './llm/pi.js';
 import { JsonlObs, NOOP_OBS, RedactingObs, type ObsPort } from './obs/port.js';
 import { NOOP_FEED, SseFeed, type FeedPort } from './obs/feed.js';
 import { serveFeed } from './server/feed-server.js';
-import { openStore } from './store/sqlite.js';
+import { openStore, type SqliteStore } from './store/sqlite.js';
 import { prune, selectForPrune, type RetentionPolicy } from './protocol/retention.js';
 import { parseRedactionPolicy, type RedactionPolicy } from './protocol/redaction.js';
 import { reconstruct, type DebateReplay } from './replay/reconstruct.js';
@@ -56,6 +57,7 @@ export interface RunFlags {
   genreHints?: boolean;
   strictCoreTextOnly?: boolean;
   applyModernContext?: boolean;
+  personaMemory?: boolean;
   modelDebaterA?: string;
   modelDebaterB?: string;
   modelJudge?: string;
@@ -133,6 +135,7 @@ export function flagsToRawConfig(f: RunFlags): RawConfig {
   if (f.genreHints === true) raw.genre_hints_enabled = true;
   if (f.strictCoreTextOnly === true) raw.strict_core_text_only = true;
   if (f.applyModernContext === true) raw.apply_modern_context = true;
+  if (f.personaMemory === true) raw.persona_memory_enabled = true;
 
   const model: Partial<ModelConfig> = {};
   if (f.modelDebaterA !== undefined) model.debater_a = f.modelDebaterA;
@@ -189,6 +192,32 @@ export function resolveDebaterGenreHints(
   return {
     debater_a: resolveGenreHints(config, debaterGenres.debater_a),
     debater_b: resolveGenreHints(config, debaterGenres.debater_b),
+  };
+}
+
+/**
+ * Resolve the per-role persona-memory digests (Phase C `persona_memory_enabled`).
+ * `null` when the flag is off — and crucially `buildPersonaDigest` is NOT called,
+ * so no cross-debate query runs (the flag is the SOLE cause of the digest, the
+ * runtime-effect the config meta-test pins). When on, each debater's digest of its
+ * OWN prior debates keyed by the snapshot persona `slug` (or `null` when that
+ * persona has no prior adjudicated debates). Sibling of `resolveDebaterGenreHints`;
+ * takes the store because it is the one resolution that reads OTHER debates'
+ * streams — the engine hot path never does. The result is what the caller snapshots
+ * into `debate_started.persona_memory`. `log` (default stderr) surfaces any drop
+ * beyond the recency cap so nothing is silently truncated.
+ */
+export function resolvePersonaMemory(
+  config: ConfigSnapshot,
+  store: SqliteStore,
+  personaA: PersonaSnapshot,
+  personaB: PersonaSnapshot,
+  log: (message: string) => void = (m) => console.error(m),
+): { debater_a: string | null; debater_b: string | null } | null {
+  if (!config.persona_memory_enabled) return null;
+  return {
+    debater_a: buildPersonaDigest(store, personaA.slug, { log }),
+    debater_b: buildPersonaDigest(store, personaB.slug, { log }),
   };
 }
 
@@ -523,6 +552,8 @@ export async function runDebateCommand(
   const judgeBody = readFileSync(fileURLToPath(new URL(`../prompts/${eff.genre}/judge.md`, import.meta.url)), 'utf-8');
   const store = openStore(dbPath);
   try {
+    const personaA = loadPersona(eff.personaA);
+    const personaB = loadPersona(eff.personaB);
     const outcome = await runDebate({
       store,
       port: new PiLlm(),
@@ -532,14 +563,15 @@ export async function runDebateCommand(
       topic: eff.topic,
       genre: eff.genre,
       config: eff.config,
-      personas: {
-        debater_a: loadPersona(eff.personaA),
-        debater_b: loadPersona(eff.personaB),
-      },
+      personas: { debater_a: personaA, debater_b: personaB },
       judgePrompt: { path: `prompts/${eff.genre}/judge.md`, body: judgeBody },
       genreHints: eff.genreHints,
       debaterGenres: eff.debaterGenres,
       debaterGenreHints: eff.debaterGenreHints,
+      // Phase C: resolve each persona's own-history digest at start (the one read
+      // that spans OTHER debates' streams) and snapshot it; null when the flag is
+      // off (no cross-debate query runs).
+      personaMemory: resolvePersonaMemory(eff.config, store, personaA, personaB),
     });
     return outcome;
   } finally {
@@ -607,6 +639,8 @@ export async function runLiveCommand(
     run: async (feed) => {
       const store = openStore(dbPath);
       try {
+        const personaA = loadPersona(eff.personaA);
+        const personaB = loadPersona(eff.personaB);
         return await runDebate({
           store,
           port: new PiLlm(),
@@ -616,14 +650,13 @@ export async function runLiveCommand(
           topic: eff.topic,
           genre,
           config: eff.config,
-          personas: {
-            debater_a: loadPersona(eff.personaA),
-            debater_b: loadPersona(eff.personaB),
-          },
+          personas: { debater_a: personaA, debater_b: personaB },
           judgePrompt: { path: `prompts/${genre}/judge.md`, body: judgeBody },
           genreHints: eff.genreHints,
           debaterGenres: eff.debaterGenres,
           debaterGenreHints: eff.debaterGenreHints,
+          // Phase C: snapshot each persona's own-history digest (null when off).
+          personaMemory: resolvePersonaMemory(eff.config, store, personaA, personaB),
         });
       } finally {
         store.close();
@@ -659,6 +692,7 @@ function buildCli() {
     .option('--genre-hints', 'Append the per-genre hint to debater + judge prompts (genre_hints_enabled)')
     .option('--strict-core-text-only', 'Restrict each side to its core source material (strict_core_text_only)')
     .option('--apply-modern-context', 'Frame each side\'s arguments for a present-day reader (apply_modern_context)')
+    .option('--persona-memory', 'Append a digest of each persona\'s own prior debates to its debater system prompt (persona_memory_enabled)')
     .option('--model-debater-a <m>', 'Override debater_a model')
     .option('--model-debater-b <m>', 'Override debater_b model')
     .option('--model-judge <m>', 'Override judge model')
@@ -695,6 +729,7 @@ function buildCli() {
           genreHints: opts.genreHints as boolean | undefined,
           strictCoreTextOnly: opts.strictCoreTextOnly as boolean | undefined,
           applyModernContext: opts.applyModernContext as boolean | undefined,
+          personaMemory: opts.personaMemory as boolean | undefined,
           modelDebaterA: opts.modelDebaterA as string | undefined,
           modelDebaterB: opts.modelDebaterB as string | undefined,
           modelJudge: opts.modelJudge as string | undefined,
@@ -788,6 +823,7 @@ function buildCli() {
     .option('--genre-hints', 'Append the per-genre hint to debater + judge prompts (genre_hints_enabled)')
     .option('--strict-core-text-only', 'Restrict each side to its core source material (strict_core_text_only)')
     .option('--apply-modern-context', 'Frame each side\'s arguments for a present-day reader (apply_modern_context)')
+    .option('--persona-memory', 'Append a digest of each persona\'s own prior debates to its debater system prompt (persona_memory_enabled)')
     .option('--model-debater-a <m>', 'Override debater_a model')
     .option('--model-debater-b <m>', 'Override debater_b model')
     .option('--model-judge <m>', 'Override judge model')
@@ -822,6 +858,7 @@ function buildCli() {
           genreHints: opts.genreHints as boolean | undefined,
           strictCoreTextOnly: opts.strictCoreTextOnly as boolean | undefined,
           applyModernContext: opts.applyModernContext as boolean | undefined,
+          personaMemory: opts.personaMemory as boolean | undefined,
           modelDebaterA: opts.modelDebaterA as string | undefined,
           modelDebaterB: opts.modelDebaterB as string | undefined,
           modelJudge: opts.modelJudge as string | undefined,

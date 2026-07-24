@@ -50,6 +50,27 @@ const DebaterGenreHintsSchema = Type.Union([
 ]);
 
 /**
+ * Per-role persona-memory digests (Phase C). `null` when `persona_memory_enabled`
+ * was off (byte-identical default). When on, each entry is that debater's persona
+ * digest — a labeled list of its OWN prior debates (topic/genre/side/outcome),
+ * resolved read-time at CLI start (`buildPersonaDigest`) — or `null` when that
+ * persona had no prior adjudicated debates. Snapshotted so a later debate cannot
+ * change a past or resumed one; both reopeners re-apply it. Mirrors
+ * `debater_genre_hints`: the digest rides that debater's system prompt only, never
+ * the transcript or judge context (SPEC §5 unchanged).
+ */
+const PersonaMemorySchema = Type.Union([
+  Type.Object(
+    {
+      debater_a: Type.Union([Type.String({ minLength: 1 }), Type.Null()]),
+      debater_b: Type.Union([Type.String({ minLength: 1 }), Type.Null()]),
+    },
+    closed,
+  ),
+  Type.Null(),
+]);
+
+/**
  * The judge-attempt discriminator (Phase A). OPTIONAL and present only on a
  * re-run's judge events (`≥ 2`); it is OMITTED on the first attempt, so a normal
  * single-pass debate's judge events are byte-identical to pre-Phase-A. The engine
@@ -82,6 +103,10 @@ export const DebateStartedSchema = Type.Object(
     /** Per-role debater genre-hint bodies (Phase B), snapshotted when cross-genre
      *  and `genre_hints_enabled`; `null` otherwise. See `DebaterGenreHintsSchema`. */
     debater_genre_hints: DebaterGenreHintsSchema,
+    /** Per-role persona-memory digests (Phase C), snapshotted when
+     *  `persona_memory_enabled`; `null` when off (byte-identical default). See
+     *  `PersonaMemorySchema`. */
+    persona_memory: PersonaMemorySchema,
   },
   closed,
 );

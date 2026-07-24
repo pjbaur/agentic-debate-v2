@@ -14,6 +14,7 @@
       "apply_modern_context": false,
       "moderator_enabled": false,
       "question_round_enabled": false,
+      "persona_memory_enabled": false,
       "model": { "debater_a": "zai/glm-5.1", "debater_b": "zai/glm-5.1", "judge": "zai/glm-5.1", "moderator": "zai/glm-5.1" }
     },
     "personas": {
@@ -39,7 +40,8 @@
     "judge_prompt": { "path": "prompts/philosophy/judge.md", "body": "You are the judge." },
     "genre_hints": null,
     "debater_genres": null,
-    "debater_genre_hints": null
+    "debater_genre_hints": null,
+    "persona_memory": null
   },
   {
     "topic": "Does evidence outrank elegance?",
@@ -56,6 +58,7 @@
       "apply_modern_context": true,
       "moderator_enabled": true,
       "question_round_enabled": true,
+      "persona_memory_enabled": true,
       "model": { "debater_a": "zai/glm-5.1", "debater_b": "zai/glm-5.1", "judge": "zai/glm-5.1", "moderator": "zai/glm-5.1" }
     },
     "personas": {
@@ -81,7 +84,8 @@
     "judge_prompt": { "path": "prompts/science/judge.md", "body": "You are the judge." },
     "genre_hints": "Genre hint (science): ground claims in evidence.",
     "debater_genres": null,
-    "debater_genre_hints": null
+    "debater_genre_hints": null,
+    "persona_memory": { "debater_a": "Your own prior debates (most recent first):\n- \"Older topic\" [science] — as debater_a, won", "debater_b": null }
   },
   {
     "topic": "Does adaptation or first principles better explain the world?",
@@ -98,6 +102,7 @@
       "apply_modern_context": false,
       "moderator_enabled": false,
       "question_round_enabled": false,
+      "persona_memory_enabled": true,
       "model": { "debater_a": "zai/glm-5.1", "debater_b": "zai/glm-5.1", "judge": "zai/glm-5.1", "moderator": "zai/glm-5.1" }
     },
     "personas": {
@@ -123,6 +128,7 @@
     "judge_prompt": { "path": "prompts/philosophy/judge.md", "body": "You are the judge." },
     "genre_hints": "Genre hint (philosophy): press for definitions.",
     "debater_genres": { "debater_a": "science", "debater_b": "philosophy" },
-    "debater_genre_hints": { "debater_a": "Genre hint (science): ground claims in evidence.", "debater_b": null }
+    "debater_genre_hints": { "debater_a": "Genre hint (science): ground claims in evidence.", "debater_b": null },
+    "persona_memory": { "debater_a": "Your own prior debates (most recent first):\n- \"Does adaptation win?\" [science] — as debater_a, drew", "debater_b": null }
   }
 ]

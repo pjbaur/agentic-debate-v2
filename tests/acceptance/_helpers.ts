@@ -16,13 +16,19 @@ export interface RunResult {
 }
 
 /** Run a debate against CannedLlm with a raw-config override; return store, port, and the event-type stream. Caller closes the store. */
-export async function runWith(raw: RawConfig, script: CannedScript, store: SqliteStore = openStore(':memory:')): Promise<RunResult> {
+export async function runWith(
+  raw: RawConfig,
+  script: CannedScript,
+  store: SqliteStore = openStore(':memory:'),
+  opts: { personaMemory?: { debater_a: string | null; debater_b: string | null } | null } = {},
+): Promise<RunResult> {
   const port = new CannedLlm(script);
   const outcome = await runDebate({
     store, port, debateId: 'd1', topic: 'Is the examined life worth living?', genre: 'philosophy',
     config: validateConfig(raw),
     personas: { debater_a: P('Socrates'), debater_b: P('Nietzsche') },
     judgePrompt: { path: 'prompts/philosophy/judge.md', body: 'You are the judge.' },
+    personaMemory: opts.personaMemory,
   });
   return { store, port, state: outcome.state, types: store.readStream('d1').map((e) => e.event_type) };
 }

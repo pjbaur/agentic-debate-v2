@@ -17,7 +17,10 @@ export const RFD = JSON.stringify({ debater_a: { clash: 3, impact: 3, framework_
 export async function runWith(
   raw: RawConfig,
   script: CannedScript,
-  opts: { genreHints?: string | null } = {},
+  opts: {
+    genreHints?: string | null;
+    personaMemory?: { debater_a: string | null; debater_b: string | null } | null;
+  } = {},
 ): Promise<{ port: CannedLlm; state: string; types: string[]; events: StoredEvent[] }> {
   const store = openStore(':memory:');
   const port = new CannedLlm(script);
@@ -28,6 +31,7 @@ export async function runWith(
       personas: { debater_a: P('Socrates'), debater_b: P('Nietzsche') },
       judgePrompt: { path: 'prompts/philosophy/judge.md', body: 'You are the judge.' },
       genreHints: opts.genreHints,
+      personaMemory: opts.personaMemory,
     });
     const events = store.readStream('d1');
     return { port, state: outcome.state, types: events.map((e) => e.event_type), events };

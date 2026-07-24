@@ -122,7 +122,8 @@ schema before it can be persisted.
     "judge_prompt",
     "genre_hints",
     "debater_genres",
-    "debater_genre_hints"
+    "debater_genre_hints",
+    "persona_memory"
   ],
   "properties": {
     "topic": {
@@ -148,6 +149,7 @@ schema before it can be persisted.
         "genre_hints_enabled",
         "strict_core_text_only",
         "apply_modern_context",
+        "persona_memory_enabled",
         "model"
       ],
       "properties": {
@@ -187,6 +189,9 @@ schema before it can be persisted.
           "type": "boolean"
         },
         "apply_modern_context": {
+          "type": "boolean"
+        },
+        "persona_memory_enabled": {
           "type": "boolean"
         },
         "model": {
@@ -376,6 +381,45 @@ schema before it can be persisted.
       ]
     },
     "debater_genre_hints": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "type": "object",
+          "required": [
+            "debater_a",
+            "debater_b"
+          ],
+          "properties": {
+            "debater_a": {
+              "anyOf": [
+                {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "debater_b": {
+              "anyOf": [
+                {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "persona_memory": {
       "anyOf": [
         {
           "additionalProperties": false,
