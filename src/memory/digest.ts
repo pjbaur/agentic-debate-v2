@@ -79,7 +79,12 @@ export function buildPersonaDigest(
     const winner = winnerOf((rfdEvent.payload as FinalResultRecordedPayload).rfd);
     for (const role of DEBATER_ROLE_KEYS) {
       if (sp.personas[role].slug === personaSlug) {
-        entries.push({ topic: sp.topic, genre: sp.genre, role, outcome: outcomeFor(role, winner) });
+        // The digest is this persona's OWN history, so a cross-genre debate
+        // (Phase B) is labeled with the genre the matched role actually argued
+        // under — `debater_genres[role]` — falling back to the nominal genre for
+        // single-genre debates (debater_genres null/absent).
+        const genre = sp.debater_genres?.[role] ?? sp.genre;
+        entries.push({ topic: sp.topic, genre, role, outcome: outcomeFor(role, winner) });
       }
     }
   }

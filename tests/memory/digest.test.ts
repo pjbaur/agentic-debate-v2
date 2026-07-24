@@ -23,7 +23,12 @@ const rfd = (winner: 'debater_a' | 'debater_b' | 'draw'): string => {
 /** Seed one adjudicated 1-round debate; returns its id (insertion == recency). */
 async function seed(
   store: SqliteStore,
-  opts: { id: string; topic: string; genre?: string; a: PersonaSnapshot; b: PersonaSnapshot; winner: 'debater_a' | 'debater_b' | 'draw' },
+  opts: {
+    id: string; topic: string; genre?: string; a: PersonaSnapshot; b: PersonaSnapshot;
+    winner: 'debater_a' | 'debater_b' | 'draw';
+    /** Phase B cross-genre: per-role effective genres snapshot. */
+    debaterGenres?: { debater_a: string; debater_b: string };
+  },
 ): Promise<string> {
   const port = new CannedLlm({ debater_a: [{ text: 'A' }], debater_b: [{ text: 'B' }], judge: [{ text: rfd(opts.winner) }] });
   await runDebate({
@@ -31,6 +36,7 @@ async function seed(
     config: validateConfig({ max_rounds: 1 }),
     personas: { debater_a: opts.a, debater_b: opts.b },
     judgePrompt: { path: 'prompts/philosophy/judge.md', body: 'You are the judge.' },
+    debaterGenres: opts.debaterGenres ?? null,
   });
   return opts.id;
 }
@@ -113,6 +119,30 @@ describe('buildPersonaDigest', () => {
       const nie = buildPersonaDigest(store, 'nietzsche')!;
       expect(nie).toContain('OnlyMine');
       expect(nie).not.toContain('socrates');
+    } finally {
+      store.close();
+    }
+  });
+
+  it('labels a cross-genre debate with the matched debater’s OWN effective genre, not the nominal', async () => {
+    const store = openStore(':memory:');
+    try {
+      // Phase B cross-genre: nominal (judge) genre is philosophy, but socrates
+      // (debater_a) argued under science. The digest is socrates' own history, so
+      // its line must carry socrates' effective genre — science, not philosophy.
+      await seed(store, {
+        id: 'd1', topic: 'Xover', genre: 'philosophy',
+        a: P('socrates'), b: P('nietzsche'), winner: 'debater_a',
+        debaterGenres: { debater_a: 'science', debater_b: 'philosophy' },
+      });
+      const soc = buildPersonaDigest(store, 'socrates')!;
+      expect(soc.split('\n').slice(1)).toEqual(['- "Xover" [science] — as debater_a, won']);
+      expect(soc).not.toContain('[philosophy]');
+      // The other side of the SAME debate is labeled with ITS genre (here equal to
+      // the nominal) — the lookup keys off the matched role, not a fixed side.
+      const nie = buildPersonaDigest(store, 'nietzsche')!;
+      expect(nie.split('\n').slice(1)).toEqual(['- "Xover" [philosophy] — as debater_b, lost']);
+      expect(nie).not.toContain('[science]');
     } finally {
       store.close();
     }
