@@ -23,6 +23,7 @@ import { fileURLToPath } from 'node:url';
 import { cac } from 'cac';
 import { validateConfig } from './config/validate.js';
 import type { ModelConfig, RawConfig } from './config/defaults.js';
+import { parseDebatePreset, type DebatePreset } from './config/preset.js';
 import type { ConfigSnapshot } from './events/types.js';
 import { loadPersona } from './personas/loader.js';
 import { runDebate, resumeDebate, rejudgeDebate } from './protocol/engine.js';
@@ -39,6 +40,9 @@ import { buildExport, toJson } from './export/toJson.js';
 import { rollup, type Stats } from './protocol/stats.js';
 
 const DEFAULT_DB = './debates.db';
+const DEFAULT_GENRE = 'philosophy';
+const DEFAULT_PERSONA_A = 'socrates';
+const DEFAULT_PERSONA_B = 'nietzsche';
 
 export interface RunFlags {
   maxRounds?: string;
@@ -165,6 +169,109 @@ export function resolveGenreHints(config: ConfigSnapshot, genre: string): string
   return normalizeGenreHint(
     readFileSync(fileURLToPath(new URL(`../prompts/${genre}/hints.md`, import.meta.url)), 'utf-8'),
   );
+}
+
+/**
+ * Resolve the per-role debater genre hints (Phase B cross-genre). `null` in the
+ * single-genre case (`debaterGenres === null`) — the shared `genre_hints` covers
+ * both debaters, byte-identical to pre-Phase-B — and `null` when
+ * `genre_hints_enabled` is off (no hint to snapshot). Populated only when a debate
+ * is cross-genre AND hints are on: each debater's own `prompts/<genre>/hints.md`
+ * body (or `null` if that file is blank). Sibling of `resolveGenreHints`. The
+ * bodies are what the caller snapshots into `debate_started.debater_genre_hints`.
+ */
+export function resolveDebaterGenreHints(
+  config: ConfigSnapshot,
+  debaterGenres: { debater_a: string; debater_b: string } | null,
+): { debater_a: string | null; debater_b: string | null } | null {
+  if (debaterGenres === null) return null;
+  if (!config.genre_hints_enabled) return null;
+  return {
+    debater_a: resolveGenreHints(config, debaterGenres.debater_a),
+    debater_b: resolveGenreHints(config, debaterGenres.debater_b),
+  };
+}
+
+/**
+ * Read and validate a `--config` debate preset file. JSON matching `DebatePreset`;
+ * a missing/unreadable file or a malformed shape throws (the caller turns that into
+ * a CLI error). Read eagerly so a bad preset fails the command before any LLM call
+ * or write — the same file→validated-object seam as `loadRedactionPolicyFile`.
+ */
+export function loadDebatePresetFile(path: string): DebatePreset {
+  return parseDebatePreset(JSON.parse(readFileSync(path, 'utf-8')));
+}
+
+/** The fully-resolved run: what `runDebate` needs, after applying preset + flag
+ *  precedence. `genre` is the nominal / judge genre; `debaterGenres` /
+ *  `debaterGenreHints` are `null` for a single-genre run (byte-identical off). */
+export interface EffectiveRun {
+  topic: string;
+  genre: string;
+  personaA: string;
+  personaB: string;
+  config: ConfigSnapshot;
+  genreHints: string | null;
+  debaterGenres: { debater_a: string; debater_b: string } | null;
+  debaterGenreHints: { debater_a: string | null; debater_b: string | null } | null;
+}
+
+/**
+ * Resolve the effective run from CLI flags and an optional `--config` preset,
+ * applying Phase B precedence: an explicit CLI flag overrides the preset, which
+ * overrides the built-in default (flag ?? preset ?? default). Pure over its inputs
+ * except for reading the genre hint files — so precedence is unit-testable without
+ * a money-spending LLM run (the reason `resolveGenreHints` was extracted).
+ *
+ * - `topic`: flag ?? preset ?? (error — a run needs a topic).
+ * - `config`: preset.config is the base; flags override (model merged per-role);
+ *   validated by `validateConfig` (which rejects unknown keys — still before any
+ *   LLM call).
+ * - `genre`: an explicit `--genre` forces a single-genre run (overriding a per-role
+ *   preset); else the preset's genre (string shorthand or `{debater_a,debater_b,
+ *   judge}` object); else the default. The nominal genre is the judge's genre.
+ * - `debaterGenres`: `null` unless a debater's genre differs from the nominal one.
+ * - `debaterGenreHints`: resolved from the flag gate for each debater's own genre.
+ */
+export function resolveRun(
+  opts: RunFlags & { topic?: string; genre?: string; personaA?: string; personaB?: string },
+  preset?: DebatePreset,
+): EffectiveRun {
+  const topic = opts.topic ?? preset?.topic;
+  if (topic === undefined || topic.length === 0) {
+    throw new Error('a topic is required: pass --topic or a --config preset with a topic');
+  }
+
+  // Config: preset.config is the base, flags override it (deep-merge `model`).
+  const presetConfig = preset?.config ?? {};
+  const flagConfig = flagsToRawConfig(opts);
+  const mergedModel = { ...presetConfig.model, ...flagConfig.model };
+  const mergedRaw: RawConfig = { ...presetConfig, ...flagConfig };
+  if (Object.keys(mergedModel).length > 0) mergedRaw.model = mergedModel;
+  const config = validateConfig(mergedRaw);
+
+  // Genre spec precedence. An explicit `--genre` flag forces single-genre.
+  const genreSpec: string | { debater_a: string; debater_b: string; judge: string } =
+    opts.genre !== undefined ? opts.genre : (preset?.genre ?? DEFAULT_GENRE);
+  const debaterGenreA = typeof genreSpec === 'string' ? genreSpec : genreSpec.debater_a;
+  const debaterGenreB = typeof genreSpec === 'string' ? genreSpec : genreSpec.debater_b;
+  const nominalGenre = typeof genreSpec === 'string' ? genreSpec : genreSpec.judge;
+
+  const personaA = opts.personaA ?? preset?.personas.debater_a ?? DEFAULT_PERSONA_A;
+  const personaB = opts.personaB ?? preset?.personas.debater_b ?? DEFAULT_PERSONA_B;
+
+  // The nominal genre's hint rides the judge system prompt (and any debater whose
+  // genre equals nominal, via the engine's `?? genreHints` fallback).
+  const genreHints = resolveGenreHints(config, nominalGenre);
+
+  // Single-genre when both debaters match the nominal genre → null (byte-identical).
+  const debaterGenres =
+    debaterGenreA === nominalGenre && debaterGenreB === nominalGenre
+      ? null
+      : { debater_a: debaterGenreA, debater_b: debaterGenreB };
+  const debaterGenreHints = resolveDebaterGenreHints(config, debaterGenres);
+
+  return { topic, genre: nominalGenre, personaA, personaB, config, genreHints, debaterGenres, debaterGenreHints };
 }
 
 function kpiRow(label: string, k: { clash: number; impact: number; framework_integrity: number }, indent: string): string {
@@ -368,17 +475,16 @@ export function runStats(dbPath: string, opts: { json?: boolean } = {}): string 
  * and terminal state; the caller prints them.
  */
 export async function runDebateCommand(
-  opts: RunFlags & { topic: string; db?: string; genre?: string; personaA?: string; personaB?: string },
+  opts: RunFlags & { topic?: string; db?: string; genre?: string; personaA?: string; personaB?: string; config?: string },
 ): Promise<{ debate_id: string; state: string }> {
   const dbPath = opts.db ?? DEFAULT_DB;
-  const genre = opts.genre ?? 'philosophy';
-  const config = validateConfig(flagsToRawConfig(opts));
-  const judgeBody = readFileSync(fileURLToPath(new URL(`../prompts/${genre}/judge.md`, import.meta.url)), 'utf-8');
-  // `--genre-hints` (config `genre_hints_enabled`) opts in to the per-genre hint;
-  // the resolved body is snapshotted into debate_started (null when off, or when
-  // hints.md is blank) so a later edit to hints.md cannot change what a past or
-  // resumed debate saw.
-  const genreHints = resolveGenreHints(config, genre);
+  // Phase B: an optional `--config` preset supplies topic/genre/personas/config;
+  // CLI flags override it. Loaded+validated eagerly so a bad preset fails before
+  // any LLM call. `resolveRun` snapshots per-role genre hints for a cross-genre
+  // run; a single-genre run leaves both new fields null (byte-identical off).
+  const preset = opts.config ? loadDebatePresetFile(opts.config) : undefined;
+  const eff = resolveRun(opts, preset);
+  const judgeBody = readFileSync(fileURLToPath(new URL(`../prompts/${eff.genre}/judge.md`, import.meta.url)), 'utf-8');
   const store = openStore(dbPath);
   try {
     const outcome = await runDebate({
@@ -387,15 +493,17 @@ export async function runDebateCommand(
       obs: buildObs(opts),
       feed: buildFeed(opts),
       debateId: randomUUID(),
-      topic: opts.topic,
-      genre,
-      config,
+      topic: eff.topic,
+      genre: eff.genre,
+      config: eff.config,
       personas: {
-        debater_a: loadPersona(opts.personaA ?? 'socrates'),
-        debater_b: loadPersona(opts.personaB ?? 'nietzsche'),
+        debater_a: loadPersona(eff.personaA),
+        debater_b: loadPersona(eff.personaB),
       },
-      judgePrompt: { path: `prompts/${genre}/judge.md`, body: judgeBody },
-      genreHints,
+      judgePrompt: { path: `prompts/${eff.genre}/judge.md`, body: judgeBody },
+      genreHints: eff.genreHints,
+      debaterGenres: eff.debaterGenres,
+      debaterGenreHints: eff.debaterGenreHints,
     });
     return outcome;
   } finally {
@@ -448,13 +556,13 @@ export async function rejudgeDebateCommand(
  * the store. `--trace` may be combined for the operator trace side channel.
  */
 export async function runLiveCommand(
-  opts: RunFlags & { topic: string; db?: string; genre?: string; personaA?: string; personaB?: string; port?: string },
+  opts: RunFlags & { topic?: string; db?: string; genre?: string; personaA?: string; personaB?: string; port?: string; config?: string },
 ): Promise<{ debate_id: string; state: string }> {
   const dbPath = opts.db ?? DEFAULT_DB;
-  const genre = opts.genre ?? 'philosophy';
-  const config = validateConfig(flagsToRawConfig(opts));
+  const preset = opts.config ? loadDebatePresetFile(opts.config) : undefined;
+  const eff = resolveRun(opts, preset);
+  const genre = eff.genre;
   const judgeBody = readFileSync(fileURLToPath(new URL(`../prompts/${genre}/judge.md`, import.meta.url)), 'utf-8');
-  const genreHints = resolveGenreHints(config, genre);
   const html = readFileSync(fileURLToPath(new URL('../server/feed.html', import.meta.url)), 'utf-8');
   const port = Number(opts.port ?? '8787');
   const server = await serveFeed({
@@ -469,15 +577,17 @@ export async function runLiveCommand(
           obs: buildObs(opts),
           feed,
           debateId: randomUUID(),
-          topic: opts.topic,
+          topic: eff.topic,
           genre,
-          config,
+          config: eff.config,
           personas: {
-            debater_a: loadPersona(opts.personaA ?? 'socrates'),
-            debater_b: loadPersona(opts.personaB ?? 'nietzsche'),
+            debater_a: loadPersona(eff.personaA),
+            debater_b: loadPersona(eff.personaB),
           },
           judgePrompt: { path: `prompts/${genre}/judge.md`, body: judgeBody },
-          genreHints,
+          genreHints: eff.genreHints,
+          debaterGenres: eff.debaterGenres,
+          debaterGenreHints: eff.debaterGenreHints,
         });
       } finally {
         store.close();
@@ -496,11 +606,12 @@ function buildCli() {
 
   cli
     .command('run', 'Run a real debate against PiLlm and persist it (spends money)')
-    .option('--topic <topic>', 'The debate topic (required)')
+    .option('--topic <topic>', 'The debate topic (required unless a --config preset supplies one)')
+    .option('--config <path>', 'Load a debate-configs/<name>.json preset (topic/genre/personas/config); CLI flags override it')
     .option('--db <path>', 'SQLite file to persist to', { default: DEFAULT_DB })
-    .option('--genre <genre>', 'Genre (selects the judge prompt set)', { default: 'philosophy' })
-    .option('--persona-a <slug>', 'Debater A persona slug', { default: 'socrates' })
-    .option('--persona-b <slug>', 'Debater B persona slug', { default: 'nietzsche' })
+    .option('--genre <genre>', 'Genre (selects the judge prompt set; default philosophy). An explicit value forces a single-genre run over a --config per-role genre')
+    .option('--persona-a <slug>', 'Debater A persona slug (default socrates)')
+    .option('--persona-b <slug>', 'Debater B persona slug (default nietzsche)')
     .option('--max-rounds <n>', 'Override max_rounds')
     .option('--max-retries <n>', 'Override max_retries_per_turn')
     .option('--turn-timeout-ms <n>', 'Override turn_timeout_ms')
@@ -522,9 +633,9 @@ function buildCli() {
     .option('--feed', 'Emit the live client feed (SSE) of engine transitions + accepted-turn deltas to stderr')
     .option('--feed-file <path>', 'Write the live client feed (SSE) to a file instead of stderr')
     .action(async (opts: Record<string, unknown>) => {
-      const topic = opts.topic === undefined || opts.topic === null ? '' : String(opts.topic);
-      if (topic.length === 0) {
-        console.error('error: --topic is required');
+      const topic = opts.topic === undefined || opts.topic === null ? undefined : String(opts.topic);
+      if (topic === undefined && opts.config === undefined) {
+        console.error('error: --topic is required (or pass a --config preset with a topic)');
         process.exitCode = 1;
         return;
       }
@@ -532,6 +643,7 @@ function buildCli() {
         console.error('WARNING: `run` calls a real LLM and spends money.');
         const outcome = await runDebateCommand({
           topic,
+          config: opts.config as string | undefined,
           db: opts.db as string | undefined,
           genre: opts.genre as string | undefined,
           personaA: opts.personaA as string | undefined,
@@ -623,10 +735,11 @@ function buildCli() {
 
   cli
     .command('live <topic>', 'Run a debate and stream it live over a local SSE server (spends money)')
+    .option('--config <path>', 'Load a debate-configs/<name>.json preset (genre/personas/config); CLI flags + the <topic> arg override it')
     .option('--db <path>', 'SQLite file to persist to', { default: DEFAULT_DB })
-    .option('--genre <genre>', 'Genre (selects the judge prompt set)', { default: 'philosophy' })
-    .option('--persona-a <slug>', 'Debater A persona slug', { default: 'socrates' })
-    .option('--persona-b <slug>', 'Debater B persona slug', { default: 'nietzsche' })
+    .option('--genre <genre>', 'Genre (selects the judge prompt set; default philosophy). An explicit value forces a single-genre run over a --config per-role genre')
+    .option('--persona-a <slug>', 'Debater A persona slug (default socrates)')
+    .option('--persona-b <slug>', 'Debater B persona slug (default nietzsche)')
     .option('--port <n>', 'HTTP port for the live feed server', { default: '8787' })
     .option('--max-rounds <n>', 'Override max_rounds')
     .option('--max-retries <n>', 'Override max_retries_per_turn')
@@ -656,6 +769,7 @@ function buildCli() {
       try {
         const outcome = await runLiveCommand({
           topic: t,
+          config: opts.config as string | undefined,
           db: opts.db as string | undefined,
           genre: opts.genre as string | undefined,
           personaA: opts.personaA as string | undefined,

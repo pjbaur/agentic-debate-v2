@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import { openStore, type SqliteStore } from '@/store/sqlite.js';
 import { runDebate } from '@/protocol/engine.js';
 import { CannedLlm } from '@/llm/canned.js';
-import { flagsToRawConfig, formatReplay, runReplay, runExport, resumeDebateCommand, rejudgeDebateCommand, buildObs, runPrune, pruneFlagsToPolicy, loadRedactionPolicyFile, formatStats, runStats } from '@/cli.js';
+import { flagsToRawConfig, formatReplay, runReplay, runExport, resumeDebateCommand, rejudgeDebateCommand, buildObs, runPrune, pruneFlagsToPolicy, loadRedactionPolicyFile, formatStats, runStats, resolveRun, resolveGenreHints, loadDebatePresetFile } from '@/cli.js';
+import type { DebatePreset } from '@/config/preset.js';
 import type { ConfigSnapshot, PersonaSnapshot } from '@/events/types.js';
 import type { DebateReplay } from '@/replay/reconstruct.js';
 
@@ -168,6 +169,110 @@ describe('formatReplay', () => {
     expect(out).toContain('panel (attempt 2) — 2 judge(s):');
     expect(out.indexOf('panel (attempt 1)')).toBeLessThan(out.indexOf('panel (attempt 2)'));
     expect(out).toContain('judge 1: failed (parse_error): a1 boom');
+  });
+});
+
+describe('resolveRun (Phase B cross-genre + --config precedence)', () => {
+  it('defaults with no preset: single-genre philosophy, both new fields null', () => {
+    const eff = resolveRun({ topic: 'T' });
+    expect(eff.topic).toBe('T');
+    expect(eff.genre).toBe('philosophy');
+    expect(eff.personaA).toBe('socrates');
+    expect(eff.personaB).toBe('nietzsche');
+    expect(eff.debaterGenres).toBeNull();
+    expect(eff.debaterGenreHints).toBeNull();
+  });
+
+  it('a string-genre preset is single-genre (debater_genres null); personas come from the preset', () => {
+    const preset: DebatePreset = { topic: 'PT', genre: 'science', personas: { debater_a: 'darwin', debater_b: 'curie' } };
+    const eff = resolveRun({}, preset);
+    expect(eff.topic).toBe('PT');
+    expect(eff.genre).toBe('science');
+    expect(eff.personaA).toBe('darwin');
+    expect(eff.personaB).toBe('curie');
+    expect(eff.debaterGenres).toBeNull();
+    expect(eff.debaterGenreHints).toBeNull();
+  });
+
+  it('an object-genre preset populates debater_genres; the judge/nominal genre is genre.judge', () => {
+    const preset: DebatePreset = {
+      topic: 'PT',
+      genre: { debater_a: 'science', debater_b: 'philosophy', judge: 'philosophy' },
+      personas: { debater_a: 'darwin', debater_b: 'socrates' },
+      config: { genre_hints_enabled: true },
+    };
+    const eff = resolveRun({}, preset);
+    expect(eff.genre).toBe('philosophy'); // nominal = judge genre
+    expect(eff.debaterGenres).toEqual({ debater_a: 'science', debater_b: 'philosophy' });
+    // Hints on + cross-genre → each debater's own-genre hint is snapshotted.
+    expect(eff.debaterGenreHints).not.toBeNull();
+    expect(typeof eff.debaterGenreHints!.debater_a).toBe('string');
+    // debater_b's genre equals the nominal, so its hint equals the shared genreHints.
+    expect(eff.debaterGenreHints!.debater_b).toBe(eff.genreHints);
+    expect(eff.debaterGenreHints!.debater_a).not.toBe(eff.debaterGenreHints!.debater_b);
+  });
+
+  it('an object-genre preset with hints OFF leaves debater_genre_hints null (still cross-genre)', () => {
+    const preset: DebatePreset = {
+      topic: 'PT',
+      genre: { debater_a: 'science', debater_b: 'philosophy', judge: 'philosophy' },
+      personas: { debater_a: 'darwin', debater_b: 'socrates' },
+    };
+    const eff = resolveRun({}, preset);
+    expect(eff.debaterGenres).toEqual({ debater_a: 'science', debater_b: 'philosophy' });
+    expect(eff.debaterGenreHints).toBeNull();
+    expect(eff.genreHints).toBeNull();
+  });
+
+  it('explicit CLI flags override the preset (topic, persona, an explicit --genre forces single-genre, config merge)', () => {
+    const preset: DebatePreset = {
+      topic: 'PRESET-TOPIC',
+      genre: { debater_a: 'science', debater_b: 'philosophy', judge: 'philosophy' },
+      personas: { debater_a: 'darwin', debater_b: 'socrates' },
+      config: { max_rounds: 5, genre_hints_enabled: true, model: { judge: 'preset-judge-model' } },
+    };
+    const eff = resolveRun(
+      { topic: 'FLAG-TOPIC', genre: 'philosophy', personaA: 'nietzsche', maxRounds: '2', modelDebaterA: 'flag-a-model' },
+      preset,
+    );
+    expect(eff.topic).toBe('FLAG-TOPIC');
+    // Explicit --genre forces a single-genre run over the per-role preset genre.
+    expect(eff.genre).toBe('philosophy');
+    expect(eff.debaterGenres).toBeNull();
+    expect(eff.personaA).toBe('nietzsche'); // flag overrides preset persona
+    expect(eff.personaB).toBe('socrates');  // unset flag → preset persona
+    // Config: flag max_rounds wins; preset genre_hints_enabled kept; model deep-merged.
+    expect(eff.config.max_rounds).toBe(2);
+    expect(eff.config.genre_hints_enabled).toBe(true);
+    expect(eff.config.model.judge).toBe('preset-judge-model');
+    expect(eff.config.model.debater_a).toBe('flag-a-model');
+  });
+
+  it('throws when neither a flag nor a preset supplies a topic', () => {
+    expect(() => resolveRun({})).toThrow(/topic is required/);
+  });
+
+  it('loadDebatePresetFile round-trips a written preset file', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'debate-preset-'));
+    try {
+      const path = join(dir, 'p.json');
+      const preset = { topic: 'T', genre: 'philosophy', personas: { debater_a: 'socrates', debater_b: 'nietzsche' } };
+      writeFileSync(path, JSON.stringify(preset));
+      expect(loadDebatePresetFile(path)).toEqual(preset);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('the shipped darwin-vs-socrates preset resolves to a cross-genre run', () => {
+    const preset = loadDebatePresetFile('debate-configs/darwin-vs-socrates.json');
+    const eff = resolveRun({}, preset);
+    expect(eff.genre).toBe('philosophy');
+    expect(eff.debaterGenres).toEqual({ debater_a: 'science', debater_b: 'philosophy' });
+    expect(eff.personaA).toBe('darwin');
+    expect(eff.personaB).toBe('socrates');
+    // genre_hints_enabled in the preset → debater_a carries the science hint.
+    expect(eff.debaterGenreHints!.debater_a).toBe(resolveGenreHints(eff.config, 'science'));
   });
 });
 
