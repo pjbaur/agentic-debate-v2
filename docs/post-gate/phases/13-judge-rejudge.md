@@ -71,7 +71,7 @@ Give an operator an append-only way to re-run a judge panel that failed:
    counted `judge_result_*` across the entire stream and `judgePhase`
    short-circuited on **any** `judge_evaluation_failed`/`final_result_recorded`.
    Both now scope to the **current attempt window** =
-   `judgeEventsInCurrentAttempt(events)` = everything after the last
+   `eventsInCurrentAttempt(events)` = everything after the last
    `debate_rejudged` (or the whole stream when none). With no `debate_rejudged`
    the window is the whole stream, so single-pass behavior is unchanged.
 5. **Refuse re-running a good verdict.** `rejudge` throws (`RejudgeError`, nothing
@@ -118,7 +118,7 @@ Give an operator an append-only way to re-run a judge panel that failed:
 
 - `src/protocol/resume.ts`
   - New pure helpers `currentAttempt(events)` and
-    `judgeEventsInCurrentAttempt(events)`.
+    `eventsInCurrentAttempt(events)`.
   - `judgePhase`: scope the "judge done?" check to the current attempt window.
   - `rebuildUsage`: fold `debate_rejudged` as an explicit **no-op** (it makes no
     LLM call); the per-attempt judge events already fold into the `judge` bucket

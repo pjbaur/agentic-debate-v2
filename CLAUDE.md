@@ -160,7 +160,7 @@ only; a resolved item is deleted, not annotated).
   engine-authored `debate_rejudged` event (`from ∈ TERMINAL_STATES → running`,
   `{from_state}` — a distinct intent from crash-recovery `debate_resumed`, which
   excludes `completed`) and drives a fresh attempt through the same loop. The judge
-  phase becomes *attempt-scoped* (`currentAttempt`/`judgeEventsInCurrentAttempt` in
+  phase becomes *attempt-scoped* (`currentAttempt`/`eventsInCurrentAttempt` in
   `resume.ts` — events after the last `debate_rejudged`): `runJudge` counts panel
   judges and `judgePhase` decides "done?" over the current window only. Judge events
   carry an OPTIONAL `attempt ≥ 2` stamped only when `> 1`, so a normal single-pass
