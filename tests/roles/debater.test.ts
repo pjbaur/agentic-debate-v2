@@ -59,18 +59,30 @@ describe('buildDebaterRequest', () => {
     expect(req.system).toBe('You are Socrates.\n\nMODERN CONTEXT MODE is on.');
   });
 
-  it('composes every extension in a defined order: base, genre hint, strict core text, modern context', () => {
+  it('appends the persona-memory digest (persona_memory_enabled, Phase C)', () => {
+    const req = buildDebaterRequest({ persona: PERSONA, roleKey: 'debater_a', topic: 'T', transcript: '', model: 'm', personaMemory: 'Your own prior debates: won once.' });
+    expect(req.system).toBe('You are Socrates.\n\nYour own prior debates: won once.');
+  });
+
+  it('leaves the system prompt byte-identical when persona memory is null/empty/whitespace', () => {
+    for (const personaMemory of [null, undefined, '', '   '] as (string | null | undefined)[]) {
+      const req = buildDebaterRequest({ persona: PERSONA, roleKey: 'debater_a', topic: 'T', transcript: '', model: 'm', personaMemory });
+      expect(req.system).toBe('You are Socrates.');
+    }
+  });
+
+  it('composes every extension in a defined order: base, genre hint, strict core text, modern context, persona memory', () => {
     const req = buildDebaterRequest({
       persona: PERSONA, roleKey: 'debater_a', topic: 'T', transcript: '', model: 'm',
-      genreHints: 'GENRE.', strictCoreText: 'STRICT.', modernContext: 'MODERN.',
+      genreHints: 'GENRE.', strictCoreText: 'STRICT.', modernContext: 'MODERN.', personaMemory: 'MEMORY.',
     });
-    expect(req.system).toBe('You are Socrates.\n\nGENRE.\n\nSTRICT.\n\nMODERN.');
+    expect(req.system).toBe('You are Socrates.\n\nGENRE.\n\nSTRICT.\n\nMODERN.\n\nMEMORY.');
   });
 
   it('drops null/empty/whitespace extension parts (byte-identical when all off)', () => {
     const req = buildDebaterRequest({
       persona: PERSONA, roleKey: 'debater_a', topic: 'T', transcript: '', model: 'm',
-      genreHints: '   ', strictCoreText: null, modernContext: undefined,
+      genreHints: '   ', strictCoreText: null, modernContext: undefined, personaMemory: null,
     });
     expect(req.system).toBe('You are Socrates.');
   });

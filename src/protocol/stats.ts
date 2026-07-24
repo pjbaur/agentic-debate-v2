@@ -70,8 +70,20 @@ const TERMINAL_EVENT_TYPES: ReadonlySet<string> = new Set([
 ]);
 
 /** Sum a debater's three KPIs (each 1–5, so 3–15). */
-function kpiSum(k: Kpis): number {
+export function kpiSum(k: Kpis): number {
   return k.clash + k.impact + k.framework_integrity;
+}
+
+/**
+ * The winner of an RFD by the unweighted KPI-sum rule (SPEC §9): higher sum wins,
+ * equal sums draw. The single winner rule the read side shares — `computeDebateStats`
+ * and the persona-memory digest (`src/memory/digest.ts`) both call it, so there is
+ * exactly one copy of "who won".
+ */
+export function winnerOf(rfd: { debater_a: Kpis; debater_b: Kpis }): Winner {
+  const sa = kpiSum(rfd.debater_a);
+  const sb = kpiSum(rfd.debater_b);
+  return sa > sb ? 'debater_a' : sb > sa ? 'debater_b' : 'draw';
 }
 
 /**
@@ -91,16 +103,20 @@ export function computeDebateStats(events: StoredEvent[]): DebateStats {
   const rfdEvent = events.find((e) => e.event_type === 'final_result_recorded');
   const judgeFailEvent = events.find((e) => e.event_type === 'judge_evaluation_failed');
   const adjudicated = rfdEvent !== undefined;
+  // Phase A: a re-judged debate has BOTH attempt 1's judge_evaluation_failed and
+  // attempt 2's final_result_recorded. The RFD wins (a successful attempt stops
+  // re-judging, so there is exactly one), so the debate is adjudicated, NOT
+  // judge-failed — otherwise it would double-count as both. A never-rejudged
+  // failure (no RFD) still reads judge_failed = true.
+  const judge_failed = judgeFailEvent !== undefined && rfdEvent === undefined;
 
   let winner: Winner | null = null;
   let kpi_sums: { debater_a: number; debater_b: number } | null = null;
   let kpis: { debater_a: Kpis; debater_b: Kpis } | null = null;
   if (rfdEvent) {
     const rfd = (rfdEvent.payload as FinalResultRecordedPayload).rfd;
-    const sa = kpiSum(rfd.debater_a);
-    const sb = kpiSum(rfd.debater_b);
-    winner = sa > sb ? 'debater_a' : sb > sa ? 'debater_b' : 'draw';
-    kpi_sums = { debater_a: sa, debater_b: sb };
+    winner = winnerOf(rfd);
+    kpi_sums = { debater_a: kpiSum(rfd.debater_a), debater_b: kpiSum(rfd.debater_b) };
     kpis = { debater_a: rfd.debater_a, debater_b: rfd.debater_b };
   }
 
@@ -116,7 +132,7 @@ export function computeDebateStats(events: StoredEvent[]): DebateStats {
     genre: startPayload.genre,
     accepted_turns: events.filter((e) => e.event_type === 'turn_accepted').length,
     adjudicated,
-    judge_failed: judgeFailEvent !== undefined,
+    judge_failed,
     winner,
     kpi_sums,
     kpis,

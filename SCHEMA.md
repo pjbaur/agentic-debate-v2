@@ -4,7 +4,7 @@
 > Do NOT edit by hand. Run `npm run gen:schema` to regenerate. A meta-test
 > (`tests/docs/schema.test.ts`) fails if this file drifts from the schemas.
 
-Storage schema version (fingerprint of the DDL): `659004211`
+Storage schema version (fingerprint of the DDL): `1282112077`
 
 ## Enums
 
@@ -29,6 +29,7 @@ constraints, and the TypeScript types alike.
 - `debate_failed`
 - `debate_aborted`
 - `debate_resumed`
+- `debate_rejudged`
 
 ### ACTOR_TYPES
 
@@ -89,7 +90,7 @@ CREATE TABLE IF NOT EXISTS debates (
 CREATE TABLE IF NOT EXISTS events (
   debate_id        TEXT NOT NULL REFERENCES debates(id),
   sequence_number  INTEGER NOT NULL,
-  event_type       TEXT NOT NULL CHECK (event_type IN ('debate_started','round_started','turn_accepted','turn_rejected','round_completed','stall_detected','curveball_injected','judge_result_recorded','judge_result_failed','final_result_recorded','judge_evaluation_failed','debate_completed','debate_failed','debate_aborted','debate_resumed')),
+  event_type       TEXT NOT NULL CHECK (event_type IN ('debate_started','round_started','turn_accepted','turn_rejected','round_completed','stall_detected','curveball_injected','judge_result_recorded','judge_result_failed','final_result_recorded','judge_evaluation_failed','debate_completed','debate_failed','debate_aborted','debate_resumed','debate_rejudged')),
   actor_type       TEXT NOT NULL CHECK (actor_type IN ('engine','debater','judge')),
   actor_id         TEXT,
   payload          TEXT NOT NULL,
@@ -119,7 +120,10 @@ schema before it can be persisted.
     "config",
     "personas",
     "judge_prompt",
-    "genre_hints"
+    "genre_hints",
+    "debater_genres",
+    "debater_genre_hints",
+    "persona_memory"
   ],
   "properties": {
     "topic": {
@@ -145,6 +149,7 @@ schema before it can be persisted.
         "genre_hints_enabled",
         "strict_core_text_only",
         "apply_modern_context",
+        "persona_memory_enabled",
         "model"
       ],
       "properties": {
@@ -184,6 +189,9 @@ schema before it can be persisted.
           "type": "boolean"
         },
         "apply_modern_context": {
+          "type": "boolean"
+        },
+        "persona_memory_enabled": {
           "type": "boolean"
         },
         "model": {
@@ -341,6 +349,109 @@ schema before it can be persisted.
         {
           "minLength": 1,
           "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "debater_genres": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "type": "object",
+          "required": [
+            "debater_a",
+            "debater_b"
+          ],
+          "properties": {
+            "debater_a": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "debater_b": {
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "debater_genre_hints": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "type": "object",
+          "required": [
+            "debater_a",
+            "debater_b"
+          ],
+          "properties": {
+            "debater_a": {
+              "anyOf": [
+                {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "debater_b": {
+              "anyOf": [
+                {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "persona_memory": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "type": "object",
+          "required": [
+            "debater_a",
+            "debater_b"
+          ],
+          "properties": {
+            "debater_a": {
+              "anyOf": [
+                {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "debater_b": {
+              "anyOf": [
+                {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
         },
         {
           "type": "null"
@@ -777,6 +888,10 @@ schema before it can be persisted.
           ]
         }
       }
+    },
+    "attempt": {
+      "minimum": 2,
+      "type": "integer"
     }
   }
 }
@@ -844,6 +959,10 @@ schema before it can be persisted.
           ]
         }
       }
+    },
+    "attempt": {
+      "minimum": 2,
+      "type": "integer"
     }
   }
 }
@@ -925,6 +1044,10 @@ schema before it can be persisted.
           "type": "string"
         }
       }
+    },
+    "attempt": {
+      "minimum": 2,
+      "type": "integer"
     }
   }
 }
@@ -956,6 +1079,10 @@ schema before it can be persisted.
     "error_message": {
       "minLength": 1,
       "type": "string"
+    },
+    "attempt": {
+      "minimum": 2,
+      "type": "integer"
     }
   }
 }
@@ -1556,6 +1683,36 @@ schema before it can be persisted.
   "properties": {
     "from_state": {
       "anyOf": [
+        {
+          "const": "failed",
+          "type": "string"
+        },
+        {
+          "const": "aborted",
+          "type": "string"
+        }
+      ]
+    }
+  }
+}
+```
+
+### `debate_rejudged`
+
+```json
+{
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "from_state"
+  ],
+  "properties": {
+    "from_state": {
+      "anyOf": [
+        {
+          "const": "completed",
+          "type": "string"
+        },
         {
           "const": "failed",
           "type": "string"

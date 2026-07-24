@@ -43,6 +43,7 @@ describe('config meta-test', () => {
       'max_turn_length',
       'model',
       'moderator_enabled',
+      'persona_memory_enabled',
       'question_round_enabled',
       'strict_core_text_only',
       'turn_timeout_ms',

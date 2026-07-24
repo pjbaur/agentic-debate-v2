@@ -1,0 +1,16 @@
+{
+  "topic": "Is the world better explained by adaptation over time or by reasoning from first principles?",
+  "genre": {
+    "debater_a": "science",
+    "debater_b": "philosophy",
+    "judge": "philosophy"
+  },
+  "personas": {
+    "debater_a": "darwin",
+    "debater_b": "socrates"
+  },
+  "config": {
+    "max_rounds": 3,
+    "genre_hints_enabled": true
+  }
+}

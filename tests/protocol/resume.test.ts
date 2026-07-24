@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { rebuildUsage, nextAction } from '@/protocol/resume.js';
+import { rebuildUsage, nextAction, currentAttempt, eventsInCurrentAttempt } from '@/protocol/resume.js';
 import type { StoredEvent } from '@/store/sqlite.js';
 import type { ConfigSnapshot } from '@/events/types.js';
 
@@ -101,6 +101,69 @@ describe('rebuildUsage', () => {
     expect(s.llm_call_count).toBe(4);
   });
 
+  it('folds a debate_rejudged as a no-op and does not double-count across a rejudge (Phase A)', () => {
+    // A full rejudge stream: attempt 1 failed + completed, then rejudge, then a
+    // fresh judge call succeeded + completed. rebuildUsage seeds from the LAST
+    // terminal event (debate_completed a2) and folds nothing after it, so each
+    // attempt's judge call is counted exactly once (no N+1). debate_rejudged is a
+    // no-op branch (no LLM call).
+    const a2Summary = {
+      total: { input_tokens: 40, output_tokens: 20, cost: 0.9 },
+      by_role: {
+        debater_a: { input_tokens: 10, output_tokens: 5, cost: 0.25 },
+        debater_b: { input_tokens: 6, output_tokens: 3, cost: 0.15 },
+        judge: { input_tokens: 24, output_tokens: 12, cost: 0.5 }, // a1 judge call + a2 judge call
+        moderator: { input_tokens: 0, output_tokens: 0, cost: 0 },
+      },
+      llm_call_count: 4, // 2 turns + a1 judge + a2 judge
+    };
+    const events = [
+      ev('debate_started', {}, 1),
+      ev('round_started', { round: 1 }, 2),
+      ev('turn_accepted', { role_key: 'debater_a', round: 1, text: 'A', usage: { input_tokens: 10, output_tokens: 5, cost: 0.25 } }, 3),
+      ev('turn_accepted', { role_key: 'debater_b', round: 1, text: 'B', usage: { input_tokens: 6, output_tokens: 3, cost: 0.15 } }, 4),
+      ev('round_completed', { round: 1 }, 5),
+      ev('judge_evaluation_failed', { error_kind: 'parse_error', error_message: 'bad' }, 6),
+      ev('debate_completed', { usage_summary: { total: { input_tokens: 28, output_tokens: 14, cost: 0.55 }, by_role: { debater_a: { input_tokens: 10, output_tokens: 5, cost: 0.25 }, debater_b: { input_tokens: 6, output_tokens: 3, cost: 0.15 }, judge: { input_tokens: 12, output_tokens: 6, cost: 0.15 }, moderator: { input_tokens: 0, output_tokens: 0, cost: 0 } }, llm_call_count: 3 } }, 7),
+      ev('debate_rejudged', { from_state: 'completed' }, 8),
+      ev('final_result_recorded', { rfd: {}, attempt: 2 }, 9),
+      ev('debate_completed', { usage_summary: a2Summary }, 10),
+    ];
+    // Seeded exactly from the final debate_completed; nothing folded after it.
+    expect(rebuildUsage(events).summary()).toEqual(a2Summary);
+  });
+
+  it('reconstructs each attempt call once when a rejudge crashed before its final debate_completed (Phase A)', () => {
+    // Attempt 1 failed + completed; rejudge; the a2 aggregate final_result_recorded
+    // landed but the process CRASHED before debate_completed (state running). On
+    // resume, the seed is debate_completed(a1); only [debate_rejudged (no-op),
+    // final_result_recorded a2 (recordCallOnly)] are folded — so the a2 judge call
+    // is counted once, never double with the seed.
+    const a1Summary = {
+      total: { input_tokens: 28, output_tokens: 14, cost: 0.55 },
+      by_role: {
+        debater_a: { input_tokens: 10, output_tokens: 5, cost: 0.25 },
+        debater_b: { input_tokens: 6, output_tokens: 3, cost: 0.15 },
+        judge: { input_tokens: 12, output_tokens: 6, cost: 0.15 },
+        moderator: { input_tokens: 0, output_tokens: 0, cost: 0 },
+      },
+      llm_call_count: 3,
+    };
+    const events = [
+      ev('debate_started', {}, 1),
+      ev('judge_evaluation_failed', { error_kind: 'parse_error', error_message: 'bad' }, 2),
+      ev('debate_completed', { usage_summary: a1Summary }, 3),
+      ev('debate_rejudged', { from_state: 'completed' }, 4),
+      ev('final_result_recorded', { rfd: {}, attempt: 2 }, 5),
+    ];
+    const s = rebuildUsage(events).summary();
+    // Seed (3 calls) + one recordCallOnly for the a2 aggregate = 4 calls, once each.
+    expect(s.llm_call_count).toBe(4);
+    // a2 judge tokens are lossy on resume (final_result_recorded carries none), but
+    // the seed's buckets are preserved exactly — no bucket double-count.
+    expect(s.by_role.judge).toEqual({ input_tokens: 12, output_tokens: 6, cost: 0.15 });
+  });
+
   it('composes seed + post-terminal work on a nested resume-then-crash', () => {
     const abortedSummary = {
       total: { input_tokens: 5, output_tokens: 5 },
@@ -127,7 +190,7 @@ describe('rebuildUsage', () => {
 
 const cfg = (over: Partial<ConfigSnapshot> = {}): ConfigSnapshot => ({
   max_rounds: 2, max_retries_per_turn: 2, turn_timeout_ms: 1000, max_turn_length: 4000,
-  judge_enabled: true, judge_count: 1, genre_hints_enabled: false, strict_core_text_only: false, apply_modern_context: false, moderator_enabled: false, question_round_enabled: false, model: { debater_a: 'm', debater_b: 'm', judge: 'm', moderator: 'm' }, ...over,
+  judge_enabled: true, judge_count: 1, genre_hints_enabled: false, strict_core_text_only: false, apply_modern_context: false, persona_memory_enabled: false, moderator_enabled: false, question_round_enabled: false, model: { debater_a: 'm', debater_b: 'm', judge: 'm', moderator: 'm' }, ...over,
 });
 const rs = (round: number, seq: number) => ev('round_started', { round, speaker_order: ['debater_a', 'debater_b'] }, seq);
 const ta = (role: 'debater_a' | 'debater_b', round: number, seq: number) =>
@@ -177,5 +240,54 @@ describe('nextAction', () => {
     // once the aggregate final_result_recorded lands, the phase completes.
     const aggregate = [...oneDone, ev('final_result_recorded', { rfd: {} }, 7)];
     expect(nextAction(aggregate, cfg({ max_rounds: 1, judge_count: 3 }))).toEqual({ kind: 'complete_debate' });
+  });
+
+  it('re-enters the judge phase after a debate_rejudged, scoped to the current attempt (Phase A)', () => {
+    // Attempt 1's judge failed and the debate completed; a debate_rejudged reopens
+    // it. The judgeDone check is scoped to the window AFTER the last debate_rejudged
+    // (empty here), so nextAction returns run_judge even though attempt 1's
+    // judge_evaluation_failed is still in the (whole) stream.
+    const attempt1 = [
+      ev('debate_started', {}, 1), rs(1, 2), ta('debater_a', 1, 3), ta('debater_b', 1, 4), rc(1, 5),
+      ev('judge_evaluation_failed', { error_kind: 'parse_error', error_message: 'x' }, 6),
+      ev('debate_completed', { usage_summary: {} }, 7),
+    ];
+    const reopened = [...attempt1, ev('debate_rejudged', { from_state: 'completed' }, 8)];
+    expect(nextAction(reopened, cfg({ max_rounds: 1 }))).toEqual({ kind: 'run_judge' });
+    // Once attempt 2's aggregate lands (inside the window), the phase completes.
+    const readjudged = [...reopened, ev('final_result_recorded', { rfd: {}, attempt: 2 }, 9)];
+    expect(nextAction(readjudged, cfg({ max_rounds: 1 }))).toEqual({ kind: 'complete_debate' });
+  });
+});
+
+describe('currentAttempt / eventsInCurrentAttempt (Phase A)', () => {
+  it('currentAttempt = 1 + count(debate_rejudged)', () => {
+    expect(currentAttempt([ev('debate_started', {}, 1)])).toBe(1);
+    expect(currentAttempt([ev('debate_started', {}, 1), ev('debate_rejudged', { from_state: 'completed' }, 2)])).toBe(2);
+    expect(currentAttempt([
+      ev('debate_started', {}, 1),
+      ev('debate_rejudged', { from_state: 'completed' }, 2),
+      ev('debate_rejudged', { from_state: 'completed' }, 3),
+    ])).toBe(3);
+  });
+
+  it('eventsInCurrentAttempt returns the whole stream when never rejudged', () => {
+    const events = [ev('debate_started', {}, 1), ev('judge_evaluation_failed', { error_kind: 'parse_error', error_message: 'x' }, 2)];
+    expect(eventsInCurrentAttempt(events)).toEqual(events);
+  });
+
+  it('eventsInCurrentAttempt returns only the events after the last debate_rejudged', () => {
+    const events = [
+      ev('debate_started', {}, 1),
+      ev('judge_evaluation_failed', { error_kind: 'parse_error', error_message: 'x' }, 2),
+      ev('debate_completed', { usage_summary: {} }, 3),
+      ev('debate_rejudged', { from_state: 'completed' }, 4),
+      ev('final_result_recorded', { rfd: {}, attempt: 2 }, 5),
+      ev('debate_completed', { usage_summary: {} }, 6),
+    ];
+    expect(eventsInCurrentAttempt(events).map((e) => e.event_type)).toEqual([
+      'final_result_recorded',
+      'debate_completed',
+    ]);
   });
 });

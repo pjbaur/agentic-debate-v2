@@ -31,6 +31,12 @@ export const EVENT_TYPES = [
   'debate_failed',
   'debate_aborted',
   'debate_resumed',
+  // Phase A (post-gate wave 2): an operator `debate rejudge` reopens a debate
+  // whose judge attempt FAILED (which left it `completed`) to run a fresh judge
+  // attempt, append-only. `from ∈ TERMINAL_STATES → running`, engine-authored.
+  // Distinct from `debate_resumed` (crash recovery, failed|aborted only): a
+  // successfully-adjudicated debate is never re-judged.
+  'debate_rejudged',
 ] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 

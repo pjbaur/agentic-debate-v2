@@ -6,12 +6,77 @@ import {
   JudgeErrorKindSchema,
   PersonaSnapshotSchema,
   RejectionReasonCodeSchema,
+  RejudgeableStateSchema,
   ReopenableStateSchema,
   RfdSchema,
   UsageSchema,
 } from './common.js';
 
 const closed = { additionalProperties: false } as const;
+
+/**
+ * Per-role debater genres (Phase B). `null` for a single-genre debate (both
+ * debaters share `debate_started.genre`, the nominal / judge genre) — the
+ * byte-identical default; `{debater_a, debater_b}` (both effective genres) when a
+ * debater runs a genre different from the nominal one. The judge always uses the
+ * nominal `genre`; only debaters gain per-role genre.
+ */
+const DebaterGenresSchema = Type.Union([
+  Type.Object(
+    { debater_a: Type.String({ minLength: 1 }), debater_b: Type.String({ minLength: 1 }) },
+    closed,
+  ),
+  Type.Null(),
+]);
+
+/**
+ * Per-role debater genre-hint bodies (Phase B). `null` for a single-genre debate,
+ * and also when `genre_hints_enabled` was off (no hint to snapshot). Populated only
+ * when a debate is cross-genre AND hints are on: each entry is that debater's own
+ * `prompts/<genre>/hints.md` body (or `null` if that genre's hints file is blank),
+ * applied to that debater's system prompt instead of the shared `genre_hints`.
+ * Mirrors the `genre_hints` nullable snapshot: a later edit to a hints file cannot
+ * change a past or resumed debate.
+ */
+const DebaterGenreHintsSchema = Type.Union([
+  Type.Object(
+    {
+      debater_a: Type.Union([Type.String({ minLength: 1 }), Type.Null()]),
+      debater_b: Type.Union([Type.String({ minLength: 1 }), Type.Null()]),
+    },
+    closed,
+  ),
+  Type.Null(),
+]);
+
+/**
+ * Per-role persona-memory digests (Phase C). `null` when `persona_memory_enabled`
+ * was off (byte-identical default). When on, each entry is that debater's persona
+ * digest — a labeled list of its OWN prior debates (topic/genre/side/outcome),
+ * resolved read-time at CLI start (`buildPersonaDigest`) — or `null` when that
+ * persona had no prior adjudicated debates. Snapshotted so a later debate cannot
+ * change a past or resumed one; both reopeners re-apply it. Mirrors
+ * `debater_genre_hints`: the digest rides that debater's system prompt only, never
+ * the transcript or judge context (SPEC §5 unchanged).
+ */
+const PersonaMemorySchema = Type.Union([
+  Type.Object(
+    {
+      debater_a: Type.Union([Type.String({ minLength: 1 }), Type.Null()]),
+      debater_b: Type.Union([Type.String({ minLength: 1 }), Type.Null()]),
+    },
+    closed,
+  ),
+  Type.Null(),
+]);
+
+/**
+ * The judge-attempt discriminator (Phase A). OPTIONAL and present only on a
+ * re-run's judge events (`≥ 2`); it is OMITTED on the first attempt, so a normal
+ * single-pass debate's judge events are byte-identical to pre-Phase-A. The engine
+ * stamps `attempt = currentAttempt` and spreads it in only when `> 1`.
+ */
+const AttemptField = Type.Optional(Type.Integer({ minimum: 2 }));
 
 export const DebateStartedSchema = Type.Object(
   {
@@ -31,6 +96,17 @@ export const DebateStartedSchema = Type.Object(
      *  a later edit to `prompts/<genre>/hints.md` cannot change what a past or
      *  resumed debate saw. */
     genre_hints: Type.Union([Type.String({ minLength: 1 }), Type.Null()]),
+    /** Per-role debater genres (Phase B). `null` = single-genre (both debaters
+     *  share `genre`), byte-identical default; populated when a debater runs a
+     *  different genre. See `DebaterGenresSchema`. */
+    debater_genres: DebaterGenresSchema,
+    /** Per-role debater genre-hint bodies (Phase B), snapshotted when cross-genre
+     *  and `genre_hints_enabled`; `null` otherwise. See `DebaterGenreHintsSchema`. */
+    debater_genre_hints: DebaterGenreHintsSchema,
+    /** Per-role persona-memory digests (Phase C), snapshotted when
+     *  `persona_memory_enabled`; `null` when off (byte-identical default). See
+     *  `PersonaMemorySchema`. */
+    persona_memory: PersonaMemorySchema,
   },
   closed,
 );
@@ -128,6 +204,7 @@ export const JudgeResultRecordedSchema = Type.Object(
     judge_index: Type.Integer({ minimum: 0 }),
     rfd: RfdSchema,
     usage: UsageSchema,
+    attempt: AttemptField,
   },
   closed,
 );
@@ -147,17 +224,36 @@ export const JudgeResultFailedSchema = Type.Object(
     error_kind: JudgeErrorKindSchema,
     error_message: Type.String({ minLength: 1 }),
     usage: UsageSchema,
+    attempt: AttemptField,
   },
   closed,
 );
 
-export const FinalResultRecordedSchema = Type.Object({ rfd: RfdSchema }, closed);
+export const FinalResultRecordedSchema = Type.Object(
+  { rfd: RfdSchema, attempt: AttemptField },
+  closed,
+);
 
 export const JudgeEvaluationFailedSchema = Type.Object(
   {
     error_kind: JudgeErrorKindSchema,
     error_message: Type.String({ minLength: 1 }),
+    attempt: AttemptField,
   },
+  closed,
+);
+
+/**
+ * An operator re-opening a terminated debate to re-run its failed judge attempt
+ * (Phase A `debate rejudge`). Authored by the engine (`actor_type='engine'`,
+ * `actor_id=null`). `from_state` is the terminal state the debate was in when
+ * `rejudge` was invoked (`completed` after a judge failure; `failed`/`aborted`
+ * are also re-judgeable). A `terminal → running` transition (the second
+ * `terminal → running` besides `debate_resumed`) that reopens the judge phase;
+ * the fresh attempt's judge events append after it, carrying `attempt ≥ 2`.
+ */
+export const DebateRejudgedSchema = Type.Object(
+  { from_state: RejudgeableStateSchema },
   closed,
 );
 
@@ -224,4 +320,5 @@ export const EVENT_PAYLOAD_SCHEMAS: Record<EventType, TSchema> = {
   debate_failed: DebateFailedSchema,
   debate_aborted: DebateAbortedSchema,
   debate_resumed: DebateResumedSchema,
+  debate_rejudged: DebateRejudgedSchema,
 };

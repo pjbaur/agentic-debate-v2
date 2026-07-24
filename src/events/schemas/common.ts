@@ -7,6 +7,7 @@ import {
   REJECTION_REASON_CODES,
   REOPENABLE_STATES,
   ROLE_KEYS,
+  TERMINAL_STATES,
 } from '../enums.js';
 
 /**
@@ -33,6 +34,13 @@ export const DebaterRoleKeySchema = literalUnion(DEBATER_ROLE_KEYS);
 export const RejectionReasonCodeSchema = literalUnion(REJECTION_REASON_CODES);
 export const JudgeErrorKindSchema = literalUnion(JUDGE_ERROR_KINDS);
 export const ReopenableStateSchema = literalUnion(REOPENABLE_STATES);
+/**
+ * The states a debate may be re-judged from (Phase A `debate_rejudged.from_state`).
+ * Exactly `TERMINAL_STATES` — a debate can only be re-judged after it has
+ * terminated, and a judge failure specifically leaves it `completed`. Distinct
+ * from `ReopenableStateSchema` (failed|aborted), which excludes `completed`.
+ */
+export const RejudgeableStateSchema = literalUnion(TERMINAL_STATES);
 
 /**
  * Token counts plus a nullable cost. `cost` is the USD total the provider
@@ -111,6 +119,12 @@ export const ConfigSnapshotSchema = Type.Object(
     genre_hints_enabled: Type.Boolean(),
     strict_core_text_only: Type.Boolean(),
     apply_modern_context: Type.Boolean(),
+    /** Opt-in (Phase C): append a labeled digest of the persona's OWN prior
+     *  debates (topic/genre/side/outcome) to that debater's system prompt. Off by
+     *  default → no cross-debate query, `persona_memory` snapshotted as `null`,
+     *  prompts byte-identical. Resolved read-time at CLI start and snapshotted into
+     *  `debate_started.persona_memory`; the engine never reads across debates. */
+    persona_memory_enabled: Type.Boolean(),
     model: Type.Object(
       {
         debater_a: Type.String({ minLength: 1 }),

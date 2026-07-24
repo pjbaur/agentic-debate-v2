@@ -44,6 +44,10 @@ export interface RawConfig {
   /** Opt-in (Phase 7): append the modern-context instruction to the debater +
    *  judge system prompts. Off by default → byte-identical to the pre-flag run. */
   apply_modern_context?: boolean;
+  /** Opt-in (Phase C): append a digest of the persona's OWN prior debates to that
+   *  debater's system prompt. Off by default → no cross-debate query, no snapshot,
+   *  byte-identical to the pre-flag run. */
+  persona_memory_enabled?: boolean;
   model?: Partial<ModelConfig>;
 }
 
@@ -65,6 +69,7 @@ export const CONFIG_DEFAULTS: ConfigSnapshot = {
   genre_hints_enabled: false,
   strict_core_text_only: false,
   apply_modern_context: false,
+  persona_memory_enabled: false,
   model: {
     debater_a: DEFAULT_MODEL,
     debater_b: DEFAULT_MODEL,

@@ -5,12 +5,14 @@ import { join } from 'node:path';
 import { openStore, type SqliteStore } from '@/store/sqlite.js';
 import { runDebate } from '@/protocol/engine.js';
 import { CannedLlm } from '@/llm/canned.js';
-import { flagsToRawConfig, formatReplay, runReplay, runExport, resumeDebateCommand, buildObs, runPrune, pruneFlagsToPolicy, loadRedactionPolicyFile, formatStats, runStats } from '@/cli.js';
+import { flagsToRawConfig, formatReplay, runReplay, runExport, resumeDebateCommand, rejudgeDebateCommand, buildObs, runPrune, pruneFlagsToPolicy, loadRedactionPolicyFile, formatStats, runStats, resolveRun, resolveGenreHints, loadDebatePresetFile } from '@/cli.js';
+import { parseDebatePreset, type DebatePreset } from '@/config/preset.js';
+import { ConfigValidationError } from '@/config/validate.js';
 import type { ConfigSnapshot, PersonaSnapshot } from '@/events/types.js';
 import type { DebateReplay } from '@/replay/reconstruct.js';
 
 const P = (name: string): PersonaSnapshot => ({ slug: name.toLowerCase(), version: 'v', name, genre: 'philosophy', context: 'c', principles: ['p'], prompt: `You are ${name}.` });
-const CONFIG: ConfigSnapshot = { max_rounds: 1, max_retries_per_turn: 1, turn_timeout_ms: 1000, max_turn_length: 4000, judge_enabled: true, judge_count: 1, genre_hints_enabled: false, strict_core_text_only: false, apply_modern_context: false, moderator_enabled: false, question_round_enabled: false, model: { debater_a: 'm', debater_b: 'm', judge: 'm', moderator: 'm' } };
+const CONFIG: ConfigSnapshot = { max_rounds: 1, max_retries_per_turn: 1, turn_timeout_ms: 1000, max_turn_length: 4000, judge_enabled: true, judge_count: 1, genre_hints_enabled: false, strict_core_text_only: false, apply_modern_context: false, persona_memory_enabled: false, moderator_enabled: false, question_round_enabled: false, model: { debater_a: 'm', debater_b: 'm', judge: 'm', moderator: 'm' } };
 const RFD = JSON.stringify({ debater_a: { clash: 4, impact: 3, framework_integrity: 5 }, debater_b: { clash: 3, impact: 4, framework_integrity: 2 }, rationale: 'ok' });
 
 describe('flagsToRawConfig', () => {
@@ -26,6 +28,12 @@ describe('flagsToRawConfig', () => {
   it('sets judge_enabled false only for --no-judge', () => {
     expect(flagsToRawConfig({ judge: false })).toEqual({ judge_enabled: false });
     expect(flagsToRawConfig({ judge: true })).toEqual({});
+  });
+
+  it('sets persona_memory_enabled only for --persona-memory', () => {
+    expect(flagsToRawConfig({ personaMemory: true })).toEqual({ persona_memory_enabled: true });
+    expect(flagsToRawConfig({ personaMemory: false })).toEqual({});
+    expect(flagsToRawConfig({})).toEqual({});
   });
 });
 
@@ -145,6 +153,199 @@ describe('formatReplay', () => {
     const out = formatReplay(replay);
     expect(out).not.toContain('panel');
     expect(out).toContain('RFD:');
+  });
+
+  it('groups the panel by attempt when a debate was re-judged (Phase A)', () => {
+    const kpis = { clash: 3, impact: 3, framework_integrity: 3 };
+    const replay: DebateReplay = {
+      debate_id: 'd1', topic: 'T', genre: 'philosophy', state: 'completed', turns: [], transcript: '',
+      result: { kind: 'rfd', rfd: { debater_a: kpis, debater_b: kpis, rationale: 'ok' }, attempt: 2 },
+      panel: [
+        // attempt 1 (no attempt field — the first pass) both failed
+        { judge_index: 0, kind: 'failed', error_kind: 'parse_error', error_message: 'a1 boom' },
+        { judge_index: 1, kind: 'failed', error_kind: 'parse_error', error_message: 'a1 boom2' },
+        // attempt 2 (re-judge) both recorded
+        { judge_index: 0, kind: 'recorded', rfd: { debater_a: kpis, debater_b: kpis, rationale: 'r0' }, attempt: 2 },
+        { judge_index: 1, kind: 'recorded', rfd: { debater_a: kpis, debater_b: kpis, rationale: 'r1' }, attempt: 2 },
+      ],
+      usage_summary: null,
+    };
+    const out = formatReplay(replay);
+    // Two attempt-labeled headers, each with its own judge count, in order.
+    expect(out).toContain('panel (attempt 1) — 2 judge(s):');
+    expect(out).toContain('panel (attempt 2) — 2 judge(s):');
+    expect(out.indexOf('panel (attempt 1)')).toBeLessThan(out.indexOf('panel (attempt 2)'));
+    expect(out).toContain('judge 1: failed (parse_error): a1 boom');
+  });
+});
+
+describe('resolveRun (Phase B cross-genre + --config precedence)', () => {
+  it('defaults with no preset: single-genre philosophy, both new fields null', () => {
+    const eff = resolveRun({ topic: 'T' });
+    expect(eff.topic).toBe('T');
+    expect(eff.genre).toBe('philosophy');
+    expect(eff.personaA).toBe('socrates');
+    expect(eff.personaB).toBe('nietzsche');
+    expect(eff.debaterGenres).toBeNull();
+    expect(eff.debaterGenreHints).toBeNull();
+  });
+
+  it('a string-genre preset is single-genre (debater_genres null); personas come from the preset', () => {
+    const preset: DebatePreset = { topic: 'PT', genre: 'science', personas: { debater_a: 'darwin', debater_b: 'curie' } };
+    const eff = resolveRun({}, preset);
+    expect(eff.topic).toBe('PT');
+    expect(eff.genre).toBe('science');
+    expect(eff.personaA).toBe('darwin');
+    expect(eff.personaB).toBe('curie');
+    expect(eff.debaterGenres).toBeNull();
+    expect(eff.debaterGenreHints).toBeNull();
+  });
+
+  it('an object-genre preset populates debater_genres; the judge/nominal genre is genre.judge', () => {
+    const preset: DebatePreset = {
+      topic: 'PT',
+      genre: { debater_a: 'science', debater_b: 'philosophy', judge: 'philosophy' },
+      personas: { debater_a: 'darwin', debater_b: 'socrates' },
+      config: { genre_hints_enabled: true },
+    };
+    const eff = resolveRun({}, preset);
+    expect(eff.genre).toBe('philosophy'); // nominal = judge genre
+    expect(eff.debaterGenres).toEqual({ debater_a: 'science', debater_b: 'philosophy' });
+    // Hints on + cross-genre → each debater's own-genre hint is snapshotted.
+    expect(eff.debaterGenreHints).not.toBeNull();
+    expect(typeof eff.debaterGenreHints!.debater_a).toBe('string');
+    // debater_b's genre equals the nominal, so its hint equals the shared genreHints.
+    expect(eff.debaterGenreHints!.debater_b).toBe(eff.genreHints);
+    expect(eff.debaterGenreHints!.debater_a).not.toBe(eff.debaterGenreHints!.debater_b);
+  });
+
+  it('an object-genre preset with hints OFF leaves debater_genre_hints null (still cross-genre)', () => {
+    const preset: DebatePreset = {
+      topic: 'PT',
+      genre: { debater_a: 'science', debater_b: 'philosophy', judge: 'philosophy' },
+      personas: { debater_a: 'darwin', debater_b: 'socrates' },
+    };
+    const eff = resolveRun({}, preset);
+    expect(eff.debaterGenres).toEqual({ debater_a: 'science', debater_b: 'philosophy' });
+    expect(eff.debaterGenreHints).toBeNull();
+    expect(eff.genreHints).toBeNull();
+  });
+
+  it('explicit CLI flags override the preset (topic, persona, an explicit --genre forces single-genre, config merge)', () => {
+    const preset: DebatePreset = {
+      topic: 'PRESET-TOPIC',
+      genre: { debater_a: 'science', debater_b: 'philosophy', judge: 'philosophy' },
+      personas: { debater_a: 'darwin', debater_b: 'socrates' },
+      config: { max_rounds: 5, genre_hints_enabled: true, model: { judge: 'preset-judge-model' } },
+    };
+    const eff = resolveRun(
+      { topic: 'FLAG-TOPIC', genre: 'philosophy', personaA: 'nietzsche', maxRounds: '2', modelDebaterA: 'flag-a-model' },
+      preset,
+    );
+    expect(eff.topic).toBe('FLAG-TOPIC');
+    // Explicit --genre forces a single-genre run over the per-role preset genre.
+    expect(eff.genre).toBe('philosophy');
+    expect(eff.debaterGenres).toBeNull();
+    expect(eff.personaA).toBe('nietzsche'); // flag overrides preset persona
+    expect(eff.personaB).toBe('socrates');  // unset flag → preset persona
+    // Config: flag max_rounds wins; preset genre_hints_enabled kept; model deep-merged.
+    expect(eff.config.max_rounds).toBe(2);
+    expect(eff.config.genre_hints_enabled).toBe(true);
+    expect(eff.config.model.judge).toBe('preset-judge-model');
+    expect(eff.config.model.debater_a).toBe('flag-a-model');
+  });
+
+  it('throws when neither a flag nor a preset supplies a topic', () => {
+    expect(() => resolveRun({})).toThrow(/topic is required/);
+  });
+
+  it('loadDebatePresetFile round-trips a written preset file', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'debate-preset-'));
+    try {
+      const path = join(dir, 'p.json');
+      const preset = { topic: 'T', genre: 'philosophy', personas: { debater_a: 'socrates', debater_b: 'nietzsche' } };
+      writeFileSync(path, JSON.stringify(preset));
+      expect(loadDebatePresetFile(path)).toEqual(preset);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('an object-genre preset with all three roles equal collapses to single-genre (both fields null)', () => {
+    const preset: DebatePreset = {
+      topic: 'PT',
+      genre: { debater_a: 'philosophy', debater_b: 'philosophy', judge: 'philosophy' },
+      personas: { debater_a: 'socrates', debater_b: 'nietzsche' },
+      config: { genre_hints_enabled: true },
+    };
+    const eff = resolveRun({}, preset);
+    expect(eff.genre).toBe('philosophy');
+    // All-equal object genre is the single-genre byte-identical form: both null.
+    expect(eff.debaterGenres).toBeNull();
+    expect(eff.debaterGenreHints).toBeNull();
+    // Hints ride the shared genreHints (the single-genre path), not the per-role field.
+    expect(eff.genreHints).toBe(resolveGenreHints(eff.config, 'philosophy'));
+  });
+
+  it('an invalid config field inside a preset is rejected via validateConfig (before any LLM call)', () => {
+    // parseDebatePreset defers config FIELD validity to validateConfig, so build
+    // the preset through it — pinning the whole route: preset → resolveRun → throw.
+    const preset = parseDebatePreset({
+      topic: 'PT',
+      genre: 'philosophy',
+      personas: { debater_a: 'socrates', debater_b: 'nietzsche' },
+      config: { max_round: 3 },
+    });
+    expect(() => resolveRun({}, preset)).toThrow(ConfigValidationError);
+    expect(() => resolveRun({}, preset)).toThrow(/unknown config field: max_round/);
+  });
+
+  it('an unknown genre throws a clear error naming it and the known genres (never a raw ENOENT)', () => {
+    const personas = { debater_a: 'darwin', debater_b: 'socrates' };
+    // String-genre preset typo. resolveRun runs before openStore/new PiLlm() in
+    // both run and live, so this fails the command before any store or LLM touch.
+    expect(() => resolveRun({}, { topic: 'T', genre: 'sciense', personas })).toThrow(
+      'unknown genre "sciense" (known genres: philosophy, science)',
+    );
+    // A typo'd per-role debater genre is caught too (not just the nominal).
+    expect(() =>
+      resolveRun({}, { topic: 'T', genre: { debater_a: 'sciense', debater_b: 'philosophy', judge: 'philosophy' }, personas }),
+    ).toThrow(/unknown genre "sciense"/);
+    // And an explicit --genre flag typo.
+    expect(() => resolveRun({ topic: 'T', genre: 'philosophyy' })).toThrow(/unknown genre "philosophyy"/);
+  });
+
+  it('loadDebatePresetFile names the offending file in a malformed-JSON error', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'debate-preset-bad-'));
+    try {
+      const path = join(dir, 'broken.json');
+      writeFileSync(path, '{ "topic": ');
+      expect(() => loadDebatePresetFile(path)).toThrow(path);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('the shipped darwin-vs-socrates preset resolves to a cross-genre run', () => {
+    const preset = loadDebatePresetFile('debate-configs/darwin-vs-socrates.json');
+    const eff = resolveRun({}, preset);
+    expect(eff.genre).toBe('philosophy');
+    expect(eff.debaterGenres).toEqual({ debater_a: 'science', debater_b: 'philosophy' });
+    expect(eff.personaA).toBe('darwin');
+    expect(eff.personaB).toBe('socrates');
+    // genre_hints_enabled in the preset → debater_a carries the science hint.
+    expect(eff.debaterGenreHints!.debater_a).toBe(resolveGenreHints(eff.config, 'science'));
+  });
+});
+
+describe('rejudgeDebateCommand', () => {
+  let dir: string;
+  beforeEach(() => { dir = mkdtempSync(join(tmpdir(), 'debate-cli-rejudge-')); });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  it('rejudgeDebateCommand refuses an unknown debate id', async () => {
+    const db = join(dir, 'rejudge.sqlite');
+    await expect(rejudgeDebateCommand({ id: 'does-not-exist', db })).rejects.toThrow();
   });
 });
 

@@ -16,5 +16,15 @@
       "rationale": "Boundary case: minimum against maximum."
     },
     "usage": { "input_tokens": 90, "output_tokens": 40, "cost": null }
+  },
+  {
+    "judge_index": 0,
+    "rfd": {
+      "debater_a": { "clash": 3, "impact": 3, "framework_integrity": 3 },
+      "debater_b": { "clash": 3, "impact": 3, "framework_integrity": 3 },
+      "rationale": "Second attempt (Phase A rejudge): attempt discriminator present."
+    },
+    "usage": { "input_tokens": 100, "output_tokens": 50, "cost": 0.02 },
+    "attempt": 2
   }
 ]

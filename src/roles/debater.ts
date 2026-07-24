@@ -17,6 +17,11 @@ export interface DebaterTurnParams {
   strictCoreText?: string | null;
   /** Optional modern-context instruction (Phase 7 `apply_modern_context`). */
   modernContext?: string | null;
+  /** Optional persona-memory digest of THIS debater's own prior debates (Phase C
+   *  `persona_memory_enabled`). Appended to the system prompt only when it is a
+   *  non-empty string; absent/null leaves the request byte-identical to the
+   *  pre-flag run. Rides the system prompt — never the transcript/judge context. */
+  personaMemory?: string | null;
 }
 
 /**
@@ -27,7 +32,7 @@ export interface DebaterTurnParams {
  * decision replaces the predecessor's session state with.
  */
 export function buildDebaterRequest(params: DebaterTurnParams): CompletionRequest {
-  const { persona, roleKey, topic, transcript, model, genreHints, strictCoreText, modernContext } = params;
+  const { persona, roleKey, topic, transcript, model, genreHints, strictCoreText, modernContext, personaMemory } = params;
   const opening = transcript.length === 0;
   const prompt = [
     `The debate topic is: ${topic}`,
@@ -39,7 +44,7 @@ export function buildDebaterRequest(params: DebaterTurnParams): CompletionReques
   return {
     role: roleKey,
     model,
-    system: composeSystem(persona.prompt, [genreHints, strictCoreText, modernContext]),
+    system: composeSystem(persona.prompt, [genreHints, strictCoreText, modernContext, personaMemory]),
     prompt,
   };
 }

@@ -29,5 +29,12 @@
     "error_message": "extra field",
     "usage": { "input_tokens": 1, "output_tokens": 1, "cost": null },
     "rfd": { "debater_a": { "clash": 1, "impact": 1, "framework_integrity": 1 }, "debater_b": { "clash": 1, "impact": 1, "framework_integrity": 1 }, "rationale": "x" }
+  },
+  {
+    "judge_index": 0,
+    "error_kind": "parse_error",
+    "error_message": "attempt below the minimum of 2",
+    "usage": { "input_tokens": 1, "output_tokens": 1, "cost": null },
+    "attempt": 1
   }
 ]

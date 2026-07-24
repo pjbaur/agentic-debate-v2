@@ -119,6 +119,32 @@ describe('computeDebateStats', () => {
     expect(s.winner).toBeNull();
   });
 
+  it('a re-judged debate counts as adjudicated, not judge-failed (Phase A — no double-count)', () => {
+    seq = 0;
+    // attempt 1 failed judging + completed; a rejudge then recorded a valid RFD.
+    // Both the stale judge_evaluation_failed and the new RFD are in the stream; the
+    // RFD wins, so the debate is adjudicated and NOT judge-failed.
+    const events = [
+      started('d1'),
+      turn('d1', 'debater_a'),
+      turn('d1', 'debater_b'),
+      ev('d1', 'judge_evaluation_failed', { error_kind: 'parse_error', error_message: 'bad' }, 'judge'),
+      completed('d1', usageSummary(0.1, 10, 5, 3)),
+      ev('d1', 'debate_rejudged', { from_state: 'completed' }),
+      rfd('d1', { clash: 4, impact: 3, framework_integrity: 5 }, { clash: 3, impact: 4, framework_integrity: 2 }),
+      completed('d1', usageSummary(0.2, 20, 10, 4)),
+    ];
+    const s = computeDebateStats(events);
+    expect(s.adjudicated).toBe(true);
+    expect(s.judge_failed).toBe(false); // NOT both — the later RFD wins
+    expect(s.winner).toBe('debater_a');
+
+    // And the rollup does not tally it under judge_failed.
+    const roll = aggregate([s]);
+    expect(roll.adjudicated).toBe(1);
+    expect(roll.judge_failed).toBe(0);
+  });
+
   it('throws on a stream with no debate_started', () => {
     expect(() => computeDebateStats([ev('x', 'turn_accepted', { role_key: 'debater_a', round: 1, text: 'a', usage: { input_tokens: 1, output_tokens: 1, cost: null } })])).toThrow(/debate_started/);
   });

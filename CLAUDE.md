@@ -153,6 +153,63 @@ only; a resolved item is deleted, not annotated).
   `user_version` (gen:schema no-diff); `stats` gains no panel dimension (the
   aggregate RFD already drives winner/mean-KPI; a dissent metric is a deferred
   follow-up).
+- Phase A (post-gate wave 2) reverses the one-shot judge phase: an operator
+  `debate rejudge <id>` re-runs a FAILED judge panel, append-only. A judge failure
+  leaves the debate `completed`; `rejudge` refuses unless the current attempt
+  failed with no later RFD (and refuses a judge-disabled debate), then appends an
+  engine-authored `debate_rejudged` event (`from ∈ TERMINAL_STATES → running`,
+  `{from_state}` — a distinct intent from crash-recovery `debate_resumed`, which
+  excludes `completed`) and drives a fresh attempt through the same loop. The judge
+  phase becomes *attempt-scoped* (`currentAttempt`/`eventsInCurrentAttempt` in
+  `resume.ts` — events after the last `debate_rejudged`): `runJudge` counts panel
+  judges and `judgePhase` decides "done?" over the current window only. Judge events
+  carry an OPTIONAL `attempt ≥ 2` stamped only when `> 1`, so a normal single-pass
+  debate (at `judge_count` 1 or N) is byte-identical to pre-Phase-A. `reconstruct`
+  surfaces the winning RFD + tags per-attempt panels; `stats.judge_failed` is
+  `hasFailure && !hasRfd` so a re-judged debate is adjudicated, not double-counted.
+  Re-runs are unbounded. It is operator policy, not a `ConfigSnapshot` field, and
+  visibility is unchanged (per-attempt judge events never reach a debater/judge
+  context). Adding `debate_rejudged` to `EVENT_TYPES` bumps `user_version` (the sole
+  wave-2 bump); the optional `attempt` is payload-only (no further bump).
+- Phase B (post-gate wave 2) reverses the single-genre dispatch: a debate's two
+  debaters may run under *different* genres, and a whole debate can be specified by a
+  `debate-configs/<name>.json` preset loaded with `--config` (a file→validated-object
+  seam like `--redact-file`; `parseDebatePreset` in `src/config/preset.ts` rejects a
+  bad preset before any LLM call, and explicit CLI flags override file values —
+  `resolveRun` in `cli.ts`). `debate_started.genre` stays the string nominal / **judge**
+  genre; two new **required-nullable** payload fields carry the per-role form —
+  `debater_genres` and `debater_genre_hints` — both `null` for a single-genre run
+  (byte-identical off, the `genre_hints` snapshot pattern). When cross-genre and
+  `genre_hints_enabled`, each debater's own `prompts/<genre>/hints.md` is snapshotted
+  and rides *that debater's* **system** prompt via `debaterGenreHints[roleKey] ??
+  genreHints`; the judge always uses the nominal genre's hint. Visibility is unchanged
+  (hints ride the system prompt only — `buildDebaterContext`/`buildJudgeContext`
+  untouched). Both reopener paths (`resumeDebate`, `rejudgeDebate`) re-apply the
+  snapshot, never re-read disk. Effective debater genre comes from config, not persona
+  frontmatter (persona `genre` stays advisory). Payload-only: no new event/enum/
+  `ConfigSnapshot` field/`SCHEMA_DDL`/`user_version` change (the two fields are adds
+  inside `debate_started`).
+- Phase C (post-gate wave 2) reverses "a debater has no cross-debate memory": the
+  new `persona_memory_enabled` `ConfigSnapshot` boolean (default off) appends a
+  labeled digest of a persona's OWN prior debates (topic, genre, which side, and
+  outcome — won/lost/drew by the same unweighted KPI-sum winner rule `stats.ts`
+  uses, now the shared `winnerOf`/`kpiSum` in `src/protocol/stats.ts`; mechanical,
+  no LLM synthesis) to *that debater's* **system** prompt only, after the genre/flag
+  parts (`composeSystem` order: base → genreHints → strictCoreText → modernContext →
+  personaMemory). `buildPersonaDigest` (`src/memory/digest.ts`) is a pure read-side
+  reduction — the only new cross-debate read besides `stats`/`retention` — resolved
+  read-time at CLI start (`resolvePersonaMemory` in `cli.ts`, `--persona-memory`),
+  own-history-only (matched by `personas.<role>.slug`, never the opponent's or the
+  judge's), bounded to the 3 most-recent adjudicated debates (`null` when none; a
+  drop beyond the cap notifies an injected `log` sink). It is snapshotted into the
+  new **required-nullable** `debate_started.persona_memory`
+  (`{debater_a,debater_b}|null`), so a later debate cannot change a past/resumed one;
+  BOTH reopeners (`resumeDebate`, `rejudgeDebate`) re-apply the snapshot, never
+  re-query. Visibility is unchanged — `src/visibility/contexts.ts` untouched; the
+  digest rides the system prompt only, never the transcript or judge context (the
+  judge sees nothing new). It is the ONE wave-2 config-field add (so it satisfies the
+  anti-theater config meta-test), and config + payload only: no new event/enum/
+  `SCHEMA_DDL`/`user_version` change.
 
 ## Scope (post-gate, NOT in the core)
 
@@ -202,6 +259,25 @@ stream is byte-identical to a `--feed` run (only the sink differs), and there is
 new event/config/schema/`user_version` change or persistence/visibility effect. All
 three streaming sub-phases (10a/10b/10c) are QA-green; the post-gate loop terminates
 SUCCESS here.)
+
+Post-gate wave 2 reopens three items that were deferred in `docs/ISSUES.md`
+(A judge-rejudge → B cross-genre → C persona-memory). Phase A landed the operator
+`debate rejudge <id>` — an append-only re-run of a FAILED judge panel (SPEC §19):
+a new engine-authored `debate_rejudged` event reopens the terminated debate, the
+judge phase becomes attempt-scoped, and judge events carry an optional `attempt ≥ 2`
+omitted on the first pass (byte-identical off). It is the ONE wave-2 phase that
+bumps `user_version` (it adds `debate_rejudged` to `EVENT_TYPES`); B and C are
+payload/config additions only. Phase B landed cross-genre debates + the
+`debate-configs/` preset mechanism (SPEC §20): per-role debater genre via two
+nullable `debate_started` fields (`debater_genres`, `debater_genre_hints`), loaded
+by a `--config` preset (`parseDebatePreset`) with flag-overrides-file precedence —
+NO new event and NO `user_version` bump (payload-only). Phase C landed cross-session
+persona memory (SPEC §21): the `persona_memory_enabled` config flag appends a digest
+of a persona's OWN prior debates (`buildPersonaDigest` in `src/memory/digest.ts`) to
+that debater's system prompt, snapshotted into the nullable `debate_started.persona_memory`
+— own-history-only, mechanical (no LLM synthesis), the ONE wave-2 config-field add
+(config meta-test), NO new event and NO `user_version` bump (config + payload only).
+All three wave-2 phases (A/B/C) are complete.
 
 ## Stack and commands
 

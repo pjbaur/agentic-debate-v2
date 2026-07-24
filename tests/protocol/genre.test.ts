@@ -102,6 +102,9 @@ describe('genre_hints snapshot + resume', () => {
           personas: { debater_a: loadPersona('socrates'), debater_b: loadPersona('nietzsche') },
           judge_prompt: { path: 'prompts/philosophy/judge.md', body: 'You are the judge.' },
           genre_hints: 'RESUMED HINT MARKER',
+          debater_genres: null,
+          debater_genre_hints: null,
+          persona_memory: null,
         },
       });
       state = persistEvent(store, state, {

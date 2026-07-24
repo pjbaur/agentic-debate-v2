@@ -3,5 +3,7 @@
   { "error_kind": "timeout", "error_message": "m" },
   { "error_kind": "parse_error", "error_message": "" },
   { "error_kind": "parse_error" },
-  { "error_message": "m" }
+  { "error_message": "m" },
+  { "error_kind": "parse_error", "error_message": "attempt below the minimum of 2", "attempt": 1 },
+  { "error_kind": "parse_error", "error_message": "non-integer attempt", "attempt": 2.5 }
 ]

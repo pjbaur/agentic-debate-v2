@@ -104,4 +104,93 @@ describe('EVENT_PAYLOAD_SCHEMAS', () => {
       payload: { from_state: 'completed' },
     } as unknown as DebateEvent<'debate_resumed'>)).toThrow();
   });
+
+  it('debate_rejudged accepts every terminal from_state (incl. completed) but rejects a live one (Phase A)', () => {
+    // Unlike debate_resumed, debate_rejudged reopens a `completed` debate (a judge
+    // failure leaves it completed). Its from_state is TERMINAL_STATES, not the
+    // 2-member reopenable set.
+    for (const from_state of ['completed', 'failed', 'aborted']) {
+      expect(Value.Check(EVENT_PAYLOAD_SCHEMAS.debate_rejudged, { from_state })).toBe(true);
+    }
+    for (const from_state of ['running', 'pending']) {
+      expect(Value.Check(EVENT_PAYLOAD_SCHEMAS.debate_rejudged, { from_state })).toBe(false);
+    }
+    expect(Value.Check(EVENT_PAYLOAD_SCHEMAS.debate_rejudged, {})).toBe(false);
+  });
+
+  it('debate_started requires debater_genres/debater_genre_hints, both nullable (Phase B)', () => {
+    // A minimal single-genre debate_started with the two Phase-B fields as null:
+    // the byte-identical-off shape. Reuse the persona/config sub-shapes minimally.
+    const persona = { slug: 's', version: 'v', name: 'S', genre: 'philosophy', context: 'c', principles: ['p'], prompt: 'p' };
+    const config = {
+      max_rounds: 1, max_retries_per_turn: 1, turn_timeout_ms: 1, max_turn_length: 1,
+      judge_enabled: true, judge_count: 1, moderator_enabled: false, question_round_enabled: false,
+      genre_hints_enabled: false, strict_core_text_only: false, apply_modern_context: false,
+      persona_memory_enabled: false,
+      model: { debater_a: 'm', debater_b: 'm', judge: 'm', moderator: 'm' },
+    };
+    const base = {
+      topic: 'T', genre: 'philosophy', config,
+      personas: { debater_a: persona, debater_b: persona },
+      judge_prompt: { path: 'p', body: 'b' }, genre_hints: null, persona_memory: null,
+    };
+    const S = EVENT_PAYLOAD_SCHEMAS.debate_started;
+    // Both fields null (single-genre) is valid.
+    expect(Value.Check(S, { ...base, debater_genres: null, debater_genre_hints: null })).toBe(true);
+    // Cross-genre object form is valid; per-debater hint is nullable.
+    expect(Value.Check(S, {
+      ...base,
+      debater_genres: { debater_a: 'science', debater_b: 'philosophy' },
+      debater_genre_hints: { debater_a: 'SCI', debater_b: null },
+    })).toBe(true);
+    // Omitting either field is rejected (both are required, present-as-null).
+    expect(Value.Check(S, { ...base, debater_genre_hints: null })).toBe(false);
+    expect(Value.Check(S, { ...base, debater_genres: null })).toBe(false);
+    // The sub-objects are closed: an unknown key or a missing role is rejected.
+    expect(Value.Check(S, { ...base, debater_genres: { debater_a: 'science', debater_b: 'x', judge: 'y' }, debater_genre_hints: null })).toBe(false);
+    expect(Value.Check(S, { ...base, debater_genres: { debater_a: 'science' }, debater_genre_hints: null })).toBe(false);
+    // A blank (empty-string) debater genre is rejected (minLength 1).
+    expect(Value.Check(S, { ...base, debater_genres: { debater_a: '', debater_b: 'philosophy' }, debater_genre_hints: null })).toBe(false);
+  });
+
+  it('debate_started requires persona_memory, nullable per-role, closed (Phase C)', () => {
+    const persona = { slug: 's', version: 'v', name: 'S', genre: 'philosophy', context: 'c', principles: ['p'], prompt: 'p' };
+    const config = {
+      max_rounds: 1, max_retries_per_turn: 1, turn_timeout_ms: 1, max_turn_length: 1,
+      judge_enabled: true, judge_count: 1, moderator_enabled: false, question_round_enabled: false,
+      genre_hints_enabled: false, strict_core_text_only: false, apply_modern_context: false,
+      persona_memory_enabled: false,
+      model: { debater_a: 'm', debater_b: 'm', judge: 'm', moderator: 'm' },
+    };
+    const base = {
+      topic: 'T', genre: 'philosophy', config,
+      personas: { debater_a: persona, debater_b: persona },
+      judge_prompt: { path: 'p', body: 'b' }, genre_hints: null,
+      debater_genres: null, debater_genre_hints: null,
+    };
+    const S = EVENT_PAYLOAD_SCHEMAS.debate_started;
+    // null (flag off) is valid — the byte-identical-off shape.
+    expect(Value.Check(S, { ...base, persona_memory: null })).toBe(true);
+    // Per-role digest object, each entry nullable (no history for that persona).
+    expect(Value.Check(S, { ...base, persona_memory: { debater_a: 'DIGEST-A', debater_b: null } })).toBe(true);
+    // Omitting the field is rejected (required, present-as-null).
+    expect(Value.Check(S, base)).toBe(false);
+    // Closed: an unknown key or a missing role is rejected.
+    expect(Value.Check(S, { ...base, persona_memory: { debater_a: 'A', debater_b: 'B', judge: 'X' } })).toBe(false);
+    expect(Value.Check(S, { ...base, persona_memory: { debater_a: 'A' } })).toBe(false);
+    // A blank (empty-string) digest is rejected (minLength 1) — off is null, not "".
+    expect(Value.Check(S, { ...base, persona_memory: { debater_a: '', debater_b: null } })).toBe(false);
+  });
+
+  it('the judge events carry an OPTIONAL attempt>=2 — omitted validates, 1 or non-integer rejected (Phase A)', () => {
+    // Byte-identical-off hinges on this: attempt is omitted on the first pass, so
+    // a normal run's judge payloads are unchanged; a re-run stamps >=2.
+    const frr = (extra: object = {}) => ({ rfd: { debater_a: { clash: 3, impact: 3, framework_integrity: 3 }, debater_b: { clash: 3, impact: 3, framework_integrity: 3 }, rationale: 'r' }, ...extra });
+    expect(Value.Check(EVENT_PAYLOAD_SCHEMAS.final_result_recorded, frr())).toBe(true); // omitted
+    expect(Value.Check(EVENT_PAYLOAD_SCHEMAS.final_result_recorded, frr({ attempt: 2 }))).toBe(true);
+    expect(Value.Check(EVENT_PAYLOAD_SCHEMAS.final_result_recorded, frr({ attempt: 1 }))).toBe(false); // below min
+    expect(Value.Check(EVENT_PAYLOAD_SCHEMAS.final_result_recorded, frr({ attempt: 2.5 }))).toBe(false); // non-integer
+    expect(Value.Check(EVENT_PAYLOAD_SCHEMAS.judge_evaluation_failed, { error_kind: 'parse_error', error_message: 'x', attempt: 3 })).toBe(true);
+    expect(Value.Check(EVENT_PAYLOAD_SCHEMAS.judge_evaluation_failed, { error_kind: 'parse_error', error_message: 'x', attempt: 1 })).toBe(false);
+  });
 });

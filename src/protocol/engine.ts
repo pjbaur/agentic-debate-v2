@@ -15,7 +15,7 @@ import {
 } from '../roles/moderator.js';
 import { classifyTurn, runWithDeadline, TurnTimeoutError } from './limits.js';
 import { persistEvent, persistStart } from './persist.js';
-import { nextAction, rebuildUsage } from './resume.js';
+import { currentAttempt, eventsInCurrentAttempt, nextAction, rebuildUsage } from './resume.js';
 import { UsageTracker } from './usage.js';
 
 export interface RunDebateParams {
@@ -31,6 +31,26 @@ export interface RunDebateParams {
    *  off → no prompt change. When non-empty, appended to the debater + judge
    *  system prompts and snapshotted into `debate_started.genre_hints`. */
   genreHints?: string | null;
+  /** Per-role debater genres (Phase B cross-genre). Absent/`null` ⇒ single-genre
+   *  (both debaters run `genre`, the nominal/judge genre) — the byte-identical
+   *  default. When a debater runs a different genre this carries both debaters'
+   *  effective genres; snapshotted into `debate_started.debater_genres` and
+   *  re-applied verbatim by `resume`/`rejudge` (never re-read from disk). */
+  debaterGenres?: { debater_a: string; debater_b: string } | null;
+  /** Per-role debater genre-hint bodies (Phase B). Absent/`null` ⇒ each debater
+   *  uses the shared `genreHints`. When present, `debaterGenreHints[roleKey]`
+   *  overrides the shared hint for that debater's system prompt (the judge always
+   *  uses `genreHints`). Snapshotted into `debate_started.debater_genre_hints`. */
+  debaterGenreHints?: { debater_a: string | null; debater_b: string | null } | null;
+  /** Per-role persona-memory digests (Phase C `persona_memory_enabled`).
+   *  Absent/`null` ⇒ the flag was off — no cross-debate query ran, no digest is
+   *  applied, and `debate_started.persona_memory` snapshots as `null` (the
+   *  byte-identical default). When present, `personaMemory[roleKey]` is that
+   *  debater's digest of its OWN prior debates (or `null` if it had none),
+   *  appended to that debater's system prompt and snapshotted into
+   *  `debate_started.persona_memory`. Re-applied verbatim by `resume`/`rejudge`
+   *  (never re-queried). The engine hot path never reads across debates. */
+  personaMemory?: { debater_a: string | null; debater_b: string | null } | null;
   /** Operator trace sink. Optional — defaults to a no-op sink (off). Never
    *  persisted; the engine skips record construction entirely when disabled. */
   obs?: ObsPort;
@@ -67,6 +87,9 @@ export async function runDebate(params: RunDebateParams): Promise<DebateOutcome>
       topic: params.topic, genre: params.genre, config: params.config,
       personas: params.personas, judge_prompt: params.judgePrompt,
       genre_hints: params.genreHints ?? null,
+      debater_genres: params.debaterGenres ?? null,
+      debater_genre_hints: params.debaterGenreHints ?? null,
+      persona_memory: params.personaMemory ?? null,
     },
   });
   const started = { kind: 'debate_started' as const, debate_id: params.debateId, topic: params.topic, genre: params.genre };
@@ -121,6 +144,13 @@ export async function resumeDebate({ store, port, debateId, obs: injectedObs, fe
     personas: sp.personas,
     judgePrompt: { path: sp.judge_prompt.path, body: sp.judge_prompt.body },
     genreHints: sp.genre_hints ?? null,
+    // Phase B: re-apply the per-role genre snapshot (never re-read from disk), so a
+    // cross-genre debate resumes with each debater's own-genre hint intact.
+    debaterGenres: sp.debater_genres ?? null,
+    debaterGenreHints: sp.debater_genre_hints ?? null,
+    // Phase C: re-apply the persona-memory snapshot so a resumed memory-enabled
+    // debate replays the digest resolved at start — never a fresh cross-debate query.
+    personaMemory: sp.persona_memory ?? null,
   };
 
   let state: DebateState = current;
@@ -136,6 +166,98 @@ export async function resumeDebate({ store, port, debateId, obs: injectedObs, fe
     if (obs.enabled) obs.trace(resumed);
     if (feed.enabled) feed.emit(resumed);
   }
+  return runToTerminal(params, obs, feed, rebuildUsage(events), state);
+}
+
+export interface RejudgeDebateParams {
+  store: SqliteStore;
+  port: LlmPort;
+  debateId: string;
+  /** Operator trace sink for the re-judge run. Optional — off by default. */
+  obs?: ObsPort;
+  /** Live client feed sink for the re-judge run. Optional — off by default. */
+  feed?: FeedPort;
+}
+
+export class RejudgeError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'RejudgeError';
+  }
+}
+
+/**
+ * Re-run a failed judge panel (Phase A operator action). Reopens a terminated
+ * debate whose CURRENT attempt failed judging — a `judge_evaluation_failed` with
+ * no later `final_result_recorded` — with a `debate_rejudged` event, then drives a
+ * fresh judge attempt through the same loop as `run`/`resume`. Append-only:
+ * nothing in the existing stream is rewritten; the re-run's judge events append
+ * after `debate_rejudged` carrying `attempt ≥ 2`.
+ *
+ * Refuses (throws `RejudgeError`, appends nothing): an unknown id, a judge-disabled
+ * debate (nothing to re-run), or a debate whose current attempt did NOT fail
+ * judging (already adjudicated, or never reached the judge) — never overwrite or
+ * duplicate a valid RFD. Rehydrates config/personas/topic from `debate_started`
+ * exactly as `resumeDebate` does, and seeds usage from the stream so the re-run's
+ * terminal summary covers the whole debate.
+ */
+export async function rejudgeDebate({ store, port, debateId, obs: injectedObs, feed: injectedFeed }: RejudgeDebateParams): Promise<DebateOutcome> {
+  const obs = injectedObs ?? NOOP_OBS;
+  const feed = injectedFeed ?? NOOP_FEED;
+  const events = store.readStream(debateId);
+  const started = events.find((e) => e.event_type === 'debate_started');
+  const current = store.readState(debateId);
+  if (!started || current === null) {
+    throw new RejudgeError(`no debate to rejudge: ${debateId}`);
+  }
+  const sp = started.payload as DebateStartedPayload;
+  if (!sp.config.judge_enabled) {
+    throw new RejudgeError(`debate ${debateId} ran with the judge disabled — nothing to re-judge`);
+  }
+  // Refuse unless the current attempt window failed judging with no valid RFD.
+  const window = eventsInCurrentAttempt(events);
+  const hasRfd = window.some((e) => e.event_type === 'final_result_recorded');
+  const hasFailure = window.some((e) => e.event_type === 'judge_evaluation_failed');
+  if (hasRfd || !hasFailure) {
+    throw new RejudgeError(
+      `debate ${debateId} has no failed judge verdict to re-run — rejudge only reopens a judge_evaluation_failed outcome with no later RFD`,
+    );
+  }
+  // debate_rejudged reopens a TERMINATED debate (from ∈ TERMINAL_STATES). A
+  // non-terminal (still running/pending) debate is a crash to `resume`, not a
+  // re-judge; refuse cleanly (and this narrows `current` to the from_state type).
+  if (current === 'running' || current === 'pending') {
+    throw new RejudgeError(`debate ${debateId} is still ${current}; resume it before re-judging`);
+  }
+
+  const params: RunDebateParams = {
+    store, port, debateId,
+    topic: sp.topic, genre: sp.genre, config: sp.config,
+    personas: sp.personas,
+    judgePrompt: { path: sp.judge_prompt.path, body: sp.judge_prompt.body },
+    genreHints: sp.genre_hints ?? null,
+    // Phase B: re-apply the per-role genre snapshot on rejudge too. The re-run only
+    // drives the judge phase (which uses the nominal `genreHints`), but threading
+    // these keeps the reopened params complete and identical to the resume path.
+    debaterGenres: sp.debater_genres ?? null,
+    debaterGenreHints: sp.debater_genre_hints ?? null,
+    // Phase C: re-apply the persona-memory snapshot on rejudge too (same rationale
+    // as Phase B's fields — the reopened params stay complete and query-free).
+    personaMemory: sp.persona_memory ?? null,
+  };
+
+  // Reopen the terminated debate for a fresh judge attempt (current → running).
+  // The transition guard enforces `from ∈ TERMINAL_STATES`.
+  const state = persistEvent(store, current, {
+    debate_id: debateId,
+    event_type: 'debate_rejudged',
+    actor_type: 'engine',
+    actor_id: null,
+    payload: { from_state: current },
+  });
+  const rejudged = { kind: 'debate_rejudged' as const, debate_id: debateId, from_state: current };
+  if (obs.enabled) obs.trace(rejudged);
+  if (feed.enabled) feed.emit(rejudged);
   return runToTerminal(params, obs, feed, rebuildUsage(events), state);
 }
 
@@ -269,6 +391,13 @@ async function runTurn(
   // Phase 7 prompt flags: resolved from config (not a separately threaded param),
   // so a resumed debate re-applies them for free via debate_started.config.
   const flags = resolvePromptFlags(config);
+  // Phase B cross-genre: a debater with its own genre uses that genre's hint;
+  // absent (single-genre) it falls back to the shared `genreHints` (which the
+  // judge also uses), so a single-genre run is byte-identical to pre-Phase-B.
+  const roleGenreHint = params.debaterGenreHints?.[roleKey] ?? genreHints;
+  // Phase C persona memory: this debater's own-history digest, from the snapshot
+  // (resolved once at CLI start). Absent (flag off) → null, byte-identical.
+  const rolePersonaMemory = params.personaMemory?.[roleKey] ?? null;
   let state = startState;
 
   for (let attempt = 1; attempt <= config.max_retries_per_turn; attempt++) {
@@ -282,9 +411,10 @@ async function runTurn(
       topic,
       transcript,
       model: config.model[roleKey],
-      genreHints,
+      genreHints: roleGenreHint,
       strictCoreText: flags.strictCoreText,
       modernContext: flags.modernContext,
+      personaMemory: rolePersonaMemory,
     });
 
     let text: string;
@@ -427,9 +557,18 @@ async function runJudge(
     modernContext: flags.modernContext,
   });
 
-  // How many panel judges have already adjudicated (each emits one detail event).
+  // Phase A: the judge phase is scoped to the CURRENT attempt window (events
+  // after the last debate_rejudged, or the whole stream when never re-judged), so
+  // a re-run starts a fresh panel rather than seeing the prior attempt's judge
+  // events. `attempt = currentAttempt` is stamped on every judge event this
+  // emits — spread in ONLY when > 1, so an attempt-1 payload is byte-identical to
+  // pre-Phase-A (no `attempt` key).
   const stream = store.readStream(debateId);
-  const doneCount = stream.filter(
+  const attempt = currentAttempt(stream);
+  const attemptField = attempt > 1 ? { attempt } : {};
+  const window = eventsInCurrentAttempt(stream);
+  // How many panel judges have adjudicated in THIS attempt (each emits one event).
+  const doneCount = window.filter(
     (e) => e.event_type === 'judge_result_recorded' || e.event_type === 'judge_result_failed',
   ).length;
 
@@ -437,7 +576,7 @@ async function runJudge(
   // judge_count === 1 fast path below emits the aggregate on its first call, and
   // nextAction stops calling run_judge once an aggregate event exists).
   if (doneCount >= config.judge_count) {
-    const successes = stream
+    const successes = window
       .filter((e) => e.event_type === 'judge_result_recorded')
       .map((e) => (e.payload as JudgeResultRecordedPayload).rfd);
     if (successes.length >= 1) {
@@ -448,11 +587,11 @@ async function runJudge(
         event_type: 'final_result_recorded',
         actor_type: 'judge',
         actor_id: 'judge',
-        payload: { rfd: aggregateRfd(successes) },
+        payload: { rfd: aggregateRfd(successes), ...attemptField },
       });
     }
     // All N judges failed → judge_evaluation_failed (no aggregate RFD possible).
-    const failures = stream.filter((e) => e.event_type === 'judge_result_failed');
+    const failures = window.filter((e) => e.event_type === 'judge_result_failed');
     const first = (failures[0]!.payload as JudgeResultFailedPayload);
     if (obs.enabled) obs.trace({ kind: 'judge_completed', debate_id: debateId, ok: false, error_kind: first.error_kind });
     if (feed.enabled) feed.emit({ kind: 'judge_completed', debate_id: debateId, ok: false, error_kind: first.error_kind });
@@ -464,11 +603,13 @@ async function runJudge(
       payload: {
         error_kind: first.error_kind,
         error_message: `${doneCount}/${config.judge_count} panel judges failed. First: ${first.error_message}`,
+        ...attemptField,
       },
     });
   }
 
-  // Run the next panel judge (index = doneCount). One port call, no deadline.
+  // Run the next panel judge (index = doneCount within this attempt). One port
+  // call, no deadline.
   const judgeIndex = doneCount;
   if (obs.enabled) obs.trace({ kind: 'judge_started', debate_id: debateId });
   if (feed.enabled) feed.emit({ kind: 'judge_started', debate_id: debateId });
@@ -492,7 +633,7 @@ async function runJudge(
         event_type: 'final_result_recorded',
         actor_type: 'judge',
         actor_id: 'judge',
-        payload: { rfd: parsed.rfd },
+        payload: { rfd: parsed.rfd, ...attemptField },
       });
     }
     if (obs.enabled) obs.trace({ kind: 'judge_completed', debate_id: debateId, ok: false, error_kind: parsed.error_kind });
@@ -502,7 +643,7 @@ async function runJudge(
       event_type: 'judge_evaluation_failed',
       actor_type: 'judge',
       actor_id: 'judge',
-      payload: { error_kind: parsed.error_kind, error_message: parsed.error_message },
+      payload: { error_kind: parsed.error_kind, error_message: parsed.error_message, ...attemptField },
     });
   }
 
@@ -518,7 +659,7 @@ async function runJudge(
       event_type: 'judge_result_recorded',
       actor_type: 'judge',
       actor_id: 'judge',
-      payload: { judge_index: judgeIndex, rfd: parsed.rfd, usage: judgeUsage },
+      payload: { judge_index: judgeIndex, rfd: parsed.rfd, usage: judgeUsage, ...attemptField },
     });
   }
   if (obs.enabled) {
@@ -529,7 +670,7 @@ async function runJudge(
     event_type: 'judge_result_failed',
     actor_type: 'judge',
     actor_id: 'judge',
-    payload: { judge_index: judgeIndex, error_kind: parsed.error_kind, error_message: parsed.error_message, usage: judgeUsage },
+    payload: { judge_index: judgeIndex, error_kind: parsed.error_kind, error_message: parsed.error_message, usage: judgeUsage, ...attemptField },
   });
 }
 

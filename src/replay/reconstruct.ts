@@ -23,8 +23,10 @@ export interface ReplayTurn {
 }
 
 export type ReplayResult =
-  | { kind: 'rfd'; rfd: Rfd }
-  | { kind: 'judge_failed'; error_kind: JudgeErrorKind; error_message: string }
+  // `attempt` (Phase A) is present only when the surfaced result came from a
+  // re-judge (attempt ≥ 2); omitted for a normal single-pass debate.
+  | { kind: 'rfd'; rfd: Rfd; attempt?: number }
+  | { kind: 'judge_failed'; error_kind: JudgeErrorKind; error_message: string; attempt?: number }
   | { kind: 'none' };
 
 /**
@@ -40,12 +42,17 @@ export interface PanelJudgeRecorded {
   judge_index: number;
   kind: 'recorded';
   rfd: Rfd;
+  /** The judge attempt this per-judge event belongs to (Phase A); present only
+   *  for a re-judged attempt (≥ 2). Lets an operator tell the panels of a
+   *  re-judged debate apart. Omitted for the first pass. */
+  attempt?: number;
 }
 export interface PanelJudgeFailed {
   judge_index: number;
   kind: 'failed';
   error_kind: JudgeErrorKind;
   error_message: string;
+  attempt?: number;
 }
 export type PanelJudge = PanelJudgeRecorded | PanelJudgeFailed;
 
@@ -140,14 +147,22 @@ export function reconstruct(events: StoredEvent[]): DebateReplay {
 
   const transcript = buildJudgeContext(events, names);
 
+  // RFD wins over a stale failure: after a re-judge, attempt 1's
+  // judge_evaluation_failed and attempt 2's final_result_recorded coexist; the RFD
+  // (there is only one — a successful attempt stops re-judging) is the outcome.
+  // With no RFD, the LAST failure is the outcome: a re-judge that fails again
+  // leaves one judge_evaluation_failed per attempt, and the latest attempt's is
+  // the current one. `attempt` is surfaced from the winning event when present
+  // (Phase A).
   let result: ReplayResult = { kind: 'none' };
   const rfdEvent = events.find((e) => e.event_type === 'final_result_recorded');
-  const judgeFailEvent = events.find((e) => e.event_type === 'judge_evaluation_failed');
+  const judgeFailEvent = [...events].reverse().find((e) => e.event_type === 'judge_evaluation_failed');
   if (rfdEvent) {
-    result = { kind: 'rfd', rfd: (rfdEvent.payload as FinalResultRecordedPayload).rfd };
+    const p = rfdEvent.payload as FinalResultRecordedPayload;
+    result = { kind: 'rfd', rfd: p.rfd, ...(p.attempt !== undefined ? { attempt: p.attempt } : {}) };
   } else if (judgeFailEvent) {
     const p = judgeFailEvent.payload as JudgeEvaluationFailedPayload;
-    result = { kind: 'judge_failed', error_kind: p.error_kind, error_message: p.error_message };
+    result = { kind: 'judge_failed', error_kind: p.error_kind, error_message: p.error_message, ...(p.attempt !== undefined ? { attempt: p.attempt } : {}) };
   }
 
   const terminal = [...events].reverse().find((e) => TERMINAL_EVENT_TYPES.has(e.event_type));
@@ -159,15 +174,18 @@ export function reconstruct(events: StoredEvent[]): DebateReplay {
   // is sequence-ordered, so the filter preserves panel order (judge 0, 1, …).
   // Empty at judge_count === 1 — the fast path emits no per-judge events — so a
   // default debate's replay carries an empty panel (byte-identical to pre-9b).
+  // Phase A: the panel spans ALL attempts (queryable), each entry tagged with its
+  // `attempt` when present (≥ 2) so an operator can tell a re-judged debate's
+  // panels apart. Omitted for the first pass → byte-identical to pre-A.
   const panel: PanelJudge[] = events
     .filter((e) => e.event_type === 'judge_result_recorded' || e.event_type === 'judge_result_failed')
     .map((e): PanelJudge => {
       if (e.event_type === 'judge_result_recorded') {
         const p = e.payload as JudgeResultRecordedPayload;
-        return { judge_index: p.judge_index, kind: 'recorded', rfd: p.rfd };
+        return { judge_index: p.judge_index, kind: 'recorded', rfd: p.rfd, ...(p.attempt !== undefined ? { attempt: p.attempt } : {}) };
       }
       const p = e.payload as JudgeResultFailedPayload;
-      return { judge_index: p.judge_index, kind: 'failed', error_kind: p.error_kind, error_message: p.error_message };
+      return { judge_index: p.judge_index, kind: 'failed', error_kind: p.error_kind, error_message: p.error_message, ...(p.attempt !== undefined ? { attempt: p.attempt } : {}) };
     });
 
   return {

@@ -41,9 +41,11 @@ it.
 
 Personas are Markdown (YAML-ish frontmatter + body) in `personas/`, read at
 runtime and snapshotted into `debate_started`. Frontmatter fields: `slug`,
-`version`, `name`, `genre`, `context`, `principles`. `genre` selects the prompt
-set `prompts/<genre>/` (`judge.md`, and `hints.md` when `genre_hints_enabled`).
-The core ships `philosophy` (Socrates, Nietzsche) and `science` (Darwin, Curie).
+`version`, `name`, `genre`, `context`, `principles`. The effective genre (from
+config; persona `genre` is advisory) selects the prompt set `prompts/<genre>/`
+(`judge.md`, `hints.md` when `genre_hints_enabled`); the two debaters may run
+different genres per role (Phase B, §20). The core ships `philosophy` (Socrates,
+Nietzsche) and `science` (Darwin, Curie).
 
 ## 4. Config
 
@@ -60,6 +62,7 @@ at every boundary is a bug (enforced by the config meta-test).
 | `genre_hints_enabled` | append the per-genre hint to debater + judge system prompts (Phase 6); off = byte-identical prompts | boolean |
 | `strict_core_text_only`, `apply_modern_context` | append the strict-core-text / modern-context instruction to debater + judge system prompts (Phase 7); off = byte-identical | boolean |
 | `moderator_enabled`, `question_round_enabled` | moderator LLM layer: stall detection (8a), and — after a stall — a curveball question (8b, requires stall detection, inert without it); off = byte-identical stream | boolean |
+| `persona_memory_enabled` | append a digest of the persona's own prior debates (topic/genre/side/outcome) to that debater's system prompt (Phase C, §21); off = byte-identical | boolean |
 | `model.{debater_a,debater_b,judge,moderator}` | per-role model id | non-empty string (conventionally `provider/model`; a bare id defaults to the `zai` provider — no format is enforced) |
 
 Absent fields fall to `CONFIG_DEFAULTS`. Unknown top-level keys and unknown model
@@ -71,6 +74,7 @@ The judge sees the accepted-turn transcript; debaters see that plus each moderat
 curveball question (Phase 8c) — `Moderator (question for <speaker>): <question>` in
 sequence. Rejected attempts, the RFD, internal state, and each curveball **rationale**
 are excluded: `buildJudgeContext` reads `turn_accepted`; `buildDebaterContext` adds `curveball_injected` (hard rule).
+Genre hints (§16/§20) and persona memory (§21) are engine-injected **system**-prompt extensions (via `composeSystem`) — never the transcript or judge context, so a debater may see one more labeled block about its own past while the judge sees nothing new.
 
 ## 6. Protocol
 
@@ -132,13 +136,9 @@ multi-judge panel (`judge_count`, §18) aggregates N judges (mean-rolled KPIs + 
 
 ## 11. Observability (post-gate, now built)
 
-A structured trace seam beside the engine loop. An `ObsPort` is injected through
-`RunDebateParams` / `ResumeDebateParams` exactly like the `LlmPort` — a runtime
-dependency, **not** config, never snapshotted into a debate event. `NoopObs` (the
-default) reports `enabled: false`; `JsonlObs` emits one JSON line per transition.
-CLI: `--trace` (stderr) / `--trace-file <path>`. Traces are **metadata only**
-(never turn text or the RFD), **never persisted**, and **never visible** to
-debaters/judge; obs is not a debate event and adds no schema/config/enum.
+A structured trace seam. An `ObsPort` is injected through `RunDebateParams` /
+`ResumeDebateParams` like the `LlmPort` — a runtime dependency, **not** config,
+never snapshotted. `NoopObs` (default) is off; `JsonlObs` emits one JSON line per transition (CLI `--trace` / `--trace-file`); traces are **metadata only**, **never persisted**, **never visible** to debaters/judge.
 
 ## 12. Out of scope (post-gate, separate decisions)
 
@@ -146,43 +146,32 @@ Streaming UI — landed (Phases 10a/10b/10c). The streaming completion primitive
 
 ## 13. Retention (post-gate, now built)
 
-Whole-stream prune is the one sanctioned exception to "the stream is immutable"
-(§1). An operator runs `debate prune` with `--max-age-ms` and/or `--max-count`
-(`--dry-run`); the engine never prunes during a debate's own lifecycle.
-
-- **Whole-stream only.** A debate row and every one of its events are deleted
-  together in one `transact` (the same `Tx`-branded handle as `appendEvent`/
-  `setState`); no partial delete is representable, so a survivor keeps contiguous
-  sequence numbers.
-- **Operator policy, not config; no `debate_pruned` event.** Retention is NOT a
-  `ConfigSnapshot` field; a pruned stream is gone, so audit is the CLI's plan. No
-  event type/enum/schema/`user_version`.
+Whole-stream prune is the one sanctioned exception to stream immutability (§1): an
+operator runs `debate prune` (`--max-age-ms` / `--max-count`, `--dry-run`); the
+engine never prunes during a debate's own lifecycle. A debate row and every one of
+its events are deleted together in one `transact` (the same `Tx`-branded handle as
+`appendEvent`/`setState`) — whole-stream only, so no partial delete is
+representable and a survivor keeps contiguous sequence numbers. Operator policy,
+NOT a `ConfigSnapshot` field; a pruned stream is gone (audit is the CLI's plan),
+and there is no `debate_pruned` event / enum / schema / `user_version` change.
 
 ## 14. Redaction (post-gate, now built)
 
 A read-time masking layer over the **export** and the **obs trace** — the two
 surfaces where free text leaves the trust boundary. An operator supplies a
-`RedactionPolicy` (ordered patterns; literal default, regex opt-in) via
-`debate export --redact-file <path>`; `--redact-file` beside `--trace` likewise.
-
-- **No mutation.** Masking builds a *copy*; the stored stream is byte-identical
-  and no write path is touched. Off by default: no `--redact-file` equals the
-  pre-redaction output.
-- **Payload leaves only.** Masking recurses each event's `payload` strings;
-  structural fields (`debate_id`/`sequence_number`/`event_type`/`actor_type`/
-  `actor_id`/`created_at`) are identifiers, not content, and stay intact.
-- **Operator policy, not config; not an event.** `redaction` is NOT a
-  `ConfigSnapshot` field; no event/enum/schema/`user_version` change. The obs
-  trace is metadata only, so masking its `topic` is the sole leak surface.
+`RedactionPolicy` (ordered patterns; literal default, regex opt-in) via `debate
+export --redact-file <path>` (and `--redact-file` beside `--trace`). No mutation:
+masking builds a *copy*, the stored stream is byte-identical and no write path is
+touched; off by default (no `--redact-file` = the pre-redaction output). Payload
+strings only — structural fields (`debate_id`/`sequence_number`/`event_type`/
+`actor_type`/`actor_id`/`created_at`) are identifiers, not content, and stay
+intact. Operator policy, NOT a `ConfigSnapshot` field; no event / enum / schema /
+`user_version` change; the obs trace is metadata only, so masking its `topic` is
+the sole leak surface.
 
 ## 15. Stats / rollups (post-gate, now built)
 
-`debate stats [--json]` — read-only cross-debate rollup over `readStream` (pure
-read-side like replay/export; never `transact`, never mutates): counts by state;
-per-role-slot wins/draws over recorded-RFD debates (higher unweighted KPI sum
-wins, equal sums draw); mean KPI per debater; total turns; cost/token/call totals
-(null cost → 0). Winner is read-time derived — no `winner`/`stats` field, config,
-or schema change.
+`debate stats [--json]` — read-only cross-debate rollup over `readStream` (pure read-side like replay/export; never `transact`, never mutates): counts by state; per-role-slot wins/draws over recorded-RFD debates (higher unweighted KPI sum wins, equal sums draw); mean KPI per debater; total turns; cost/token/call totals (null cost → 0). Winner is read-time derived — no `winner`/`stats` field, config, or schema change.
 
 ## 16. Prompt extension flags (post-gate, now built)
 
@@ -195,3 +184,15 @@ Reverses "no moderator LLM in the core": an optional moderator LLM makes *judgme
 ## 18. Multi-judge (post-gate, now built — Phase 9: 9a panel + per-judge results; 9b finalized aggregate + replay/export surfacing)
 
 Reverses one-judge/one-RFD: `judge_count` (default 1) runs N judges, each through the single `judge` role + `config.model.judge` + the `judge` usage bucket (mirrors Phase 8's shared moderator role). Each result is a `judge_result_recorded` / `judge_result_failed` detail event; the panel aggregates (mean-rolled KPIs + joined rationale) into the one `final_result_recorded.rfd` (shape unchanged). `judge_count=1` is byte-identical to pre-Phase-9 (no per-judge events); a failed judge is non-fatal — all-failed → `judge_evaluation_failed`. The two new `EVENT_TYPES` members bump `user_version`; per-judge events never reach a debater/judge context. Phase 9b finalized the aggregate as mean-rolled KPIs + mechanically joined rationale (no LLM synthesis — the read side stays pure/deterministic) and surfaces the per-judge panel in `reconstruct`/`replay` (read-only, byte-identical at `judge_count=1` where the panel is empty); `final_result_recorded.rfd`'s shape is unchanged, so `stats`/`export` read-side is untouched and old single-judge streams still load.
+
+## 19. Judge re-run (post-gate wave 2 — Phase A)
+
+Reverses the one-shot judge phase: an operator `debate rejudge <id>` re-runs a FAILED judge panel, append-only. A judge failure leaves the debate `completed` (after `judge_evaluation_failed`); `rejudge` refuses unless the current attempt failed judging with no later RFD (and refuses a judge-disabled debate — nothing to re-run), then appends an engine-authored `debate_rejudged` event (`from ∈ {completed,failed,aborted} → running`, payload `{from_state}` — the second `terminal → running` transition besides `debate_resumed`) and drives a fresh judge attempt through the same loop, rehydrating config/personas/topic from `debate_started` and seeding usage from the stream. The judge phase is attempt-scoped (events after the last `debate_rejudged`); judge events carry an OPTIONAL `attempt ≥ 2` discriminator, omitted on the first pass so a normal single-pass debate (at `judge_count` 1 or N) is byte-identical to pre-Phase-A. Re-runs are unbounded (a failed re-run is itself re-judgeable). `reconstruct`/`stats` surface the winning RFD (the successful later attempt wins over the stale failure) and never double-count a re-judged debate as judge-failed; the per-attempt panel is tagged by `attempt`. Nothing is rewritten and visibility is unchanged (per-attempt judge events never reach a debater/judge context). Adding `debate_rejudged` to `EVENT_TYPES` changes the `event_type` CHECK → `user_version` bumps (the sole wave-2 bump); the optional `attempt` is a payload add (no further bump). No `ConfigSnapshot` field — `rejudge` is an operator surface like `resume`/`prune`/`export`, never an automatic retry.
+
+## 20. Cross-genre + presets (post-gate wave 2 — Phase B)
+
+Reverses the single-genre dispatch: a debate's two debaters may run under different genres while the judge keeps one nominal rubric, and a whole debate can be specified by a `debate-configs/<name>.json` preset loaded with `--config` — a file→validated-object seam like `--redact-file` (`parseDebatePreset` rejects a bad preset before any LLM call; explicit CLI flags override file values). `debate_started.genre` stays the string nominal / judge genre; two new **required-nullable** payload fields carry the per-role form — `debater_genres` and `debater_genre_hints` — both `null` for a single-genre run (byte-identical off, the `genre_hints` snapshot pattern). When cross-genre and `genre_hints_enabled`, each debater's own `prompts/<genre>/hints.md` is snapshotted and rides that debater's **system** prompt (visibility §5 unchanged — hints never touch the transcript/judge context; the judge uses the nominal genre's hint). Both reopener paths (`resume`, `rejudge`) re-apply the snapshot, never re-read disk. Payload-only: no new event/enum/`ConfigSnapshot` field/`SCHEMA_DDL`/`user_version` (the two fields are adds inside `debate_started`).
+
+## 21. Persona memory (post-gate wave 2 — Phase C)
+
+Reverses "a debater has no cross-debate memory": `persona_memory_enabled` (default off) appends a labeled digest of a persona's OWN prior debates — topic, genre, which side, and outcome (won/lost/drew by the §9 KPI-sum winner rule; mechanical, no LLM synthesis) — to that debater's **system** prompt only, after the genre/flag parts (§16 order). It is resolved read-time at CLI start from the store (`buildPersonaDigest`, bounded to the 3 most-recent adjudicated debates matching `personas.<role>.slug`; `null` when none — own-history-only, never the opponent's or the judge's history) and snapshotted into the new **required-nullable** `debate_started.persona_memory` (`{debater_a,debater_b}|null`), so a later debate cannot change a past or resumed one; both reopeners (`resume`, `rejudge`) re-apply the snapshot rather than re-querying. The engine hot path never reads across debates. The digest rides `composeSystem`, never the transcript or judge context (§5 unchanged — the judge sees nothing new), so a default run stores `persona_memory: null` and is byte-identical off. Config + payload only: the `persona_memory_enabled` boolean (the one wave-2 config-field add → config meta-test) + the nullable payload add — no new event/enum/`SCHEMA_DDL`/`user_version`.
