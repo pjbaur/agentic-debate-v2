@@ -70,8 +70,20 @@ const TERMINAL_EVENT_TYPES: ReadonlySet<string> = new Set([
 ]);
 
 /** Sum a debater's three KPIs (each 1–5, so 3–15). */
-function kpiSum(k: Kpis): number {
+export function kpiSum(k: Kpis): number {
   return k.clash + k.impact + k.framework_integrity;
+}
+
+/**
+ * The winner of an RFD by the unweighted KPI-sum rule (SPEC §9): higher sum wins,
+ * equal sums draw. The single winner rule the read side shares — `computeDebateStats`
+ * and the persona-memory digest (`src/memory/digest.ts`) both call it, so there is
+ * exactly one copy of "who won".
+ */
+export function winnerOf(rfd: { debater_a: Kpis; debater_b: Kpis }): Winner {
+  const sa = kpiSum(rfd.debater_a);
+  const sb = kpiSum(rfd.debater_b);
+  return sa > sb ? 'debater_a' : sb > sa ? 'debater_b' : 'draw';
 }
 
 /**
@@ -103,10 +115,8 @@ export function computeDebateStats(events: StoredEvent[]): DebateStats {
   let kpis: { debater_a: Kpis; debater_b: Kpis } | null = null;
   if (rfdEvent) {
     const rfd = (rfdEvent.payload as FinalResultRecordedPayload).rfd;
-    const sa = kpiSum(rfd.debater_a);
-    const sb = kpiSum(rfd.debater_b);
-    winner = sa > sb ? 'debater_a' : sb > sa ? 'debater_b' : 'draw';
-    kpi_sums = { debater_a: sa, debater_b: sb };
+    winner = winnerOf(rfd);
+    kpi_sums = { debater_a: kpiSum(rfd.debater_a), debater_b: kpiSum(rfd.debater_b) };
     kpis = { debater_a: rfd.debater_a, debater_b: rfd.debater_b };
   }
 
