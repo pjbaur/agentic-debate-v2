@@ -18,7 +18,7 @@
  * the read paths and `prune`/`stats` are pure over the stored stream.
  */
 import { randomUUID } from 'node:crypto';
-import { appendFileSync, readFileSync } from 'node:fs';
+import { appendFileSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { cac } from 'cac';
 import { validateConfig } from './config/validate.js';
@@ -192,14 +192,46 @@ export function resolveDebaterGenreHints(
   };
 }
 
+/** The known genres: the `prompts/<genre>/` directory names shipped with the CLI. */
+export function knownGenres(): string[] {
+  return readdirSync(fileURLToPath(new URL('../prompts/', import.meta.url)), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .sort();
+}
+
+/**
+ * Reject a genre that names no `prompts/<genre>/` directory. A typo like
+ * "sciense" would otherwise surface as a raw ENOENT from the first prompt read
+ * — or, with `genre_hints_enabled` off, not until the judge-prompt read after
+ * `resolveRun`. Called eagerly from `resolveRun`, so a bad genre fails the
+ * command with the genre (and the known ones) named, before any store open or
+ * LLM construction.
+ */
+export function assertKnownGenre(genre: string): void {
+  const known = knownGenres();
+  if (!known.includes(genre)) {
+    throw new Error(`unknown genre "${genre}" (known genres: ${known.join(', ')})`);
+  }
+}
+
 /**
  * Read and validate a `--config` debate preset file. JSON matching `DebatePreset`;
  * a missing/unreadable file or a malformed shape throws (the caller turns that into
- * a CLI error). Read eagerly so a bad preset fails the command before any LLM call
- * or write — the same file→validated-object seam as `loadRedactionPolicyFile`.
+ * a CLI error), and a JSON parse failure is rethrown with the offending path named.
+ * Read eagerly so a bad preset fails the command before any LLM call or write —
+ * the same file→validated-object seam as `loadRedactionPolicyFile`.
  */
 export function loadDebatePresetFile(path: string): DebatePreset {
-  return parseDebatePreset(JSON.parse(readFileSync(path, 'utf-8')));
+  const text = readFileSync(path, 'utf-8');
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    throw new Error(`invalid JSON in debate preset ${path}: ${detail}`);
+  }
+  return parseDebatePreset(parsed);
 }
 
 /** The fully-resolved run: what `runDebate` needs, after applying preset + flag
@@ -256,6 +288,10 @@ export function resolveRun(
   const debaterGenreA = typeof genreSpec === 'string' ? genreSpec : genreSpec.debater_a;
   const debaterGenreB = typeof genreSpec === 'string' ? genreSpec : genreSpec.debater_b;
   const nominalGenre = typeof genreSpec === 'string' ? genreSpec : genreSpec.judge;
+
+  // A genre naming no prompts/<genre>/ directory fails here, loudly, rather
+  // than as a raw ENOENT from a later prompt read (see `assertKnownGenre`).
+  for (const genre of new Set([nominalGenre, debaterGenreA, debaterGenreB])) assertKnownGenre(genre);
 
   const personaA = opts.personaA ?? preset?.personas.debater_a ?? DEFAULT_PERSONA_A;
   const personaB = opts.personaB ?? preset?.personas.debater_b ?? DEFAULT_PERSONA_B;

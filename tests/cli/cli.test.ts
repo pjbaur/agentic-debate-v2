@@ -6,7 +6,8 @@ import { openStore, type SqliteStore } from '@/store/sqlite.js';
 import { runDebate } from '@/protocol/engine.js';
 import { CannedLlm } from '@/llm/canned.js';
 import { flagsToRawConfig, formatReplay, runReplay, runExport, resumeDebateCommand, rejudgeDebateCommand, buildObs, runPrune, pruneFlagsToPolicy, loadRedactionPolicyFile, formatStats, runStats, resolveRun, resolveGenreHints, loadDebatePresetFile } from '@/cli.js';
-import type { DebatePreset } from '@/config/preset.js';
+import { parseDebatePreset, type DebatePreset } from '@/config/preset.js';
+import { ConfigValidationError } from '@/config/validate.js';
 import type { ConfigSnapshot, PersonaSnapshot } from '@/events/types.js';
 import type { DebateReplay } from '@/replay/reconstruct.js';
 
@@ -259,6 +260,61 @@ describe('resolveRun (Phase B cross-genre + --config precedence)', () => {
       const preset = { topic: 'T', genre: 'philosophy', personas: { debater_a: 'socrates', debater_b: 'nietzsche' } };
       writeFileSync(path, JSON.stringify(preset));
       expect(loadDebatePresetFile(path)).toEqual(preset);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('an object-genre preset with all three roles equal collapses to single-genre (both fields null)', () => {
+    const preset: DebatePreset = {
+      topic: 'PT',
+      genre: { debater_a: 'philosophy', debater_b: 'philosophy', judge: 'philosophy' },
+      personas: { debater_a: 'socrates', debater_b: 'nietzsche' },
+      config: { genre_hints_enabled: true },
+    };
+    const eff = resolveRun({}, preset);
+    expect(eff.genre).toBe('philosophy');
+    // All-equal object genre is the single-genre byte-identical form: both null.
+    expect(eff.debaterGenres).toBeNull();
+    expect(eff.debaterGenreHints).toBeNull();
+    // Hints ride the shared genreHints (the single-genre path), not the per-role field.
+    expect(eff.genreHints).toBe(resolveGenreHints(eff.config, 'philosophy'));
+  });
+
+  it('an invalid config field inside a preset is rejected via validateConfig (before any LLM call)', () => {
+    // parseDebatePreset defers config FIELD validity to validateConfig, so build
+    // the preset through it — pinning the whole route: preset → resolveRun → throw.
+    const preset = parseDebatePreset({
+      topic: 'PT',
+      genre: 'philosophy',
+      personas: { debater_a: 'socrates', debater_b: 'nietzsche' },
+      config: { max_round: 3 },
+    });
+    expect(() => resolveRun({}, preset)).toThrow(ConfigValidationError);
+    expect(() => resolveRun({}, preset)).toThrow(/unknown config field: max_round/);
+  });
+
+  it('an unknown genre throws a clear error naming it and the known genres (never a raw ENOENT)', () => {
+    const personas = { debater_a: 'darwin', debater_b: 'socrates' };
+    // String-genre preset typo. resolveRun runs before openStore/new PiLlm() in
+    // both run and live, so this fails the command before any store or LLM touch.
+    expect(() => resolveRun({}, { topic: 'T', genre: 'sciense', personas })).toThrow(
+      'unknown genre "sciense" (known genres: philosophy, science)',
+    );
+    // A typo'd per-role debater genre is caught too (not just the nominal).
+    expect(() =>
+      resolveRun({}, { topic: 'T', genre: { debater_a: 'sciense', debater_b: 'philosophy', judge: 'philosophy' }, personas }),
+    ).toThrow(/unknown genre "sciense"/);
+    // And an explicit --genre flag typo.
+    expect(() => resolveRun({ topic: 'T', genre: 'philosophyy' })).toThrow(/unknown genre "philosophyy"/);
+  });
+
+  it('loadDebatePresetFile names the offending file in a malformed-JSON error', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'debate-preset-bad-'));
+    try {
+      const path = join(dir, 'broken.json');
+      writeFileSync(path, '{ "topic": ');
+      expect(() => loadDebatePresetFile(path)).toThrow(path);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
