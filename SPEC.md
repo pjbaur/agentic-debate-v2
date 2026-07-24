@@ -41,9 +41,11 @@ it.
 
 Personas are Markdown (YAML-ish frontmatter + body) in `personas/`, read at
 runtime and snapshotted into `debate_started`. Frontmatter fields: `slug`,
-`version`, `name`, `genre`, `context`, `principles`. `genre` selects the prompt
-set `prompts/<genre>/` (`judge.md`, and `hints.md` when `genre_hints_enabled`).
-The core ships `philosophy` (Socrates, Nietzsche) and `science` (Darwin, Curie).
+`version`, `name`, `genre`, `context`, `principles`. The effective genre (from
+config; persona `genre` is advisory) selects the prompt set `prompts/<genre>/`
+(`judge.md`, `hints.md` when `genre_hints_enabled`); the two debaters may run
+different genres per role (Phase B, §20). The core ships `philosophy` (Socrates,
+Nietzsche) and `science` (Darwin, Curie).
 
 ## 4. Config
 
@@ -132,13 +134,10 @@ multi-judge panel (`judge_count`, §18) aggregates N judges (mean-rolled KPIs + 
 
 ## 11. Observability (post-gate, now built)
 
-A structured trace seam beside the engine loop. An `ObsPort` is injected through
-`RunDebateParams` / `ResumeDebateParams` exactly like the `LlmPort` — a runtime
-dependency, **not** config, never snapshotted into a debate event. `NoopObs` (the
-default) reports `enabled: false`; `JsonlObs` emits one JSON line per transition.
-CLI: `--trace` (stderr) / `--trace-file <path>`. Traces are **metadata only**
-(never turn text or the RFD), **never persisted**, and **never visible** to
-debaters/judge; obs is not a debate event and adds no schema/config/enum.
+A structured trace seam. An `ObsPort` is injected through `RunDebateParams` /
+`ResumeDebateParams` like the `LlmPort` — a runtime dependency, **not** config,
+never snapshotted. `NoopObs` (default) is off; `JsonlObs` emits one JSON line per
+transition (CLI `--trace` / `--trace-file`); traces are **metadata only**, **never persisted**, **never visible** to debaters/judge.
 
 ## 12. Out of scope (post-gate, separate decisions)
 
@@ -194,3 +193,7 @@ Reverses one-judge/one-RFD: `judge_count` (default 1) runs N judges, each throug
 ## 19. Judge re-run (post-gate wave 2 — Phase A)
 
 Reverses the one-shot judge phase: an operator `debate rejudge <id>` re-runs a FAILED judge panel, append-only. A judge failure leaves the debate `completed` (after `judge_evaluation_failed`); `rejudge` refuses unless the current attempt failed judging with no later RFD (and refuses a judge-disabled debate — nothing to re-run), then appends an engine-authored `debate_rejudged` event (`from ∈ {completed,failed,aborted} → running`, payload `{from_state}` — the second `terminal → running` transition besides `debate_resumed`) and drives a fresh judge attempt through the same loop, rehydrating config/personas/topic from `debate_started` and seeding usage from the stream. The judge phase is attempt-scoped (events after the last `debate_rejudged`); judge events carry an OPTIONAL `attempt ≥ 2` discriminator, omitted on the first pass so a normal single-pass debate (at `judge_count` 1 or N) is byte-identical to pre-Phase-A. Re-runs are unbounded (a failed re-run is itself re-judgeable). `reconstruct`/`stats` surface the winning RFD (the successful later attempt wins over the stale failure) and never double-count a re-judged debate as judge-failed; the per-attempt panel is tagged by `attempt`. Nothing is rewritten and visibility is unchanged (per-attempt judge events never reach a debater/judge context). Adding `debate_rejudged` to `EVENT_TYPES` changes the `event_type` CHECK → `user_version` bumps (the sole wave-2 bump); the optional `attempt` is a payload add (no further bump). No `ConfigSnapshot` field — `rejudge` is an operator surface like `resume`/`prune`/`export`, never an automatic retry.
+
+## 20. Cross-genre + presets (post-gate wave 2 — Phase B)
+
+Reverses the single-genre dispatch: a debate's two debaters may run under different genres while the judge keeps one nominal rubric, and a whole debate can be specified by a `debate-configs/<name>.json` preset loaded with `--config` — a file→validated-object seam like `--redact-file` (`parseDebatePreset` rejects a bad preset before any LLM call; explicit CLI flags override file values). `debate_started.genre` stays the string nominal / judge genre; two new **required-nullable** payload fields carry the per-role form — `debater_genres` and `debater_genre_hints` — both `null` for a single-genre run (byte-identical off, the `genre_hints` snapshot pattern). When cross-genre and `genre_hints_enabled`, each debater's own `prompts/<genre>/hints.md` is snapshotted and rides that debater's **system** prompt (visibility §5 unchanged — hints never touch the transcript/judge context; the judge uses the nominal genre's hint). Both reopener paths (`resume`, `rejudge`) re-apply the snapshot, never re-read disk. Payload-only: no new event/enum/`ConfigSnapshot` field/`SCHEMA_DDL`/`user_version` (the two fields are adds inside `debate_started`).

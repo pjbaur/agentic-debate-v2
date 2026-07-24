@@ -171,6 +171,24 @@ only; a resolved item is deleted, not annotated).
   visibility is unchanged (per-attempt judge events never reach a debater/judge
   context). Adding `debate_rejudged` to `EVENT_TYPES` bumps `user_version` (the sole
   wave-2 bump); the optional `attempt` is payload-only (no further bump).
+- Phase B (post-gate wave 2) reverses the single-genre dispatch: a debate's two
+  debaters may run under *different* genres, and a whole debate can be specified by a
+  `debate-configs/<name>.json` preset loaded with `--config` (a file→validated-object
+  seam like `--redact-file`; `parseDebatePreset` in `src/config/preset.ts` rejects a
+  bad preset before any LLM call, and explicit CLI flags override file values —
+  `resolveRun` in `cli.ts`). `debate_started.genre` stays the string nominal / **judge**
+  genre; two new **required-nullable** payload fields carry the per-role form —
+  `debater_genres` and `debater_genre_hints` — both `null` for a single-genre run
+  (byte-identical off, the `genre_hints` snapshot pattern). When cross-genre and
+  `genre_hints_enabled`, each debater's own `prompts/<genre>/hints.md` is snapshotted
+  and rides *that debater's* **system** prompt via `debaterGenreHints[roleKey] ??
+  genreHints`; the judge always uses the nominal genre's hint. Visibility is unchanged
+  (hints ride the system prompt only — `buildDebaterContext`/`buildJudgeContext`
+  untouched). Both reopener paths (`resumeDebate`, `rejudgeDebate`) re-apply the
+  snapshot, never re-read disk. Effective debater genre comes from config, not persona
+  frontmatter (persona `genre` stays advisory). Payload-only: no new event/enum/
+  `ConfigSnapshot` field/`SCHEMA_DDL`/`user_version` change (the two fields are adds
+  inside `debate_started`).
 
 ## Scope (post-gate, NOT in the core)
 
@@ -228,7 +246,12 @@ a new engine-authored `debate_rejudged` event reopens the terminated debate, the
 judge phase becomes attempt-scoped, and judge events carry an optional `attempt ≥ 2`
 omitted on the first pass (byte-identical off). It is the ONE wave-2 phase that
 bumps `user_version` (it adds `debate_rejudged` to `EVENT_TYPES`); B and C are
-payload/config additions only. Do not build B or C without their own decision.
+payload/config additions only. Phase B landed cross-genre debates + the
+`debate-configs/` preset mechanism (SPEC §20): per-role debater genre via two
+nullable `debate_started` fields (`debater_genres`, `debater_genre_hints`), loaded
+by a `--config` preset (`parseDebatePreset`) with flag-overrides-file precedence —
+NO new event and NO `user_version` bump (payload-only). Do not build C without its
+own decision.
 
 ## Stack and commands
 
