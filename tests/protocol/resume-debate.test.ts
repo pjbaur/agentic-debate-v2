@@ -90,7 +90,7 @@ describe('resumeDebate', () => {
     // Simulate a hard crash: persist a partial running stream directly, no terminal event.
     let state = persistStart(store, {
       debate_id: 'd1', event_type: 'debate_started', actor_type: 'engine', actor_id: null,
-      payload: { topic: 'T', genre: 'philosophy', config: config(), personas: { debater_a: SOC, debater_b: NIE }, judge_prompt: { path: 'p', body: 'You are the judge.' }, genre_hints: null },
+      payload: { topic: 'T', genre: 'philosophy', config: config(), personas: { debater_a: SOC, debater_b: NIE }, judge_prompt: { path: 'p', body: 'You are the judge.' }, genre_hints: null, debater_genres: null, debater_genre_hints: null },
     });
     state = persistEvent(store, state, {
       debate_id: 'd1', event_type: 'round_started', actor_type: 'engine', actor_id: null,
@@ -140,7 +140,7 @@ describe('resumeDebate', () => {
     // Mid-panel crash: persist through round_completed + judge index 0 (k=1 of 3).
     let state = persistStart(store, {
       debate_id: 'd1', event_type: 'debate_started', actor_type: 'engine', actor_id: null,
-      payload: { topic: 'T', genre: 'philosophy', config: config({ judge_count: 3 }), personas: { debater_a: SOC, debater_b: NIE }, judge_prompt: { path: 'p', body: 'You are the judge.' }, genre_hints: null },
+      payload: { topic: 'T', genre: 'philosophy', config: config({ judge_count: 3 }), personas: { debater_a: SOC, debater_b: NIE }, judge_prompt: { path: 'p', body: 'You are the judge.' }, genre_hints: null, debater_genres: null, debater_genre_hints: null },
     });
     state = persistEvent(store, state, { debate_id: 'd1', event_type: 'round_started', actor_type: 'engine', actor_id: null, payload: { round: 1, speaker_order: ['debater_a', 'debater_b'] } });
     state = persistEvent(store, state, { debate_id: 'd1', event_type: 'turn_accepted', actor_type: 'debater', actor_id: 'debater_a', payload: { role_key: 'debater_a', round: 1, text: 'A', usage: { input_tokens: 1, output_tokens: 1, cost: null } } });

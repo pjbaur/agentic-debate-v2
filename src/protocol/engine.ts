@@ -31,6 +31,17 @@ export interface RunDebateParams {
    *  off → no prompt change. When non-empty, appended to the debater + judge
    *  system prompts and snapshotted into `debate_started.genre_hints`. */
   genreHints?: string | null;
+  /** Per-role debater genres (Phase B cross-genre). Absent/`null` ⇒ single-genre
+   *  (both debaters run `genre`, the nominal/judge genre) — the byte-identical
+   *  default. When a debater runs a different genre this carries both debaters'
+   *  effective genres; snapshotted into `debate_started.debater_genres` and
+   *  re-applied verbatim by `resume`/`rejudge` (never re-read from disk). */
+  debaterGenres?: { debater_a: string; debater_b: string } | null;
+  /** Per-role debater genre-hint bodies (Phase B). Absent/`null` ⇒ each debater
+   *  uses the shared `genreHints`. When present, `debaterGenreHints[roleKey]`
+   *  overrides the shared hint for that debater's system prompt (the judge always
+   *  uses `genreHints`). Snapshotted into `debate_started.debater_genre_hints`. */
+  debaterGenreHints?: { debater_a: string | null; debater_b: string | null } | null;
   /** Operator trace sink. Optional — defaults to a no-op sink (off). Never
    *  persisted; the engine skips record construction entirely when disabled. */
   obs?: ObsPort;
@@ -67,6 +78,8 @@ export async function runDebate(params: RunDebateParams): Promise<DebateOutcome>
       topic: params.topic, genre: params.genre, config: params.config,
       personas: params.personas, judge_prompt: params.judgePrompt,
       genre_hints: params.genreHints ?? null,
+      debater_genres: params.debaterGenres ?? null,
+      debater_genre_hints: params.debaterGenreHints ?? null,
     },
   });
   const started = { kind: 'debate_started' as const, debate_id: params.debateId, topic: params.topic, genre: params.genre };
@@ -121,6 +134,10 @@ export async function resumeDebate({ store, port, debateId, obs: injectedObs, fe
     personas: sp.personas,
     judgePrompt: { path: sp.judge_prompt.path, body: sp.judge_prompt.body },
     genreHints: sp.genre_hints ?? null,
+    // Phase B: re-apply the per-role genre snapshot (never re-read from disk), so a
+    // cross-genre debate resumes with each debater's own-genre hint intact.
+    debaterGenres: sp.debater_genres ?? null,
+    debaterGenreHints: sp.debater_genre_hints ?? null,
   };
 
   let state: DebateState = current;
@@ -206,6 +223,11 @@ export async function rejudgeDebate({ store, port, debateId, obs: injectedObs, f
     personas: sp.personas,
     judgePrompt: { path: sp.judge_prompt.path, body: sp.judge_prompt.body },
     genreHints: sp.genre_hints ?? null,
+    // Phase B: re-apply the per-role genre snapshot on rejudge too. The re-run only
+    // drives the judge phase (which uses the nominal `genreHints`), but threading
+    // these keeps the reopened params complete and identical to the resume path.
+    debaterGenres: sp.debater_genres ?? null,
+    debaterGenreHints: sp.debater_genre_hints ?? null,
   };
 
   // Reopen the terminated debate for a fresh judge attempt (current → running).
@@ -353,6 +375,10 @@ async function runTurn(
   // Phase 7 prompt flags: resolved from config (not a separately threaded param),
   // so a resumed debate re-applies them for free via debate_started.config.
   const flags = resolvePromptFlags(config);
+  // Phase B cross-genre: a debater with its own genre uses that genre's hint;
+  // absent (single-genre) it falls back to the shared `genreHints` (which the
+  // judge also uses), so a single-genre run is byte-identical to pre-Phase-B.
+  const roleGenreHint = params.debaterGenreHints?.[roleKey] ?? genreHints;
   let state = startState;
 
   for (let attempt = 1; attempt <= config.max_retries_per_turn; attempt++) {
@@ -366,7 +392,7 @@ async function runTurn(
       topic,
       transcript,
       model: config.model[roleKey],
-      genreHints,
+      genreHints: roleGenreHint,
       strictCoreText: flags.strictCoreText,
       modernContext: flags.modernContext,
     });

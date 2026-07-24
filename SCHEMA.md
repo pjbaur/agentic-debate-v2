@@ -120,7 +120,9 @@ schema before it can be persisted.
     "config",
     "personas",
     "judge_prompt",
-    "genre_hints"
+    "genre_hints",
+    "debater_genres",
+    "debater_genre_hints"
   ],
   "properties": {
     "topic": {
@@ -342,6 +344,70 @@ schema before it can be persisted.
         {
           "minLength": 1,
           "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "debater_genres": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "type": "object",
+          "required": [
+            "debater_a",
+            "debater_b"
+          ],
+          "properties": {
+            "debater_a": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "debater_b": {
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "debater_genre_hints": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "type": "object",
+          "required": [
+            "debater_a",
+            "debater_b"
+          ],
+          "properties": {
+            "debater_a": {
+              "anyOf": [
+                {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "debater_b": {
+              "anyOf": [
+                {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
         },
         {
           "type": "null"

@@ -32,6 +32,8 @@ const STARTED: DebateEvent<'debate_started'> = {
     },
     judge_prompt: { path: 'prompts/philosophy/judge.md', body: 'You are the judge.' },
     genre_hints: null,
+    debater_genres: null,
+    debater_genre_hints: null,
   },
 };
 

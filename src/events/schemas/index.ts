@@ -15,6 +15,41 @@ import {
 const closed = { additionalProperties: false } as const;
 
 /**
+ * Per-role debater genres (Phase B). `null` for a single-genre debate (both
+ * debaters share `debate_started.genre`, the nominal / judge genre) — the
+ * byte-identical default; `{debater_a, debater_b}` (both effective genres) when a
+ * debater runs a genre different from the nominal one. The judge always uses the
+ * nominal `genre`; only debaters gain per-role genre.
+ */
+const DebaterGenresSchema = Type.Union([
+  Type.Object(
+    { debater_a: Type.String({ minLength: 1 }), debater_b: Type.String({ minLength: 1 }) },
+    closed,
+  ),
+  Type.Null(),
+]);
+
+/**
+ * Per-role debater genre-hint bodies (Phase B). `null` for a single-genre debate,
+ * and also when `genre_hints_enabled` was off (no hint to snapshot). Populated only
+ * when a debate is cross-genre AND hints are on: each entry is that debater's own
+ * `prompts/<genre>/hints.md` body (or `null` if that genre's hints file is blank),
+ * applied to that debater's system prompt instead of the shared `genre_hints`.
+ * Mirrors the `genre_hints` nullable snapshot: a later edit to a hints file cannot
+ * change a past or resumed debate.
+ */
+const DebaterGenreHintsSchema = Type.Union([
+  Type.Object(
+    {
+      debater_a: Type.Union([Type.String({ minLength: 1 }), Type.Null()]),
+      debater_b: Type.Union([Type.String({ minLength: 1 }), Type.Null()]),
+    },
+    closed,
+  ),
+  Type.Null(),
+]);
+
+/**
  * The judge-attempt discriminator (Phase A). OPTIONAL and present only on a
  * re-run's judge events (`≥ 2`); it is OMITTED on the first attempt, so a normal
  * single-pass debate's judge events are byte-identical to pre-Phase-A. The engine
@@ -40,6 +75,13 @@ export const DebateStartedSchema = Type.Object(
      *  a later edit to `prompts/<genre>/hints.md` cannot change what a past or
      *  resumed debate saw. */
     genre_hints: Type.Union([Type.String({ minLength: 1 }), Type.Null()]),
+    /** Per-role debater genres (Phase B). `null` = single-genre (both debaters
+     *  share `genre`), byte-identical default; populated when a debater runs a
+     *  different genre. See `DebaterGenresSchema`. */
+    debater_genres: DebaterGenresSchema,
+    /** Per-role debater genre-hint bodies (Phase B), snapshotted when cross-genre
+     *  and `genre_hints_enabled`; `null` otherwise. See `DebaterGenreHintsSchema`. */
+    debater_genre_hints: DebaterGenreHintsSchema,
   },
   closed,
 );

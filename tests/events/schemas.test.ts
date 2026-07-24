@@ -118,6 +118,40 @@ describe('EVENT_PAYLOAD_SCHEMAS', () => {
     expect(Value.Check(EVENT_PAYLOAD_SCHEMAS.debate_rejudged, {})).toBe(false);
   });
 
+  it('debate_started requires debater_genres/debater_genre_hints, both nullable (Phase B)', () => {
+    // A minimal single-genre debate_started with the two Phase-B fields as null:
+    // the byte-identical-off shape. Reuse the persona/config sub-shapes minimally.
+    const persona = { slug: 's', version: 'v', name: 'S', genre: 'philosophy', context: 'c', principles: ['p'], prompt: 'p' };
+    const config = {
+      max_rounds: 1, max_retries_per_turn: 1, turn_timeout_ms: 1, max_turn_length: 1,
+      judge_enabled: true, judge_count: 1, moderator_enabled: false, question_round_enabled: false,
+      genre_hints_enabled: false, strict_core_text_only: false, apply_modern_context: false,
+      model: { debater_a: 'm', debater_b: 'm', judge: 'm', moderator: 'm' },
+    };
+    const base = {
+      topic: 'T', genre: 'philosophy', config,
+      personas: { debater_a: persona, debater_b: persona },
+      judge_prompt: { path: 'p', body: 'b' }, genre_hints: null,
+    };
+    const S = EVENT_PAYLOAD_SCHEMAS.debate_started;
+    // Both fields null (single-genre) is valid.
+    expect(Value.Check(S, { ...base, debater_genres: null, debater_genre_hints: null })).toBe(true);
+    // Cross-genre object form is valid; per-debater hint is nullable.
+    expect(Value.Check(S, {
+      ...base,
+      debater_genres: { debater_a: 'science', debater_b: 'philosophy' },
+      debater_genre_hints: { debater_a: 'SCI', debater_b: null },
+    })).toBe(true);
+    // Omitting either field is rejected (both are required, present-as-null).
+    expect(Value.Check(S, { ...base, debater_genre_hints: null })).toBe(false);
+    expect(Value.Check(S, { ...base, debater_genres: null })).toBe(false);
+    // The sub-objects are closed: an unknown key or a missing role is rejected.
+    expect(Value.Check(S, { ...base, debater_genres: { debater_a: 'science', debater_b: 'x', judge: 'y' }, debater_genre_hints: null })).toBe(false);
+    expect(Value.Check(S, { ...base, debater_genres: { debater_a: 'science' }, debater_genre_hints: null })).toBe(false);
+    // A blank (empty-string) debater genre is rejected (minLength 1).
+    expect(Value.Check(S, { ...base, debater_genres: { debater_a: '', debater_b: 'philosophy' }, debater_genre_hints: null })).toBe(false);
+  });
+
   it('the judge events carry an OPTIONAL attempt>=2 — omitted validates, 1 or non-integer rejected (Phase A)', () => {
     // Byte-identical-off hinges on this: attempt is omitted on the first pass, so
     // a normal run's judge payloads are unchanged; a re-run stamps >=2.
