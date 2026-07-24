@@ -214,6 +214,9 @@ describe('#10 debaters never receive rejected attempts, judge reasoning, or inte
   it('a persona-memory digest never appears in any judge prompt or system (Phase C)', async () => {
     // Persona memory rides the debater SYSTEM prompt only; the judge context is
     // unchanged. Prove the digest reaches a debater but never the judge.
+    // Deliberate: personaMemory is injected at the engine while the flag stays
+    // off — persona_memory_enabled gates RESOLUTION at the CLI, not APPLICATION
+    // at the engine (same pattern as genreHints).
     const { store, port } = await runWith(
       { max_rounds: 1 },
       { debater_a: [{ text: 'A' }], debater_b: [{ text: 'B' }], judge: [{ text: RFD }] },

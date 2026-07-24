@@ -139,14 +139,18 @@ describe('buildPersonaDigest', () => {
       const digest = buildPersonaDigest(store, 'socrates', { log: (m) => dropped.push(m) })!;
       // Exactly `cap` entry lines (header + cap lines).
       expect(digest.split('\n').length).toBe(DEFAULT_PERSONA_MEMORY_CAP + 1);
-      // The kept entries are the most-recent by the canonical listDebates order.
-      const recentTopics = [...store.listDebates()].reverse().slice(0, DEFAULT_PERSONA_MEMORY_CAP)
-        .map((row) => (store.readStream(row.id).find((e) => e.event_type === 'debate_started')!.payload as { topic: string }).topic);
-      for (const t of recentTopics) expect(digest).toContain(t);
-      // The dropped-beyond-cap debate is absent and the log sink was told.
+      // The kept entries are literally the three most recent, most-recent-first
+      // (pins the ordering — a listDebates() reorder must fail here, not drift).
+      expect(digest.split('\n').slice(1)).toEqual([
+        '- "topic-4" [philosophy] — as debater_a, won',
+        '- "topic-3" [philosophy] — as debater_a, won',
+        '- "topic-2" [philosophy] — as debater_a, won',
+      ]);
+      // The dropped-beyond-cap debates are absent and the log sink was told.
       expect(digest).not.toContain('topic-0');
+      expect(digest).not.toContain('topic-1');
       expect(dropped.length).toBe(1);
-      expect(dropped[0]).toContain('2'); // 2 older omitted
+      expect(dropped[0]).toContain('2 older omitted');
     } finally {
       store.close();
     }

@@ -29,6 +29,12 @@ describe('flagsToRawConfig', () => {
     expect(flagsToRawConfig({ judge: false })).toEqual({ judge_enabled: false });
     expect(flagsToRawConfig({ judge: true })).toEqual({});
   });
+
+  it('sets persona_memory_enabled only for --persona-memory', () => {
+    expect(flagsToRawConfig({ personaMemory: true })).toEqual({ persona_memory_enabled: true });
+    expect(flagsToRawConfig({ personaMemory: false })).toEqual({});
+    expect(flagsToRawConfig({})).toEqual({});
+  });
 });
 
 describe('buildObs', () => {
