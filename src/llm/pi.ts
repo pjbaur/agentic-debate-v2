@@ -17,7 +17,7 @@ export function parseModelId(model: string): { provider: string; modelId: string
   return { provider: model.slice(0, slash), modelId: model.slice(slash + 1) };
 }
 
-// The installed @earendil-works/pi-ai (0.80.10) has no free-standing
+// The installed @earendil-works/pi-ai (1.10.0) has no free-standing
 // `completeSimple`/`getModel` functions — those are methods on a `Models`
 // collection built by `builtinModels()` (from the `providers/all` subpath).
 // The injectable deps below keep the same *call shape* the reference used

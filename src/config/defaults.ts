@@ -2,7 +2,7 @@ import type { ConfigSnapshot } from '../events/types.js';
 
 /**
  * Per-role model identifiers. Format is "provider/model" (see the LLM port).
- * The default provider is Z.AI's glm-5.1, matching the design's default LLM.
+ * The default provider is Z.AI's glm-5.4, matching the design's default LLM.
  */
 export interface ModelConfig {
   debater_a: string;
@@ -51,7 +51,7 @@ export interface RawConfig {
   model?: Partial<ModelConfig>;
 }
 
-const DEFAULT_MODEL = 'zai/glm-5.1';
+const DEFAULT_MODEL = 'zai/glm-5.4';
 
 /**
  * The values a debate runs with when the caller specifies nothing. Every
