@@ -57,6 +57,7 @@
       // the engine's obs trace; turn_delta carries accepted-turn text (a rejected
       // attempt's deltas are discarded before any feed emit, so the live view
       // honors accepted-turn-only visibility — SPEC §5 — for the client too).
+      // Role-key labels until debate_started supplies the real names.
       const SPEAKER = { debater_a: 'debater a', debater_b: 'debater b' };
       const topicEl = document.getElementById('topic');
       const metaEl = document.getElementById('meta');
@@ -64,10 +65,14 @@
       const transcriptEl = document.getElementById('transcript');
       const logEl = document.getElementById('log');
 
-      // The in-progress turn block per speaker; turn_delta appends to it.
-      const blocks = { debater_a: null, debater_b: null };
-      function blockFor(roleKey) {
-        if (blocks[roleKey]) return blocks[roleKey];
+      // One block per turn, keyed by round and speaker, created on its first
+      // delta so the blocks sit on the page in the order the turns were taken.
+      const blocks = new Map();
+      // Set once the debate has ended: its status must survive the stream closing.
+      let ended = false;
+      function blockFor(round, roleKey) {
+        const key = `${round}:${roleKey}`;
+        if (blocks.has(key)) return blocks.get(key);
         const turn = document.createElement('div');
         turn.className = `turn ${roleKey === 'debater_a' ? 'a' : 'b'}`;
         const speaker = document.createElement('div');
@@ -78,8 +83,9 @@
         turn.appendChild(speaker);
         turn.appendChild(text);
         transcriptEl.appendChild(turn);
-        blocks[roleKey] = { turn, text };
-        return blocks[roleKey];
+        const block = { turn, text };
+        blocks.set(key, block);
+        return block;
       }
       function marker(text, cls = 'marker') {
         const el = document.createElement('div');
@@ -98,6 +104,7 @@
         logEvent(ev);
         switch (ev.kind) {
           case 'debate_started':
+            Object.assign(SPEAKER, ev.speakers);
             topicEl.textContent = ev.topic;
             metaEl.textContent = `genre: ${ev.genre} · debate ${ev.debate_id}`;
             statusEl.textContent = 'live';
@@ -112,11 +119,9 @@
             marker(`round ${ev.round} complete`);
             break;
           case 'turn_started':
-            // Open (or reuse) the speaker's block; deltas append to its text.
-            blockFor(ev.role_key);
             break;
           case 'turn_delta': {
-            const { text } = blockFor(ev.role_key);
+            const { text } = blockFor(ev.round, ev.role_key);
             text.textContent += ev.text;
             break;
           }
@@ -159,6 +164,10 @@
           default:
             marker(`(${ev.kind})`);
         }
+        if (['debate_completed', 'debate_failed', 'debate_aborted'].includes(ev.kind)) {
+          ended = true;
+          es.close(); // nothing more will come; do not reconnect
+        }
       }
 
       const es = new EventSource('/feed');
@@ -170,9 +179,7 @@
         }
       };
       es.onerror = () => {
-        statusEl.textContent = statusEl.textContent.includes('completed')
-          ? statusEl.textContent
-          : 'stream closed';
+        if (!ended) statusEl.textContent = 'stream closed';
       };
     </script>
   </body>

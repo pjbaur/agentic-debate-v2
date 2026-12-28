@@ -35,7 +35,7 @@ it.
   channel: traces never persist as debate events and never reach debater/judge
   contexts.
 - **CLI** (`src/cli.ts`) — `run` (real; `--trace` / `--trace-file`), `resume
-  <id>`, `replay <id>`, `export <id>`, `stats` (`--json`).
+  <id>`, `replay <id>`, `export <id>`, `list`, `stats` (`--json`).
 
 ## 3. Personas and genre
 
@@ -56,7 +56,7 @@ at every boundary is a bug (enforced by the config meta-test).
 |---|---|---|
 | `max_rounds` | rounds to run | integer ≥ 1 (0 rejected) |
 | `max_retries_per_turn` | max attempts per turn | integer ≥ 1 (0 rejected) |
-| `turn_timeout_ms` | per-turn deadline | integer ≥ 1 |
+| `turn_timeout_ms` | per-call deadline: debater turns, judge and moderator calls | integer ≥ 1 |
 | `max_turn_length` | max accepted turn chars | integer ≥ 1 |
 | `judge_enabled` | render an RFD or not | boolean |
 | `genre_hints_enabled` | append the per-genre hint to debater + judge system prompts (Phase 6); off = byte-identical prompts | boolean |
@@ -82,11 +82,11 @@ State machine: `pending → running → { completed | failed | aborted }`. Termi
 states are terminal. Per round: `round_started`, then each debater turn, then
 `round_completed`. A turn retries up to `max_retries_per_turn`; each failed
 attempt is a `turn_rejected` with a typed `rejection_reason_code`
-(`empty_output` | `length_exceeded` | `timeout`). If a turn exhausts its
+(`empty_output` | `length_exceeded` | `timeout`); a reply the provider cut off at its output limit counts as `length_exceeded`, and a provider `error`/`aborted` stop is thrown, never read as speech. Attempts 2 and later tell the debater why the last one was not accepted (never its text); first attempts carry nothing extra. If a turn exhausts its
 attempts, the debate emits `debate_aborted` and stops. After the rounds, if
 `judge_enabled`, the judge phase runs (one judge, or a panel — §18); a parseable
 valid RFD is `final_result_recorded`, an unparseable/invalid one is
-`judge_evaluation_failed` (typed `error_kind`); either way the debate then emits
+`judge_evaluation_failed` (typed `error_kind`: `parse_error` | `validation_error` | `timeout`); a timed-out moderator call leaves no event. Either way the debate then emits
 `debate_completed`. An uncaught error from any LLM call records a terminal
 `debate_failed` (the error in `reason`) and rethrows, so a debate is never left
 `running`.
@@ -117,7 +117,7 @@ SQLite (better-sqlite3). `transact(fn)` is the only way to write; `appendEvent` 
 
 Three KPIs per debater — Clash, Impact, Framework Integrity — each an integer
 1–5, summed unweighted. The RFD carries both debaters' KPIs and a rationale. A
-multi-judge panel (`judge_count`, §18) aggregates N judges (mean-rolled KPIs + mechanically joined rationale) into that one RFD, surfaced per-judge in `replay`/`reconstruct`.
+multi-judge panel (`judge_count`, §18) aggregates N judges (mean-rolled KPIs, rounded so the two sums keep the winner or draw of the unrounded totals, + mechanically joined rationale) into that one RFD, surfaced per-judge in `replay`/`reconstruct`.
 
 ## 10. Acceptance criteria
 
@@ -138,7 +138,7 @@ multi-judge panel (`judge_count`, §18) aggregates N judges (mean-rolled KPIs + 
 
 A structured trace seam. An `ObsPort` is injected through `RunDebateParams` /
 `ResumeDebateParams` like the `LlmPort` — a runtime dependency, **not** config,
-never snapshotted. `NoopObs` (default) is off; `JsonlObs` emits one JSON line per transition (CLI `--trace` / `--trace-file`); traces are **metadata only**, **never persisted**, **never visible** to debaters/judge.
+never snapshotted. `NoopObs` (default) is off; `JsonlObs` emits one JSON line per transition (CLI `--trace` / `--trace-file`); traces are **metadata only**, **never persisted**, **never visible** to debaters/judge. A throwing obs or feed sink is caught and warned about once; it never affects the debate.
 
 ## 12. Out of scope (post-gate, separate decisions)
 
@@ -179,7 +179,7 @@ Opt-in `ConfigSnapshot` booleans (default off) appending a fixed instruction to 
 
 ## 17. Moderator LLM (post-gate, now built — Phase 8: 8a stall detection, 8b curveball injection, 8c transcript visibility)
 
-Reverses "no moderator LLM in the core": an optional moderator LLM makes *judgment/generation* calls. Phase 8a — stall detection after each accepted turn, gated by `moderator_enabled`, records an engine-authored `stall_detected` event. Phase 8b — when a stall is detected and `question_round_enabled` is on, the moderator authors ONE curveball question targeted at the stalled speaker, recorded as an engine-authored `curveball_injected` event (stall-triggered only; inert without `moderator_enabled`). Phase 8c — the question surfaces to both debaters via `buildDebaterContext` (§5; the judge context stays accepted-turns-only), the one deliberate widening of the visibility rule. The engine remains the moderator — mechanical rejection (empty/length/timeout) and turn order stay plain code; the curveball is running→running and does not change whose turn is next. `moderator` is an LLM-routing role (model + usage bucket), never an actor. A confused verdict/authoring degrades to no event (no fabricated stall or question); a confused verdict's rationale and every curveball rationale stay engine-internal. Each new `EVENT_TYPES` member (`stall_detected`, `curveball_injected`) → `user_version` bumped; a `moderator` bucket joins `usage_summary.by_role`.
+Reverses "no moderator LLM in the core": an optional moderator LLM makes *judgment/generation* calls. Phase 8a — stall detection after each accepted turn, gated by `moderator_enabled`, records an engine-authored `stall_detected` event. Phase 8b — when a stall is detected and `question_round_enabled` is on, the moderator authors ONE curveball question targeted at the stalled speaker, recorded as an engine-authored `curveball_injected` event (stall-triggered only; inert without `moderator_enabled`; no call after the final debater turn, when nobody could answer). Phase 8c — the question surfaces to both debaters via `buildDebaterContext` (§5; the judge context stays accepted-turns-only), the one deliberate widening of the visibility rule. The engine remains the moderator — mechanical rejection (empty/length/timeout) and turn order stay plain code; the curveball is running→running and does not change whose turn is next. `moderator` is an LLM-routing role (model + usage bucket), never an actor. A confused verdict/authoring degrades to no event (no fabricated stall or question); a confused verdict's rationale and every curveball rationale stay engine-internal. Each new `EVENT_TYPES` member (`stall_detected`, `curveball_injected`) → `user_version` bumped; a `moderator` bucket joins `usage_summary.by_role`.
 
 ## 18. Multi-judge (post-gate, now built — Phase 9: 9a panel + per-judge results; 9b finalized aggregate + replay/export surfacing)
 

@@ -1,11 +1,12 @@
 import { DEBATER_ROLE_KEYS, type DebateState, type DebaterRoleKey } from '../events/enums.js';
 import type { ConfigSnapshot, DebateStartedPayload, JudgeResultFailedPayload, JudgeResultRecordedPayload, PersonaSnapshot, UsageTotals } from '../events/types.js';
-import { collectStream, type LlmPort } from '../llm/port.js';
+import { collectStream, type CompletionRequest, type CompletionResult, type LlmPort } from '../llm/port.js';
 import { NOOP_FEED, type FeedPort } from '../obs/feed.js';
+import { isolateFeed, isolateObs } from '../obs/isolate.js';
 import { NOOP_OBS, type ObsPort } from '../obs/port.js';
 import type { SqliteStore } from '../store/sqlite.js';
 import { buildDebaterContext, buildJudgeContext } from '../visibility/contexts.js';
-import { buildDebaterRequest, resolvePromptFlags } from '../roles/debater.js';
+import { buildDebaterRequest, resolvePromptFlags, type RetryReason } from '../roles/debater.js';
 import { aggregateRfd, buildJudgeRequest, parseJudgeResponse } from '../roles/judge.js';
 import {
   buildCurveballRequest,
@@ -76,8 +77,8 @@ export interface DebateOutcome {
  * LLM call before opening a (synchronous) transaction.
  */
 export async function runDebate(params: RunDebateParams): Promise<DebateOutcome> {
-  const obs = params.obs ?? NOOP_OBS;
-  const feed = params.feed ?? NOOP_FEED;
+  const obs = isolateObs(params.obs ?? NOOP_OBS);
+  const feed = isolateFeed(params.feed ?? NOOP_FEED);
   const state = persistStart(params.store, {
     debate_id: params.debateId,
     event_type: 'debate_started',
@@ -94,7 +95,9 @@ export async function runDebate(params: RunDebateParams): Promise<DebateOutcome>
   });
   const started = { kind: 'debate_started' as const, debate_id: params.debateId, topic: params.topic, genre: params.genre };
   if (obs.enabled) obs.trace(started);
-  if (feed.enabled) feed.emit(started);
+  // The feed (not the trace) also names the speakers, for a client to show.
+  const speakers = { debater_a: params.personas.debater_a.name, debater_b: params.personas.debater_b.name };
+  if (feed.enabled) feed.emit({ ...started, speakers });
   return runToTerminal(params, obs, feed, new UsageTracker(), state);
 }
 
@@ -125,8 +128,8 @@ export class ResumeError extends Error {
  * run. Refuses a completed debate or an unknown id.
  */
 export async function resumeDebate({ store, port, debateId, obs: injectedObs, feed: injectedFeed }: ResumeDebateParams): Promise<DebateOutcome> {
-  const obs = injectedObs ?? NOOP_OBS;
-  const feed = injectedFeed ?? NOOP_FEED;
+  const obs = isolateObs(injectedObs ?? NOOP_OBS);
+  const feed = isolateFeed(injectedFeed ?? NOOP_FEED);
   const events = store.readStream(debateId);
   const started = events.find((e) => e.event_type === 'debate_started');
   const current = store.readState(debateId);
@@ -202,8 +205,8 @@ export class RejudgeError extends Error {
  * terminal summary covers the whole debate.
  */
 export async function rejudgeDebate({ store, port, debateId, obs: injectedObs, feed: injectedFeed }: RejudgeDebateParams): Promise<DebateOutcome> {
-  const obs = injectedObs ?? NOOP_OBS;
-  const feed = injectedFeed ?? NOOP_FEED;
+  const obs = isolateObs(injectedObs ?? NOOP_OBS);
+  const feed = isolateFeed(injectedFeed ?? NOOP_FEED);
   const events = store.readStream(debateId);
   const started = events.find((e) => e.event_type === 'debate_started');
   const current = store.readState(debateId);
@@ -399,6 +402,8 @@ async function runTurn(
   // (resolved once at CLI start). Absent (flag off) → null, byte-identical.
   const rolePersonaMemory = params.personaMemory?.[roleKey] ?? null;
   let state = startState;
+  // Told to the next attempt, so a retry is not an identical request.
+  let retryReason: RetryReason | null = null;
 
   for (let attempt = 1; attempt <= config.max_retries_per_turn; attempt++) {
     const turnStarted = { kind: 'turn_started' as const, debate_id: debateId, round, role_key: roleKey, attempt };
@@ -415,9 +420,11 @@ async function runTurn(
       strictCoreText: flags.strictCoreText,
       modernContext: flags.modernContext,
       personaMemory: rolePersonaMemory,
+      retryReason,
     });
 
     let text: string;
+    let truncated = false;
     let turnUsage: UsageTotals;
     // Phase 10b: when a live feed is attached, stream the turn (`port.stream` +
     // `collectStream`) so the feed can surface accepted-turn text deltas; the
@@ -435,6 +442,7 @@ async function runTurn(
         config.turn_timeout_ms,
       );
       text = result.text;
+      truncated = result.truncated === true;
       // Single normalization site: a port that omits cost (CannedLlm, or any
       // unpriced model) becomes an explicit null at the event boundary.
       turnUsage = {
@@ -457,13 +465,18 @@ async function runTurn(
         const rejected = { kind: 'turn_rejected' as const, debate_id: debateId, round, role_key: roleKey, attempt, rejection_reason_code: 'timeout' as const };
         if (obs.enabled) obs.trace(rejected);
         if (feed.enabled) feed.emit(rejected);
+        retryReason = { kind: 'too_slow', timeoutMs: config.turn_timeout_ms };
         continue;
       }
       throw error;
     }
 
     usage.record(roleKey, turnUsage);
-    const verdict = classifyTurn(text, config.max_turn_length);
+    // A reply the provider cut off at its output limit is not a finished turn,
+    // whatever its length: reject it under the length code and retry.
+    const verdict = truncated
+      ? ({ accepted: false, code: 'length_exceeded' } as const)
+      : classifyTurn(text, config.max_turn_length);
     if (verdict.accepted) {
       // Emit the accepted-turn deltas (the provider's chunking) BEFORE the
       // turn_accepted marker — the text streams out, then the turn is marked
@@ -496,7 +509,9 @@ async function runTurn(
         // question targeted at the stalled speaker. The engine still owns turn
         // order — the curveball is an engine-authored intervention that does not
         // change whose turn is next. Off by default → byte-identical to pre-8b.
-        if (check.stalled && config.question_round_enabled) {
+        // None after the final turn: no debater call is left to carry it.
+        const finalTurn = round === config.max_rounds && roleKey === DEBATER_ROLE_KEYS.at(-1);
+        if (check.stalled && config.question_round_enabled && !finalTurn) {
           state = await runModeratorCurveball(params, obs, feed, usage, speakerNames, state, round, roleKey, check.rationale);
         }
       }
@@ -504,6 +519,9 @@ async function runTurn(
     }
 
     // Rejected (empty / length): buffered deltas are discarded — never emitted.
+    if (truncated) retryReason = { kind: 'cut_off', limit: config.max_turn_length };
+    else if (verdict.code === 'empty_output') retryReason = { kind: 'empty' };
+    else retryReason = { kind: 'too_long', length: text.length, limit: config.max_turn_length };
     state = persistEvent(store, state, {
       debate_id: debateId,
       event_type: 'turn_rejected',
@@ -519,6 +537,17 @@ async function runTurn(
   return { accepted: false, state };
 }
 
+/** A judge or moderator call under the per-call deadline (`turn_timeout_ms`);
+ *  `null` when it timed out. Any other failure still throws. */
+async function completeWithDeadline(port: LlmPort, request: CompletionRequest, timeoutMs: number): Promise<CompletionResult | null> {
+  try {
+    return await runWithDeadline(port.complete(request), timeoutMs);
+  } catch (error) {
+    if (error instanceof TurnTimeoutError) return null;
+    throw error;
+  }
+}
+
 /**
  * Run one step of the judge phase (Phase 9 panel). The engine still owns the
  * judge phase — `nextAction` returns `run_judge` until an aggregate event
@@ -532,7 +561,8 @@ async function runTurn(
  * `judge_result_failed`; after the Nth judge, the successes are folded
  * (`aggregateRfd`) into one `final_result_recorded`. A failed judge is non-fatal;
  * only when ALL N fail does the engine emit `judge_evaluation_failed` (acceptance
- * #11 preserved — the debate still completes). A provider throw from any judge
+ * #11 preserved — the debate still completes). A call that outlives the deadline
+ * is a judge failure (`error_kind: 'timeout'`). A provider throw from any judge
  * call propagates to runToTerminal's catch (debate_failed), as before.
  */
 async function runJudge(
@@ -609,18 +639,21 @@ async function runJudge(
   }
 
   // Run the next panel judge (index = doneCount within this attempt). One port
-  // call, no deadline.
+  // call, under the deadline.
   const judgeIndex = doneCount;
   if (obs.enabled) obs.trace({ kind: 'judge_started', debate_id: debateId });
   if (feed.enabled) feed.emit({ kind: 'judge_started', debate_id: debateId });
-  const result = await port.complete(request);
+  const result = await completeWithDeadline(port, request, config.turn_timeout_ms);
   const judgeUsage: UsageTotals = {
-    input_tokens: result.usage.input_tokens,
-    output_tokens: result.usage.output_tokens,
-    cost: result.usage.cost ?? null,
+    input_tokens: result?.usage.input_tokens ?? 0,
+    output_tokens: result?.usage.output_tokens ?? 0,
+    cost: result?.usage.cost ?? null,
   };
-  usage.record('judge', judgeUsage);
-  const parsed = parseJudgeResponse(result.text);
+  if (result) usage.record('judge', judgeUsage);
+  else usage.recordCallOnly();
+  const parsed = result
+    ? parseJudgeResponse(result.text)
+    : ({ ok: false, error_kind: 'timeout', error_message: `judge call exceeded turn_timeout_ms=${config.turn_timeout_ms}` } as const);
 
   // judge_count === 1 fast path: byte-identical to pre-Phase-9. Emit the
   // aggregate straight from the single judge's result; no per-judge detail event.
@@ -680,7 +713,7 @@ async function runJudge(
  * The call's usage is always recorded (it spent tokens); a `stall_detected`
  * event is persisted only when the verdict is a genuine stall with a rationale.
  * A confused/unparseable verdict degrades to "no stall" (roles/moderator parser)
- * and produces no event. Like the judge, the call has no deadline; a provider
+ * and produces no event, and so does a call that outlives the deadline. A provider
  * throw propagates to runToTerminal's catch (debate_failed). Returns the new
  * state plus the stall verdict + rationale so the caller (Phase 8b) can decide
  * whether to author a curveball.
@@ -707,7 +740,13 @@ async function runModeratorStallCheck(
   });
   if (obs.enabled) obs.trace({ kind: 'moderator_started', debate_id: debateId, round, role_key: roleKey });
   if (feed.enabled) feed.emit({ kind: 'moderator_started', debate_id: debateId, round, role_key: roleKey });
-  const result = await port.complete(request);
+  const result = await completeWithDeadline(port, request, config.turn_timeout_ms);
+  if (!result) {
+    usage.recordCallOnly();
+    if (obs.enabled) obs.trace({ kind: 'moderator_completed', debate_id: debateId, stalled: false });
+    if (feed.enabled) feed.emit({ kind: 'moderator_completed', debate_id: debateId, stalled: false });
+    return { state, stalled: false, rationale: '' };
+  }
   const modUsage: UsageTotals = {
     input_tokens: result.usage.input_tokens,
     output_tokens: result.usage.output_tokens,
@@ -737,8 +776,8 @@ async function runModeratorStallCheck(
  * targeted at the stalled speaker. Usage is always recorded; a
  * `curveball_injected` event is persisted only when a non-blank question comes
  * back. A confused/unparseable result degrades to no event (no fabricated
- * question). No deadline; a provider throw propagates to runToTerminal's catch
- * (debate_failed). The engine still owns turn order — this carries information
+ * question), as does a timed-out call. A provider throw propagates to
+ * runToTerminal's catch (debate_failed). The engine still owns turn order — this carries information
  * only (running → running); the question surfaces to the debaters via
  * buildDebaterContext (Phase 8c) but never to the judge context.
  */
@@ -766,7 +805,13 @@ async function runModeratorCurveball(
   });
   if (obs.enabled) obs.trace({ kind: 'curveball_started', debate_id: debateId, round, role_key: roleKey });
   if (feed.enabled) feed.emit({ kind: 'curveball_started', debate_id: debateId, round, role_key: roleKey });
-  const result = await port.complete(request);
+  const result = await completeWithDeadline(port, request, config.turn_timeout_ms);
+  if (!result) {
+    usage.recordCallOnly();
+    if (obs.enabled) obs.trace({ kind: 'curveball_completed', debate_id: debateId, injected: false });
+    if (feed.enabled) feed.emit({ kind: 'curveball_completed', debate_id: debateId, injected: false });
+    return state;
+  }
   const modUsage: UsageTotals = {
     input_tokens: result.usage.input_tokens,
     output_tokens: result.usage.output_tokens,

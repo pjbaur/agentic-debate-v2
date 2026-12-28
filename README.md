@@ -48,7 +48,7 @@ mise exec -- npm run debate -- replay <debate-id> --db ./debates.db   # reconstr
 mise exec -- npm run debate -- export <debate-id> --db ./debates.db > debate.json
 ```
 
-A no-spend smoke debate against the real port:
+A short smoke debate against the real port (it needs a provider key and spends money):
 
 ```bash
 mise exec -- npm run smoke
@@ -75,6 +75,7 @@ dormant knobs).
 ### Operator commands
 
 ```bash
+mise exec -- npm run debate -- list --db ./debates.db      # one line per stored debate (read-only)
 mise exec -- npm run debate -- stats --db ./debates.db     # cross-debate rollup (read-only)
 mise exec -- npm run debate -- prune --db ./debates.db --max-age-ms <n>   # retention: delete aged-out whole streams
 ```

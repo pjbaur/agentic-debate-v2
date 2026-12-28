@@ -54,23 +54,24 @@ describe('question_round_enabled — runtime effect', () => {
     expect(types).not.toContain('curveball_injected');
   });
 
-  it('on (moderator on, stalls): a curveball call follows each stall and persists curveball_injected', async () => {
+  it('on (moderator on, stalls): a curveball call follows each answerable stall and persists curveball_injected', async () => {
     const { port, types, events } = await runWith(
       { moderator_enabled: true, question_round_enabled: true, max_rounds: 1 },
       {
         debater_a: [{ text: 'A' }],
         debater_b: [{ text: 'B' }],
         judge: [{ text: RFD }],
-        // Call order: stall, curveball, stall, curveball (one of each per stalled turn).
-        moderator: [{ text: STALL }, { text: CURVEBALL }, { text: STALL }, { text: CURVEBALL }],
+        // Call order: stall, curveball, stall. The second stall follows the final
+        // turn, so no curveball is authored for it.
+        moderator: [{ text: STALL }, { text: CURVEBALL }, { text: STALL }],
       },
     );
-    // 4 moderator calls: 2 stall-detection + 2 curveball-authoring.
-    expect(port.calls.filter((c) => c.role === 'moderator')).toHaveLength(4);
+    // 3 moderator calls: 2 stall-detection + 1 curveball-authoring.
+    expect(port.calls.filter((c) => c.role === 'moderator')).toHaveLength(3);
     expect(types).toContain('stall_detected');
     expect(types).toContain('curveball_injected');
     const curveballs = events.filter((e) => e.event_type === 'curveball_injected');
-    expect(curveballs).toHaveLength(2);
+    expect(curveballs).toHaveLength(1);
     // Authored by the engine (the moderator acting on its own stall judgment).
     for (const e of curveballs) {
       expect(e.actor_type).toBe('engine');

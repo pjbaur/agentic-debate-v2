@@ -111,9 +111,15 @@ export class PiLlm implements LlmPort {
    * Map a pi-ai AssistantMessage to a CompletionResult. Shared by {@link complete}
    * and {@link stream} so the streamed `done` result cannot drift from the batch
    * result: text = the joined `text` content blocks; usage tokens + the provider-
-   * computed cost (Phase 2) are surfaced verbatim.
+   * computed cost (Phase 2) are surfaced verbatim. Throws on an `error` or
+   * `aborted` stop reason; a `length` stop sets `truncated`.
    */
   private mapResult(message: AssistantMessage): CompletionResult {
+    // The batch path returns a failed call as a message, not a throw; surface it
+    // so partial or empty text is never taken for the model's reply.
+    if (message.stopReason === 'error' || message.stopReason === 'aborted') {
+      throw new Error(`pi-ai completion error: ${message.errorMessage || message.stopReason}`);
+    }
     const text = message.content
       .filter((block): block is TextContent => block.type === 'text')
       .map((block) => block.text)
@@ -125,6 +131,7 @@ export class PiLlm implements LlmPort {
         output_tokens: message.usage.output,
         cost: message.usage.cost.total,
       },
+      ...(message.stopReason === 'length' ? { truncated: true as const } : {}),
     };
   }
 }
