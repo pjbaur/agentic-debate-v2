@@ -15,7 +15,7 @@
 }
 * { box-sizing: border-box; margin: 0; }
 html { color-scheme: light; scroll-padding-bottom: 6rem; -webkit-text-size-adjust: 100%; }
-body { font: 500 1.0625rem/1.45 var(--house); color: var(--ink); background: var(--page); }
+body { overflow-wrap: break-word; font: 500 1.0625rem/1.45 var(--house); color: var(--ink); background: var(--page); }
 button, input, textarea, select { font: inherit; color: inherit; border-radius: 0; }
 button { background: none; border: 0; padding: 0; text-align: left; cursor: pointer; }
 h1, h2, h3, ul { font-weight: 700; padding: 0; } li { list-style: none; }
@@ -132,6 +132,7 @@ h1, h2, h3, ul { font-weight: 700; padding: 0; } li { list-style: none; }
 .bet-won, .bet-lost { font-size: clamp(1.25rem, 2vw, 1.8rem); font-weight: 700; letter-spacing: -.02em; line-height: 1.2; }
 .bet-won { background: var(--you); padding: .35em .6em .4em; } .bet-lost { font-weight: 500; border-top: 2px solid var(--ink); padding-top: .5em; } .bet-lost b { display: block; }
 .reckon .evidence { grid-row: 2 / 4; grid-column: 2; display: grid; gap: 3vh; }
+.asked, .answer, .move .lead, #room .motion, .big, .mid { overflow-wrap: anywhere; } .reckon .body > *, .reckon .evidence > * { min-width: 0; }
 .asked { background: var(--you); padding: .9rem 1.1rem 1rem; font-weight: 600; font-size: 1.125rem; line-height: 1.35; } .asked b { display: block; font-weight: 500; font-size: .9375rem; }
 .claim { --fs: clamp(1.7rem, 3.4vw, 3.4rem); line-height: 1.12; letter-spacing: -.01em; text-wrap: balance; }
 .claim span { display: inline-block; position: relative; } .claim span::before, .claim span::after { position: absolute; background: var(--ink); }
@@ -316,11 +317,11 @@ function debate(id) { // finished debates never change; anything else is asked f
 /* ---------- what we remember ---------- */
 const KEY = 'last-word.v2', CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
 let S = { at: null, log: {}, whole: null };
-const obj = x => !!x && typeof x === 'object' && !Array.isArray(x), blankLog = () => ({ side: null, heard: {}, ended: {}, ruling: {}, bet: {}, vote: {}, five: {}, marks: [], at: null, when: 0 });
+const obj = x => !!x && typeof x === 'object' && !Array.isArray(x), blankLog = () => ({ side: null, heard: {}, ended: {}, ruling: {}, bet: {}, vote: {}, five: {}, from: {}, marks: [], at: null, when: 0 });
 const goodAt = x => obj(x) && ['base', 'id', 'step'].every(k => typeof x[k] === 'string') ? x : null;
 function goodLog(x) { // keep what has the right shape, forget the rest
   const L = blankLog(); if (!obj(x)) return L;
-  for (const k of ['heard', 'ended', 'ruling', 'bet', 'vote', 'five']) if (obj(x[k])) L[k] = x[k];
+  for (const k of ['heard', 'ended', 'ruling', 'bet', 'vote', 'five', 'from']) if (obj(x[k])) L[k] = x[k];
   if (x.side === 'a' || x.side === 'b') L.side = x.side;
   if (Array.isArray(x.marks)) L.marks = x.marks.filter(m => obj(m) && typeof m.text === 'string' && (m.who === 'a' || m.who === 'b'));
   if (x.mine === true) L.mine = true; L.at = goodAt(x.at); L.when = Number(x.when) || 0; return L;
@@ -328,7 +329,12 @@ function goodLog(x) { // keep what has the right shape, forget the rest
 try { const o = JSON.parse(localStorage.getItem(KEY) || '{}'); if (obj(o)) S = { at: goodAt(o.at), whole: typeof o.whole === 'boolean' ? o.whole : null, slow: o.slow === true, log: obj(o.log) ? Object.fromEntries(Object.entries(o.log).map(([k, v]) => [k, goodLog(v)])) : {} }; } catch { /* unreadable: start fresh */ }
 if (S.whole === null) S.whole = CALM; // nobody who asked for less motion should meet a page that turns itself
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* private mode: play on, unsaved */ } };
-// heard: replies you have read. ended: runs you have seen judged. at: where you left off.
+const MAPS = ['heard', 'ended', 'ruling', 'bet', 'vote', 'five', 'from'];
+addEventListener('storage', e => { // another window wrote: take over what it knows, keep what is open here
+  if (e.key !== KEY || !e.newValue) return; let o; try { o = JSON.parse(e.newValue); } catch { return; } if (!obj(o) || !obj(o.log)) return;
+  for (const [k, v] of Object.entries(o.log)) { const L = log(k), x = goodLog(v); MAPS.forEach(m => Object.assign(L[m], x[m])); if (S.at?.base !== k) Object.assign(L, { side: x.side, marks: x.marks, at: x.at, when: x.when, ...(x.mine && { mine: true }) }); }
+});
+// from: the side you were on when you voted. heard: replies you have read. ended: runs you have seen judged. at: where you left off.
 const log = base => S.log[base] ??= blankLog();
 
 /* ---------- small helpers ---------- */
@@ -344,7 +350,7 @@ const other = w => w === 'a' ? 'b' : 'a';
 const short = c => c.name.split(' ').at(-1);
 const PEOPLE = { socrates: 'Socrates', nietzsche: 'Friedrich Nietzsche', darwin: 'Charles Darwin', curie: 'Marie Curie' };
 const face = c => `p ${PEOPLE[c.slug] ? c.slug : ''}`;
-const sentences = t => t.split(/(?<=[.!?]|[.!?]["”’])\s+(?=["“‘'A-Z0-9])/);
+const sentences = t => t.split(/(?<=[.!?]|[.!?]["”’])(?<!\b(?:Mr|Mrs|Ms|Dr|St|Prof|Mme|Mlle)\.)\s+(?=["“‘'A-Z0-9])/);
 const words = t => t.trim().split(/\s+/).filter(Boolean);
 const named = (d, t) => [d.cast.a, d.cast.b].reduce((s, c) => s.replaceAll(c.name, short(c)), t); // the judge repeats full names
 const DID = { stand: 'stands by it', narrow: 'gives ground', withdraw: 'gives ground' }; // the words of the bet, so nobody has to translate
@@ -365,15 +371,20 @@ const stroke = t => h('span', { class: 'stroke' }, t);
 let cold = true, token = 0, timers = [], keys = null, wake = null, clock = 0;
 const later = (f, ms) => { timers.push(setTimeout(f, ms / SPEED)); };
 const hush = () => { timers.forEach(clearTimeout); timers = []; };
-function put(node, focus = true) { app.replaceChildren(node); scrollTo(0, 0); if (focus) app.querySelector('[data-focus]')?.focus({ preventScroll: true }); }
+function put(node, focus = true) { app.inert = false; screen++; born = performance.now(); app.replaceChildren(node); scrollTo(0, 0); if (focus) app.querySelector('[data-focus]')?.focus({ preventScroll: true }); }
+let screen = 0, pressed = 0, born = 0;
+document.addEventListener('click', e => { // detail 0 is the keyboard. Phones may not count taps, hence the clock
+  if (!e.detail) return; if (e.detail === 1) { if (performance.now() - born > 350 / SPEED) { pressed = screen; return; } } else if (pressed === screen) return;
+  e.stopImmediatePropagation(); e.preventDefault();
+}, true);
 const title = t => { document.title = t ? `${curl(t)} | Last Word` : 'Last Word'; };
 const keep = () => { if (S.at) { const L = log(S.at.base); L.at = { ...S.at }; L.when = Date.now(); } save(); };
 function go(patch) { cold = false; S.at = { ...S.at, ...patch }; keep(); show(); }
 const enter = () => { if (!history.state) history.pushState({ in: 1 }, ''); };
-function start(base, side) { log(base).side = side; enter(); S.at = null; go({ base, id: base, step: 'open', pos: 0 }); }
+function start(base, side) { onward = false; log(base).side = side; enter(); S.at = null; go({ base, id: base, step: 'open', pos: 0 }); }
 const place = base => ({ base, id: base, step: 'open', pos: 0, ...log(base).at });
-function resume(base) { enter(); S.at = place(base); cold = true; keep(); show(); }
-function home() { S.at = null; save(); show(); }
+function resume(base) { onward = false; enter(); S.at = place(base); cold = true; keep(); show(); }
+function home() { onward = false; S.at = null; save(); show(); }
 function leave() { if (history.state) history.back(); else home(); }
 history.scrollRestoration = 'manual'; // every screen opens at its top
 addEventListener('popstate', () => { if (!history.state) home(); else if (!S.at) { const b = lib && unfinished()[0]; b ? resume(b.id) : show(); } else show(); });
@@ -402,8 +413,9 @@ const NEED = {
   reveal: [d => !!d.finals, 'They are each sealing one last line.'],
   verdict: [d => !!d.verdict, 'The judge is still writing.'],
 };
+const quit = () => { app.inert = true; hush(); keys = wake = null; return ++token; }; // the old screen stays in sight until the next one is there, and does nothing more
 async function show() {
-  const mine = ++token, now = () => mine === token; hush(); keys = wake = null;
+  const mine = quit(), now = () => mine === token;
   const slow = setTimeout(() => now() && waiting(!S.at ? 'Opening the doors.' : S.at.step === 'held' ? 'Your question is on its way.' : 'Taking their places.', S.at?.step === 'held'), 350);
   try {
     await library(live && (!S.at || S.at.step === 'verdict')); const at = S.at; // on the way home, look again: things may have finished
@@ -411,7 +423,8 @@ async function show() {
     let item = lib.find(i => i.id === at.base);
     if (!item && live) item = (await library(true)).find(i => i.id === at.base);
     if (!item || !SCREENS[at.step]) { S.at = null; save(); if (now()) front(); return; }
-    const d = await debate(at.id); if (!now()) return;
+    const d = await debate(at.id).catch(e => { if (e.status === 404 && at.id !== at.base) return null; throw e; }); if (!now()) return;
+    if (!d) return go({ id: at.base, step: 'floor', pos: 0 }); // that run is gone, the question is not
     const [ready, text] = NEED[at.step] || [() => true];
     if (ready(d) || d.status === 'completed') return SCREENS[at.step](d, at, log(at.base), item);
     if (FINAL.includes(d.status) || !live) return broken({ plain: stopped(d), ended: true, d });
@@ -446,7 +459,7 @@ function ahead(d) {
   return d.finals ? 'Only the judge is still to come.' : 'Next, they seal their last lines. Then the judge decides.';
 }
 async function pickUp(at, known, read) {
-  const mine = ++token, slow = setTimeout(() => mine === token && waiting('Picking it up.'), 350); hush(); keys = wake = null; S.at = at; let d = known;
+  const mine = quit(), slow = setTimeout(() => mine === token && waiting('Picking it up.'), 350); S.at = at; let d = known;
   try {
     d = await api.debate(at.id); // it may have moved on since, in another window
     if (broke(d) && !choosing(at, d)) {
@@ -490,7 +503,7 @@ function dilemma(i, tag = 'h3') {
 function soFar() {
   let heard = 0, bets = 0, right = 0, moved = 0, agreed = 0, judged = 0; const won = {};
   for (const i of lib) { const L = S.log[i.id]; if (!L) continue; for (const t of i.timelines) {
-    if (L.ended[t.id]) { const v = L.vote[t.id]; heard++; if (v) { won[short(i.cast[v])] = (won[short(i.cast[v])] || 0) + 1; if (L.side && v !== L.side) moved++; if (t.winner) { judged++; if (t.winner === v) agreed++; } } }
+    if (L.ended[t.id]) { const v = L.vote[t.id]; heard++; if (v) { won[short(i.cast[v])] = (won[short(i.cast[v])] || 0) + 1; if (v !== (L.from[t.id] || L.side)) moved++; if (t.winner) { judged++; if (t.winner === v) agreed++; } } }
     if (L.bet[t.id] && L.heard[t.id] && t.stance) { bets++; if ((L.bet[t.id] === 'stand') === (t.stance === 'stand')) right++; }
   } }
   if (heard < 2) return null;
@@ -531,8 +544,8 @@ function make() { // only when something can be written
     const bad = !v.motion ? [motion, 'Give them something to argue about.'] : !v.a.label ? [el.a.label, `What does ${PEOPLE[pick.a]} say, in a few words?`] : !v.b.label ? [el.b.label, `What does ${PEOPLE[pick.b]} say, in a few words?`] : null;
     if (bad) { note.textContent = bad[1]; bad[0].focus(); return; }
     note.textContent = 'Asking them both in.'; const btns = [el.a.btn, el.b.btn]; btns.forEach(b => b.disabled = true);
-    const same = JSON.stringify(v); if (sent.same !== same) sent = { same, requestId: crypto.randomUUID() }; // asked twice, started once
-    try { const r = await api.create({ ...v, requestId: sent.requestId }); await library(true).catch(() => {}); log(r.id).mine = true; start(r.id, side); } catch (e) { note.textContent = e.plain || 'That couldn’t be started. What you wrote is still here, so you can try again.'; btns.forEach(b => b.disabled = false); }
+    const here = token, same = JSON.stringify(v); if (sent.same !== same) sent = { same, requestId: crypto.randomUUID() }; // asked twice, started once
+    try { const r = await api.create({ ...v, requestId: sent.requestId }); await library(true).catch(() => {}); const L = log(r.id); L.mine = true; if (here === token) start(r.id, side); else { Object.assign(L, { side, at: { base: r.id, id: r.id, step: 'open', pos: 0 }, when: Date.now() }); save(); } } catch (e) { note.textContent = e.plain || 'That couldn’t be started. What you wrote is still here, so you can try again.'; btns.forEach(b => b.disabled = false); }
   }
   const half = (w, ex) => {
     const who = h('select', { onchange: e => { const was = pick[w]; pick[w] = e.target.value; if (pick[w] === pick[other(w)]) pick[other(w)] = was; dress(); } }, Object.entries(PEOPLE).map(([k, n]) => h('option', { value: k }, n)));
@@ -564,7 +577,7 @@ function room(d, at, L, item) {
   const done = () => step === 'open' ? go({ step: 'floor', pos: 0 }) : step === 'held' ? go({ step: 'reckon' }) : go({ step: 'reveal' });
   build(); if (!beats.length && whole(d, step)) return done();
   if (step === 'open') item.timelines.forEach(t => debate(t.id).catch(() => {})); // so the answer is ready when you ask
-  let pos = Math.min(at.pos || 0, Math.max(0, beats.length - 1)), paused = cold, blank = false, wait = !beats.length, seat = null; // a page you come back to waits for you
+  let pos = Math.min(at.pos || 0, Math.max(0, beats.length - 1)), paused = cold, blank = false, wait = !beats.length, seat = null, held = false; // a page you come back to waits for you
 
   if (onward && beats.length) { if (pos < beats.length - 1) pos++; else if (!whole(d, step)) wait = true; } onward = false;
 
@@ -611,9 +624,10 @@ function room(d, at, L, item) {
       if (fresh) { S.at.pos = pos; S.at.line = b.text; keep(); }
       land.setAttribute('aria-pressed', marked(L, b.who, b.text));
     }
-    const idle = wait || blank; land.disabled = idle; if (idle) land.setAttribute('aria-pressed', 'false');
+    const idle = wait || blank; if (idle && document.activeElement === land) held = true; land.disabled = idle; if (!idle && held) { held = false; land.focus(); } // a disabled button drops the focus
+    if (idle) land.setAttribute('aria-pressed', 'false');
     land.hidden = pause.hidden = S.whole; pause.hidden ||= wait; nextB.hidden = wait; hint.hidden = past.hidden = !S.whole;
-    mode.textContent = S.whole ? 'Line by line' : 'Whole turns'; back.disabled = !beats.length || (!wait && (S.whole ? turnStart(pos) : pos) === 0);
+    mode.textContent = S.whole ? 'Line by line' : 'Whole turns'; const first = !beats.length || (!wait && (S.whole ? turnStart(pos) : pos) === 0); if (first && document.activeElement === back) nextB.focus(); back.disabled = first;
     const n = w => d.turns.filter(t => t.who === w).flatMap(t => sentences(t.text)).filter(t => marked(L, w, t)).length;
     if (step === 'open' && !S.whole && !beats[pos]?.ti && !Object.keys(L.heard).length && !Object.keys(L.ended).length) return tally.replaceChildren(h('p', {}, 'The lines move on by themselves. Pause whenever you like.'), h('p', { class: 'keys' }, 'Keys: space pauses, arrows move, M marks.'));
     if (!n('a') && !n('b')) return tally.replaceChildren(h('p', {}, S.whole ? 'Lines you mark come back when you vote.' : 'Mark a line that lands on you. It comes back when you vote.'), h('p', { class: 'keys' }, S.whole ? 'Keys: space and arrows move.' : 'Keys: M marks, space pauses, arrows move.'));
@@ -637,8 +651,8 @@ function room(d, at, L, item) {
   }
   function prev() { if (wait) { if (beats.length) to(S.whole ? turnStart(beats.length - 1) : beats.length - 1); } else if (blank) return; else if (S.whole) { const s = turnStart(pos); if (s) to(turnStart(s - 1)); } else if (pos) to(pos - 1); }
   keys = e => {
-    if (e.key === 'ArrowRight') next(); else if (e.key === 'ArrowLeft') prev(); else if (e.key === 'm' && !S.whole && !land.disabled) land.click();
-    else if (e.key === ' ' && !e.target.closest('button, [role=button]')) S.whole ? next() : pause.click(); else return false;
+    if (e.key === 'ArrowRight') next(); else if (e.key === 'ArrowLeft') prev(); else if (e.key === 'm' && !S.whole && !land.disabled) { if (!e.repeat) land.click(); }
+    else if (e.key === ' ' && !e.target.closest('button, [role=button]')) { if (!e.repeat) S.whole ? next() : pause.click(); } else return false;
   };
   if (!whole(d, step)) {
     if (wait && FINAL.includes(d.status)) return broken({ plain: stopped(d), ended: true, d, read: true });
@@ -661,8 +675,8 @@ const silent = item => item.timelines.find(t => !t.challenge);
 // One option per speaker; a case nobody recorded is offered only where it can be answered.
 const options = (d, item) => ['a', 'b'].map(w => d.floor.find(f => f.who === w)).filter(Boolean).map(o => ({ ...o, cases: o.cases.filter(c => live || timeline(item, o.who, c)) })).filter(o => live || o.cases.length);
 async function silence(at) {
-  const mine = ++token; hush();
-  try { const d = await debate(at.base); if (live && d.status === 'awaiting_move') { await api.pass(at.base); cache.delete(at.base); } if (mine === token) { delete log(at.base).five[at.base]; go({ id: at.base, step: 'rest', pos: 0 }); } } catch (e) { if (mine === token) broken(e, () => silence(at)); }
+  const mine = quit(), slow = setTimeout(() => mine === token && waiting('They go on.'), 350);
+  try { const d = await debate(at.base); if (live && d.status === 'awaiting_move') { await api.pass(at.base); cache.delete(at.base); } if (mine === token) { delete log(at.base).five[at.base]; go({ id: at.base, step: 'rest', pos: 0 }); } } catch (e) { if (mine === token) broken(e, () => silence(at)); } finally { clearTimeout(slow); }
 }
 const ruleOf = (d, o, tag = 'h2') => h('div', { class: 'rule' }, h(tag, { class: face(d.cast[o.who]) }, d.cast[o.who].name), h('blockquote', { class: face(d.cast[o.who]) }, ruleText(o.quote)));
 function noCase(d, at) { // going on costs money, so it waits for a button
@@ -765,7 +779,7 @@ function reveal(d, at, L) {
   const arm = () => { if (shut().length && !document.hidden) { hush(); later(open, 1900); } };
   keys = e => { if ((e.key === ' ' || e.key === 'ArrowRight') && !e.target.closest('button')) btn.click(); else return false; };
   put(h('div', { class: 'reveal' }, h('div', { class: `bar ${mine ? 'you' : 'a'}` }, heading({ style: 'font-size:1.0625rem' }, 'The sealed lines'), h('button', { onclick: leave }, 'Leave')), all, btn));
-  if (CALM) while (shut().length) open(); else { wake = arm; later(open, 900); }
+  if (CALM) { while (shut().length) open(); say.textContent = all.map(x => `${x.querySelector('h2 .p').textContent}: ${x.querySelector('p').textContent}`).join(' '); } else { wake = arm; later(open, 900); }
 }
 
 /* ---------- 7. ballot and verdict ---------- */
@@ -775,7 +789,7 @@ function ballot(d, at, L) {
   const any = kept(d, L, 'a').length + kept(d, L, 'b').length;
   put(h('div', { class: 'door' }, h('div', { class: 'ask you' }, bar(h('p', {}, 'Your vote')), heading({ class: 'big' }, d.verdict ? 'The judge has decided.' : 'The judge is deciding.', h('br'), 'You first: who won?'), h('p', {}, `You came in with ${short(d.cast[L.side || 'a'])}. ${any ? 'These are the lines that landed on you.' : 'These were their last words.'}`)),
     ['a', 'b'].map(w => { const lines = any ? kept(d, L, w) : d.finals ? [d.finals[w]] : [];
-      return h('button', { class: `half ${w}`, onclick: () => { L.vote[d.id] = w; go({ step: 'verdict' }); } }, h('span', { class: 'who' }, h('span', { class: face(d.cast[w]) }, d.cast[w].name), yours(L, w)),
+      return h('button', { class: `half ${w}`, onclick: () => { L.vote[d.id] = w; L.from[d.id] = L.side; go({ step: 'verdict' }); } }, h('span', { class: 'who' }, h('span', { class: face(d.cast[w]) }, d.cast[w].name), yours(L, w)),
         h('span', { class: `kept ${face(d.cast[w])}` }, lines.length ? lines.map(x => h('span', {}, x)) : h('span', { class: 'none' }, 'Nothing landed.'), L.ruling[d.id] === 'dodge' && d.challenge?.who === w && h('span', { class: 'none' }, 'You called one answer a dodge.')), h('span', { class: 'go' }, `${short(d.cast[w])} won`)); })));
 }
 // Facts, side by side. Only runs you have heard to the end give up their winner.
@@ -811,7 +825,7 @@ function poster(d, L, vote) {
   const y0 = 360, hs = mine ? 240 : 370;
   ['a', 'b'].forEach((w, i) => { const y = y0 + i * hs, f = fam(face(d.cast[w])); band(y, hs, v(`--${w}`)); write(d.cast[w].name, `400 $px ${f}`, X, y + 30, IN, 44, 36, 1, false); write(d.finals[w], `400 $px ${f}`, X, y + 78, IN, hs - 104, 96); });
   if (mine) { band(y0 + 2 * hs, 300, v('--you')); write('Me', `600 $px ${house}`, X, y0 + 2 * hs + 30, IN, 44, 34, 1, false); write(mine, `700 $px ${house}`, X, y0 + 2 * hs + 80, IN, 194, 112); }
-  const n = w => short(d.cast[w]), win = d.verdict?.winner, foot = `${journey(d, L, vote).map(x => x.textContent ?? x).join('').replace('You came', 'I came').replace('You are leaving', 'I left').replace('you stayed', 'I stayed')} ${win ? `The judge said ${n(win)}.` : 'The judge couldn’t split them.'}`;
+  const n = w => short(d.cast[w]), win = d.verdict?.winner, foot = `${journey(d, L, vote).map(x => x.textContent ?? x).join('').replace('You came', 'I came').replace('You are leaving', 'I left').replace('you stayed', 'I stayed')} ${win ? `The judge said ${n(win)}.` : d.verdict ? 'The judge couldn’t split them.' : 'The judge never gave a verdict.'}`;
   write(foot, `600 $px ${house}`, X, H - 178, IN, 90, 36, 1.2, false); write('Simulated voices, not real quotations.', `500 $px ${house}`, X, H - 66, IN, 30, 24, 1, false);
   c.setAttribute('aria-label', curl(`Poster. ${d.motion} ${n('a')}: ${d.finals.a} ${n('b')}: ${d.finals.b} ${mine ? `You: ${mine}. ` : ''}${foot}`));
   const save = h('button', { class: 'btn', onclick: () => c.toBlob(b => { const u = URL.createObjectURL(b), a = h('a', { href: u, download: `last-word-${d.motion.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50)}.png` }); a.click(); setTimeout(() => URL.revokeObjectURL(u), 5000); }) }, 'Save the poster');
