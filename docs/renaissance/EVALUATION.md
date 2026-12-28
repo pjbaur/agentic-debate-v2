@@ -57,3 +57,19 @@ narrowed and 1 stood, so the bet had an obvious answer.
 
 Second probe, 16 answers over four dilemmas, with cases of two different kinds and a sharper instruction on standing: 8 stood, 8 narrowed, 0 withdrew (`content/live-test/stances.txt`).
 Decision: the visitor's bet becomes two-way, stand or give ground. Withdrawing stays possible in the engine and counts as giving ground. Fault found: a case addressed Nietzsche as somebody's wife.
+
+## Loop 2: live run on the merged engine ("novel", glm-5.4)
+
+The engine itself, not an experiment script, played all five timelines of the bad-novel dilemma.
+Transcript: `content/live-test/engine-novel.txt`.
+
+- 58 calls in 226 seconds, at most two at once, no rate limits. The cases were ready after 37 seconds.
+- The four held answers split evenly: two STAND, two NARROW. Socrates won three timelines and Nietzsche two,
+  and pressing the case changed who won in three of the four.
+- The 1.5x word cap rejected three speeches and each retry passed. One answer still ran to 131 words, because
+  the last allowed attempt is accepted at any length.
+- Fault: a speaker said "turn four" and the judge wrote "turn 6". Both prompts now forbid turn numbers.
+- One case ("The son pays you to keep the letters hidden") is far from the quoted rule, and Nietzsche escaped it
+  by saying so. Weak cases still get through; recorded topics are read before they ship.
+
+This is the Director reading AI output. It is not user research.
