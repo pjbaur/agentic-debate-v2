@@ -13,6 +13,10 @@ Fresh read-only threads. Reviewers never get scores, other reviews, author, iter
 Schedule: baseline C+G+O; loops 1, 2, 4 C+G; loops 3, 5 C+G+O. Blind A/B pairs, order randomised per reviewer. Classify findings; do not implement everything. Checkpoint the best version each loop.
 Keep `ui-council/scorecard.md` and `retrospective.md`; final visual comparison report. Stop early if two iterations show no progress.
 
+## Live calls
+The owner said yes to a few real model calls to verify live debates, but has not yet named a provider or a spending limit. Make none until both are known.
+They are for loop 4 or 5 verification only, never for generating the library.
+
 ## Direction
 See PRODUCT.md and DECISIONS.md. Name: Last Word. Flagship: Hold Them to It.
 
