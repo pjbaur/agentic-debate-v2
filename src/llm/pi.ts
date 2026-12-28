@@ -69,9 +69,9 @@ export class PiLlm implements LlmPort {
     this.modelResolver = deps.modelResolver ?? models!.getModel.bind(models);
   }
 
-  async complete(req: CompletionRequest): Promise<CompletionResult> {
+  async complete(req: CompletionRequest, signal?: AbortSignal): Promise<CompletionResult> {
     const { model, context } = this.resolve(req);
-    const message = await this.completeFn(model, context, CALL_OPTIONS);
+    const message = await this.completeFn(model, context, { ...CALL_OPTIONS, signal });
     return this.mapResult(message);
   }
 
@@ -83,9 +83,9 @@ export class PiLlm implements LlmPort {
    * `error` event throws (mirroring `complete`'s throw contract). Non-text
    * content (thinking/tool deltas) is ignored — the batch path discards it too.
    */
-  async *stream(req: CompletionRequest): AsyncIterable<CompletionChunk> {
+  async *stream(req: CompletionRequest, signal?: AbortSignal): AsyncIterable<CompletionChunk> {
     const { model, context } = this.resolve(req);
-    const events = this.streamFn(model, context, CALL_OPTIONS);
+    const events = this.streamFn(model, context, { ...CALL_OPTIONS, signal });
     for await (const event of events) {
       if (event.type === 'text_delta') {
         yield { type: 'delta', text: event.delta };

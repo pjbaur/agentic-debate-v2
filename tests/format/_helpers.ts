@@ -74,13 +74,16 @@ type Reply = string | string[] | ((req: CompletionRequest, n: number) => Promise
  */
 export class StepLlm implements LlmPort {
   public readonly calls: CompletionRequest[] = [];
+  /** The abort signal of each call, in the order of `calls`. */
+  public readonly signals: (AbortSignal | undefined)[] = [];
   private readonly seen = new Map<string, number>();
   private readonly replies: Record<string, Reply>;
   constructor(over: Record<string, Reply> = {}) {
     this.replies = { ...REPLIES, ...over };
   }
-  async complete(req: CompletionRequest): Promise<CompletionResult> {
+  async complete(req: CompletionRequest, signal?: AbortSignal): Promise<CompletionResult> {
     this.calls.push(req);
+    this.signals.push(signal);
     const step = stepOf(req);
     const n = this.seen.get(step) ?? 0;
     this.seen.set(step, n + 1);
@@ -89,8 +92,8 @@ export class StepLlm implements LlmPort {
     const text = typeof reply === 'function' ? await reply(req, n) : typeof reply === 'string' ? reply : reply[Math.min(n, reply.length - 1)]!;
     return { text, usage: { input_tokens: 10, output_tokens: 1, cost: 1 } };
   }
-  stream(req: CompletionRequest): AsyncIterable<CompletionChunk> {
-    return completeAsStream(this, req);
+  stream(req: CompletionRequest, signal?: AbortSignal): AsyncIterable<CompletionChunk> {
+    return completeAsStream(this, req, signal);
   }
   get steps(): string[] {
     return this.calls.map(stepOf);

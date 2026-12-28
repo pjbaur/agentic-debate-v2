@@ -14,6 +14,7 @@ import type { StoredEvent } from '../store/sqlite.js';
 export const LAST_WORD_ROUNDS = 4;
 /** The visitor may step in after this round. */
 export const FLOOR_AFTER_ROUND = 1;
+export const FLOOR_ATTEMPTS = 2;
 
 export type Beat = 'opening' | 'question' | 'answer' | 'press' | 'hit_back' | 'last_word';
 

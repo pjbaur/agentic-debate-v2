@@ -108,9 +108,11 @@ export interface FloorParams {
   names: Names;
   lines: RoomLine[];
   model: string;
+  /** What was unusable in the previous reply; set on the second try. */
+  problems?: string[];
 }
 
-export function buildFloorRequest({ format, topic, names, lines, model }: FloorParams): CompletionRequest {
+export function buildFloorRequest({ format, topic, names, lines, model, problems = [] }: FloorParams): CompletionRequest {
   return {
     role: 'moderator',
     model,
@@ -122,6 +124,7 @@ export function buildFloorRequest({ format, topic, names, lines, model }: FloorP
       ...lines.map((line) => `${names[line.role_key]}: ${line.text}`),
       'For EACH speaker, copy the one sentence that commits them to the most: the rule they said they live by, if there is one. Copy it word for word, 4 to 22 words. Then write two awkward cases for that sentence, following your instructions exactly: the FIRST kind first, the SECOND kind second.',
       `Return only JSON: {"a":{"quote":"...","cases":["...","..."]},"b":{"quote":"...","cases":["...","..."]}} where a is ${names.debater_a} and b is ${names.debater_b}.`,
+      ...(problems.length > 0 ? [`Your previous reply could not be used: ${problems.join('; ')}. Return the whole JSON again.`] : []),
     ].join('\n\n'),
   };
 }
@@ -149,23 +152,27 @@ function quoteFrom(line: RoomLine | undefined, quote: unknown): string | null {
   return found !== null && found.length <= QUOTE_MAX ? found : null;
 }
 
-/** One option per speaker; a speaker whose part is unusable has none. */
-export function parseFloorReply(text: string, lines: RoomLine[]): FloorPreparedPayload['options'] {
+/** One option per speaker; for a speaker who has none, `problems` says why. */
+export function parseFloorReply(text: string, lines: RoomLine[]): { options: FloorPreparedPayload['options']; problems: string[] } {
   let reply: Record<string, unknown>;
   try {
     reply = parseObject(text);
   } catch {
-    return [];
+    return { options: [], problems: ['it was not one JSON object'] };
   }
-  return DEBATER_ROLE_KEYS.flatMap((roleKey): FloorPreparedPayload['options'] => {
-    const part = reply[roleKey === 'debater_a' ? 'a' : 'b'];
-    if (!isObject(part) || !Array.isArray(part.cases)) return [];
+  const problems: string[] = [];
+  const options = DEBATER_ROLE_KEYS.flatMap((roleKey): FloorPreparedPayload['options'] => {
+    const key = roleKey === 'debater_a' ? 'a' : 'b';
+    const part = isObject(reply[key]) ? reply[key] : {};
     const line = lines.find((l) => l.role_key === roleKey);
     const quote = quoteFrom(line, part.quote);
-    const [first, second] = part.cases.map((c) => clean(c, CHALLENGE_TEXT_MAX));
+    const [first, second] = Array.isArray(part.cases) ? part.cases.map((c) => clean(c, CHALLENGE_TEXT_MAX)) : [];
+    if (quote === null) problems.push(`the quote of ${key} was not copied word for word from what ${key} said`);
+    if (!first || !second) problems.push(`${key} needs two cases, each a text of at most 20 words`);
     if (!line || quote === null || !first || !second) return [];
     return [{ role_key: roleKey, turn_seq: line.seq, quote, cases: [first, second] }];
   });
+  return { options, problems };
 }
 
 export interface VerdictParams {
