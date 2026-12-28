@@ -87,33 +87,40 @@ export function buildFinalLineRequest(p: SpeakerParams): CompletionRequest {
 }
 
 /**
- * Split a challenge answer into its marker and the spoken part. Strict: the
- * marker must be alone on the first line, so ordinary speech that happens to
- * begin with "Stand" is never read as a stance. Null asks for a retry.
+ * Split a challenge answer into its marker and the spoken part. The marker is
+ * alone on the first line, or in capitals and cut off from the speech by a mark
+ * ("NARROW. ...", "NARROW | ..."), so ordinary speech that happens to begin with
+ * "Stand" is never read as a stance. Speech that opens with a second marker is
+ * undecided. Null asks for a retry.
  */
 export function parseHeldReply(text: string): { stance: Stance; text: string } | null {
-  const match = /^[\s*_#"'`]*([A-Za-z]+)[*_"'`.:]*[ \t]*\r?\n([\s\S]*)$/.exec(text);
+  const match =
+    /^[\s*_#"'`]*([A-Za-z]+)[*_"'`.:|\u2013\u2014 \t-]*\r?\n([\s\S]*)$/.exec(text) ??
+    /^[\s*_#"'`]*([A-Z]+)[*_"'`]*[ \t]*(?:[.:|\u2014]|[\u2013-](?=\s))[*_"'`.:| \t]*([\s\S]*)$/.exec(text);
   const stance = STANCES.find((s) => s === match?.[1]?.toLowerCase());
   const spoken = match?.[2]?.trim();
-  return stance && spoken ? { stance, text: spoken } : null;
+  return stance && spoken && !/^\W*(?:STAND|NARROW|WITHDRAW)\b/.test(spoken) ? { stance, text: spoken } : null;
 }
 
 export interface FloorParams {
+  format: FormatSnapshot;
   topic: string;
   names: Names;
   lines: RoomLine[];
   model: string;
 }
 
-export function buildFloorRequest({ topic, names, lines, model }: FloorParams): CompletionRequest {
+export function buildFloorRequest({ format, topic, names, lines, model }: FloorParams): CompletionRequest {
   return {
     role: 'moderator',
     model,
     system: FLOOR_GUIDE,
     prompt: [
       `MOTION: ${topic}`,
+      // Who is being addressed, so that a case fits their sex, family and century.
+      `THE SPEAKERS:\n${DEBATER_ROLE_KEYS.map((role) => `- ${names[role]}: ${format.cards[role].split('\n')[0]}`).join('\n')}`,
       ...lines.map((line) => `${names[line.role_key]}: ${line.text}`),
-      'For EACH speaker, copy the one sentence that commits them to the most: the rule they said they live by, if there is one. Copy it word for word, 4 to 22 words. Then write two awkward cases for that sentence, following your instructions exactly. The two cases must harm different people in different ways.',
+      'For EACH speaker, copy the one sentence that commits them to the most: the rule they said they live by, if there is one. Copy it word for word, 4 to 22 words. Then write two awkward cases for that sentence, following your instructions exactly: the FIRST kind first, the SECOND kind second.',
       `Return only JSON: {"a":{"quote":"...","cases":["...","..."]},"b":{"quote":"...","cases":["...","..."]}} where a is ${names.debater_a} and b is ${names.debater_b}.`,
     ].join('\n\n'),
   };
