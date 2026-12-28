@@ -116,7 +116,7 @@ h1, h2, h3, ul { font-weight: 700; padding: 0; } li { list-style: none; }
 .opt blockquote { margin: 0; --fs: clamp(1.7rem, 3vw, 2.9rem); line-height: 1.1; letter-spacing: -.012em; text-wrap: balance; }
 .one .opt { grid-template: 1fr / minmax(0, 5fr) minmax(0, 6fr); } .one .opt blockquote { --fs: clamp(1.8rem, 4.6vw, 4.6rem); line-height: 1.05; }
 .one .card:not(.bet) { font-size: clamp(1.4rem, 2.5vw, 2.4rem); line-height: 1.14; }
-.cards { display: flex; flex-direction: column; gap: 1.1rem; min-width: 0; } .cards > .card { flex: 1 1 auto; } .cards > .card:only-child { flex: 0 0 calc(50% - .55rem); } .cards > .own { flex: none; } .own > .card { min-height: 46px; font-size: 1.125rem; padding-block: .7rem; }
+.cards { display: flex; flex-direction: column; gap: 1.1rem; min-width: 0; } .cards > .card { flex: 1 1 auto; } .move:not(.one) .cards > .card { flex: 0 1 auto; } .cards > .own { flex: none; } .own > .card { min-height: 46px; font-size: 1.125rem; padding-block: .7rem; }
 .card { background: var(--you); border: 2px solid var(--ink); padding: 1.2rem 1.4rem; display: flex; flex-direction: column; justify-content: space-between; gap: 1rem; font-size: clamp(1.2rem, 1.9vw, 1.8rem); font-weight: 600; line-height: 1.2; letter-spacing: -.02em; width: 100%; overflow-wrap: anywhere; }
 .card .do { align-self: start; background: var(--ink); color: #fff; font: 600 1rem/1.2 var(--house); letter-spacing: 0; padding: .5rem .9rem .55rem; } .card small { font: 500 1rem/1.35 var(--house); letter-spacing: 0; }
 .card.bet { gap: .3rem; justify-content: center; font-size: clamp(1.4rem, 3vw, 2.9rem); font-weight: 700; letter-spacing: -.03em; line-height: 1.05; } .card.bet small { font-size: 1.125rem; }
@@ -195,7 +195,7 @@ table { border-collapse: collapse; font-variant-numeric: tabular-nums; } th, td 
   .claim.withdraw span { animation: strike .3s .5s backwards; } @keyframes strike { from { text-decoration-color: transparent; } }
 }
 @media (min-width: 761px) {
-  .move:not(.one) .card { font-size: clamp(1.0625rem, 1.46vw, 1.5rem); line-height: 1.24; letter-spacing: -.01em; padding: .9rem 1.2rem 1rem; gap: .7rem; } .move:not(.one) .opt { padding-block: 2.6vh; gap: 2vh; } .move:not(.one) .opt blockquote { --fs: clamp(1.5rem, 2.3vw, 2.3rem); } .move:not(.one) > header { padding-bottom: 2vh; }
+  .move:not(.one) .card { font-size: clamp(1.0625rem, 1.75vw, 1.8rem); line-height: 1.22; letter-spacing: -.015em; padding: 1rem 1.3rem 1.1rem; gap: 1rem; } .move:not(.one) .opt { padding-block: 2.6vh; gap: 2vh; } .move:not(.one) .opt blockquote { --fs: clamp(1.5rem, 2.7vw, 2.8rem); } .move:not(.one) > header { padding-bottom: 2vh; }
   /* seats have places: the speaker grows on their own side */
   .floorplan { grid-template-columns: minmax(0, 1fr) clamp(15rem, 27vw, 27rem); } #room.b .floorplan { grid-template-columns: clamp(15rem, 27vw, 27rem) minmax(0, 1fr); }
   .floorplan .exhibit { order: 1; } #room.b .floorplan .exhibit { order: 0; }
@@ -262,6 +262,14 @@ table { border-collapse: collapse; font-variant-numeric: tabular-nums; } th, td 
   #room.solo .bar .motion { display: block; font-size: .875rem; line-height: 1.25; } #room.solo .floorplan { grid-template-rows: 1fr; } .close .stage { text-align: left; justify-items: start; } .close .stage h1 { justify-content: start; } .form { margin-top: .5rem; font-size: 1rem; } .foot .moves button { font-size: .9375rem; }
 }
 @media (max-width: 370px) { .foot .moves { gap: 0 .7rem; justify-content: space-between; } .foot .moves button { font-size: .8125rem; min-width: 0; padding-inline: 0; } }
+/* A phone on its side: one line has the floor, everything around it steps back */
+@media (min-width: 600px) and (max-height: 480px) {
+  .tally, #room .bar .motion, #room:has(#now.vow) #before, #room:has(#now.vast) #before, .reckon .full span, #room .exhibit h2 span:last-child:not(:first-child) { display: none !important; } .foot { grid-template-columns: auto 1fr; padding-block: .15rem; gap: 0 2rem; } .foot .btn { padding-block: .3rem; }
+  #room .stage, #room .exhibit > div, #room .exhibit > div:first-child { padding-block: 3rem .5rem; gap: .5rem; min-height: 0; align-content: start; grid-template-rows: auto auto; } #room .stage { grid-template-rows: auto auto 1fr; } #before { --fs: 1.0625rem; line-height: 1.3; min-height: 0 !important; } #room.held .exhibit > div + div { padding-top: .6rem; } #room.held .exhibit { grid-template-rows: auto 1fr; } #room .exhibit .said { --fs: 1.0625rem; grid-row: auto; }
+  #now, .rally #now, .solo #now, .close #now { --fs: 2.1rem; line-height: 1.12; } #room #now.short { --fs: 3rem; } #room #now.long { --fs: 1.55rem; } #room #now.vast, .whole #room #now, #room.whole #now { --fs: 1.2rem; } #now.vow { padding-block: .3em; } #now.vow::before { margin-bottom: .2rem; font-size: .9375rem; }
+  .big { font-size: 2.1rem; } .move > header { padding-bottom: .5rem; gap: .2rem; } .move > header p.lead { font-size: 1.0625rem; } .move:not(.one) .lead { display: none; } .move > .after { padding-block: 0 .2rem; } .opt, .one .opt { padding-block: .7rem; gap: .5rem 2rem; } .opt blockquote, .one .opt blockquote { --fs: 1.3rem; } .cards { gap: .5rem; } .move .card, .move .card.bet { padding: .5rem .8rem; gap: .35rem; font-size: 1rem; } .move .card.bet { font-size: 1.3rem; } .card .do { padding: .25rem .6rem .3rem; font-size: .9375rem; } .move:not(.one) > .after { position: static; } .form { margin-top: .4rem; }
+  .reckon .body { padding-bottom: 1rem; } .reckon .full { padding-block: .7rem; } .five { gap: 1vh; } .five form { margin-top: 0; gap: .5rem; } .five #how { margin-top: .3rem !important; } .five textarea { font-size: 1.8rem; }
+}
 </style>
 </head>
 <body>

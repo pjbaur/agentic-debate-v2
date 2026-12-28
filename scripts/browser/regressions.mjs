@@ -36,4 +36,10 @@ export const regressions = [
   await page.send('Emulation.setDeviceMetricsOverride',{width:320,height:700,deviceScaleFactor:1,mobile:true}); await sleep(200);
   for(const step of ['open','floor','bet','rest','sway','five','ballot','verdict']){ await at(step,{vote:{[it.id]:'a'},five:{[it.id]:'Read it and say so'}}); const w=await page.eval('document.documentElement.scrollWidth'); ok(`fits 320 px: ${step}`,w<=320,w); }
   await at('open',{},{whole:true}); await page.eval(`document.querySelector('.skip').focus()`); await page.eval(`document.activeElement.click()`); ok('one step past the lines',(await page.eval('document.activeElement.innerText'))==='Next'); },
+ // a phone on its side: the line being spoken stays clear of the controls, all the way through
+ async({page})=>{ await page.send('Emulation.setDeviceMetricsOverride',{width:844,height:390,deviceScaleFactor:1,mobile:true}); await page.goto(U,600);
+  const it=await page.eval(`fetch('/api/library').then(r=>r.json()).then(j=>({base:j.items[0].id,id:j.items[0].timelines.find(t=>t.challenge).id}))`);
+  for(const step of ['open','held','rest']){ await page.eval(`localStorage.setItem('${K}',${JSON.stringify(JSON.stringify({at:{base:it.base,id:it.id,step,pos:0},log:{[it.base]:{side:'a',mid:{[it.id]:'a'}}},whole:false}))})`); await page.goto(U,700);
+   const r=await page.eval(`(async()=>{let worst=-999,text='',n=0; for(let i=0;i<90&&document.getElementById('now');i++){const a=document.getElementById('now'),f=document.querySelector('.foot'); if(a.innerText.trim()){n++; const o=Math.round(a.getBoundingClientRect().bottom-f.getBoundingClientRect().top); if(o>worst){worst=o;text=a.innerText;}} [...document.querySelectorAll('.moves button')].find(b=>b.innerText==='Next').click(); await new Promise(r=>setTimeout(r,25));} return {worst,text,n}})()`);
+   ok(`sideways, no line is covered: ${step} (${r.n})`,r.n>0&&r.worst<=0,JSON.stringify(r)); } },
 ];
