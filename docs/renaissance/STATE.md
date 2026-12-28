@@ -27,10 +27,13 @@ Baseline median 3.46, prototype median 7.38 (ui-council/scorecard.md). Prototype
 Defect batch 1 merged (665 tests). Working copy of the page: `$S/proto/index.html`.
 
 ## Loop 2: running
-Objective: the flagship in the real engine and one connected journey from `debate play`.
-1. Engine: merged at 64fca95 (case and answer prompts, floor retry, cancellation; abort proven against the real provider). The engine played all five "novel" timelines live, see EVALUATION.md. Codex (gpt-6.3-astra) reviewed 9b2a771..64fca95: 13 reproduced findings (5 high), none critical; sent to the engine thread, merge its branch again when it reports. Decisions: classic default model and empty-reply feedback changed on purpose (#9); a fork and its parent are pruned together (#11). `rejudgeDebate` has no `signal`. Full suite on this branch not rerun since the merge (engine branch: 802 passed).
-2. Page (thread B, `$S/proto/index.html`): all follow-ups done; Director fixed four faults found on real engine data (a fork has no floor of its own, model names, rule capitals). Final copy goes to `src/server/play.html`.
-3. Dilemmas: done, `content/dilemmas.json`.
-4. Server, library, `play`, `record`: merged (a0968e9, page 85fe547); 872 tests pass, tsc clean, SCHEMA.md unchanged. `record` is running live into scratch (`$S/rec`, `$S/rec.db`, log `$S/rec.log`); rerun the same command to continue it. Read every debate, then copy to `recordings/`. Page thread is adding "pick up an interrupted debate" in `$S/proto/index.html`; copy to `src/server/play.html` when it reports.
-5. Then: Director runs `debate record` live with glm-5.4 (35 timelines at most), reads the debates, commits `recordings/`.
-6. Then: Codex review of engine and server; Claude + GLM page reviews, and paired choices in separate fresh threads. Loop 2 report.
+
+Done and merged: engine `last_word_v1` with cancellation, floor retry and the 12 fixes from the Codex review; `debate play` / `debate record`; the page (`src/server/play.html`); seven recorded dilemmas, 35 timelines, in `recordings/` (opener: the bad novel). Suite: 912 passed at c1e768c, tsc clean.
+
+Judge fairness (EVALUATION.md): glm-5.4 favours the name TWO, so each debate is read twice with the names exchanged (`mergeVerdicts`). The library was judged again with that judge.
+
+Live path played in a browser with glm-5.4: own topic, own case, verdict, no errors.
+
+Out for review (completions wake the Director; key in scratch `council/key-loop2.json`, never shown to reviewers): page reviews w2-r1 (Claude) and x6-r2 (GLM), pairs y1 (Claude) and z4 (GLM), server code review (Codex).
+
+Then: synthesis, fixes that are defects, scorecard, loop 2 report.

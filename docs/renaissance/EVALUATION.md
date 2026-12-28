@@ -76,3 +76,34 @@ This is the Director reading AI output. It is not user research.
 
 Cancellation was also tried against the real provider, two calls to glm-5.4. An abort at 2.5 s ended a normal call at
 2.51 s; an abort at 6.0 s ended a streamed call at 6.04 s; the process then exited at once with nothing left open.
+
+## Loop 2: is the judge fair?
+
+The second speaker, who has the last word, won 30 of the first 38 recorded debates. The same 38 transcripts were
+judged again under three changes, one reading each (glm-5.4, 114 calls):
+
+| What changed | First speaker wins | Second speaker wins | Mean score lead of the second speaker |
+|---|---|---|---|
+| Nothing (as recorded) | 8 | 30 | +1.7 |
+| Only the names ONE and TWO exchanged | 25 | 13 | -0.9 |
+| Only the order of the last two speeches exchanged | 20 | 18 | +0.4 |
+| The last two speeches removed | 12 | 26 | +1.3 |
+
+- The judge favours the name TWO. That is the largest effect, and it has nothing to do with the argument.
+- Speaking last helps too, but less. A last word that persuades may deserve that.
+- One reading is noisy: with the names exchanged, the winner stayed the same in 18 of 30 debates.
+
+Fix: every debate is read under both namings and the scores are averaged. On 30 debates that gave 15, 12 and 3 ties.
+The library, judged again that way: first speaker 14, second 19, tie 2, and every dilemma has at least one timeline
+that ends differently from the others.
+
+What this means for the product: a different winner after a question is partly chance. The page says "Each was argued
+once. Another night could end differently", and claims no cause. The honest payoff is the answer the visitor forced
+out of a speaker, not the score.
+
+### Content decisions
+
+Three topics were recorded again because their cases needed private biography to understand ("your friend Ree",
+Darwin's daughter Annie). The partner's-phone topic was recorded again because a strict quote check had cost Nietzsche both of
+his questions. No topic was recorded again to get another winner.
+
