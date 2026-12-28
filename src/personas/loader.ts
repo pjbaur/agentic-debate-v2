@@ -121,3 +121,19 @@ export function loadPersona(slug: string, personasDir: string = DEFAULT_PERSONAS
   }
   return parsePersona(markdown);
 }
+
+/**
+ * Read personas/cards/<slug>.md: the short body a `last_word_v1` debater speaks
+ * from. Snapshotted into `debate_started.format`, like the persona itself.
+ */
+export function loadCard(slug: string, personasDir: string = DEFAULT_PERSONAS_DIR): string {
+  const path = join(personasDir, 'cards', `${slug}.md`);
+  let body: string;
+  try {
+    body = readFileSync(path, 'utf-8').trim();
+  } catch {
+    throw new PersonaParseError(`persona card not found: ${path}`);
+  }
+  if (body.length === 0) throw new PersonaParseError(`persona card is empty: ${path}`);
+  return body;
+}
