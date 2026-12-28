@@ -10,3 +10,6 @@ dist/
 docs/post-gate/driver.log
 docs/post-gate/LEDGER.md
 docs/NOTES.md
+
+# A real database from before the first migration; the migration tests need it.
+!tests/store/fixtures/*.sqlite
