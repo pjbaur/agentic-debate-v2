@@ -66,6 +66,12 @@ export const REPLIES: Record<string, string> = {
   judge: JSON.stringify(VERDICT),
 };
 
+/** Judge replies here are written with Socrates as ONE. In the reading where he is TWO, the names change places. */
+const asAsked = (req: CompletionRequest, text: string): string =>
+  req.role === 'judge' && req.prompt.includes('[1] TWO:')
+    ? text.replace(/\b(?:ONE|TWO|one|two)\b/g, (w) => ({ ONE: 'TWO', TWO: 'ONE', one: 'two', two: 'one' })[w]!)
+    : text;
+
 type Reply = string | string[] | ((req: CompletionRequest, n: number) => Promise<string> | string);
 
 /**
@@ -90,7 +96,7 @@ export class StepLlm implements LlmPort {
     const reply = this.replies[step];
     if (reply === undefined) throw new Error(`no reply for step ${step}`);
     const text = typeof reply === 'function' ? await reply(req, n) : typeof reply === 'string' ? reply : reply[Math.min(n, reply.length - 1)]!;
-    return { text, usage: { input_tokens: 10, output_tokens: 1, cost: 1 } };
+    return { text: asAsked(req, text), usage: { input_tokens: 10, output_tokens: 1, cost: 1 } };
   }
   stream(req: CompletionRequest, signal?: AbortSignal): AsyncIterable<CompletionChunk> {
     return completeAsStream(this, req, signal);

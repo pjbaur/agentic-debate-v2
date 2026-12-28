@@ -69,8 +69,8 @@ interface PublicDebate {
 interface LibraryItem { id: string; motion: string; recorded: boolean; status: PublicDebate['status']; createdAt: string;
   cast: PublicDebate['cast']; timelines: { id: string; challenge: PublicDebate['challenge']; stance: 'stand' | 'narrow' | 'withdraw' | null; winner: Who | null }[] }   // first = no interruption
 ```
-Winner: higher KPI sum; on a tie the judge's named winner; otherwise null. A judge whose named winner contradicts its own scores (seen in loop 1) is asked once more with the
-contradiction stated; if it repeats, the scores decide and `to_the_loser` is dropped, because it would be addressed to the winner.
+Winner: higher KPI sum over two readings of the debate, in which the speakers exchange the names ONE and TWO (loop 2: the judge favours TWO).
+On a tie, the winner both readings name; otherwise null, and the page says the judge could not split them.
 
 ## Added after the loop 1 reviews
 - **Paid generation is opt-in.** `debate play` serves recordings and stored debates only. `POST /api/debates`, `/challenge` and `/pass` answer 403 with a plain sentence unless the server was started with

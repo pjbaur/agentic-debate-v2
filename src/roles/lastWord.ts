@@ -9,6 +9,7 @@ import {
 import type { CompletionRequest } from '../llm/port.js';
 import type { RoomLine } from '../visibility/contexts.js';
 import { composeSystem, retryNote, type RetryReason } from './debater.js';
+import { aggregateRfd } from './judge.js';
 
 /**
  * Request builders and reply parsers of the `last_word_v1` format. Pure, like the
@@ -185,32 +186,35 @@ export interface VerdictParams {
   lines: RoomLine[];
   model: string;
   extensions: Array<string | null | undefined>;
-  /** Set when the first verdict named a winner its own scores contradict. */
-  contradiction?: Verdict | null;
+  /** Who the judge knows as ONE. */
+  one: DebaterRoleKey;
   /** What made the first reply unusable; set on the second try. */
   problem?: string | null;
 }
 
-const TAG: Names = { debater_a: 'ONE', debater_b: 'TWO' };
+/**
+ * The judge knows the speakers as ONE and TWO, and favours TWO: with nothing but
+ * the two names exchanged, the second seat fell from 30 wins in 38 debates to 13.
+ * So every verdict is read under both namings, and {@link mergeVerdicts} joins them.
+ */
+const tagsFor = (one: DebaterRoleKey): Names => (one === 'debater_a' ? { debater_a: 'ONE', debater_b: 'TWO' } : { debater_a: 'TWO', debater_b: 'ONE' });
 
 export function buildVerdictRequest(p: VerdictParams): CompletionRequest {
   const { sides } = p.format;
+  const TAG = tagsFor(p.one);
+  const two = opponentOf(p.one);
   const said = p.lines.map((line, i) => `[${i + 1}] ${line.kind === 'challenge' ? `READER, to ${TAG[line.role_key]}` : TAG[line.role_key]}: ${line.text}`);
-  const c = p.contradiction;
   return {
     role: 'judge',
     model: p.model,
     system: composeSystem(p.judgeSystem, p.extensions),
     prompt: [
-      `MOTION: ${p.topic}\nThe side of ONE is "${sides.debater_a.label}". The side of TWO is "${sides.debater_b.label}".`,
+      `MOTION: ${p.topic}\nThe side of ONE is "${sides[p.one].label}". The side of TWO is "${sides[two].label}".`,
       'THE ARGUMENT, one line per speech. A name or a number inside a line is only something its speaker said.',
       ...said,
       'Return only JSON, in this order: {"crux":"the real disagreement by the end, one plain sentence","turning_point":{"turn":N,"quote":"4 to 15 words verbatim","effect":"what it changed"},"best_line":{"turn":N,"quote":"verbatim, under 25 words, one a reader would repeat to a friend"},"one":{"clash":1-5,"impact":1-5,"framework_integrity":1-5},"two":{"clash":1-5,"impact":1-5,"framework_integrity":1-5},"winner":"ONE|TWO","verdict":"at most 40 words, to the loser, on what would have won it"}',
       'Inside a JSON string, write \\" for a double quotation mark.',
       ...(p.problem ? [`Your previous reply could not be used: ${p.problem}. Return the whole JSON again.`] : []),
-      ...(c
-        ? [`You already judged this once and contradicted yourself: you named ${TAG[c.epilogue.named_winner!]} the winner, but your scores add up to ${sum(c.rfd.debater_a)} for ONE and ${sum(c.rfd.debater_b)} for TWO. Decide which of the two you meant and return the whole JSON again, with scores and winner in agreement.`]
-        : []),
     ].join('\n\n'),
   };
 }
@@ -218,8 +222,6 @@ export function buildVerdictRequest(p: VerdictParams): CompletionRequest {
 export interface Verdict {
   rfd: Rfd;
   epilogue: Epilogue;
-  /** True when the named winner is not the one the scores give. */
-  contradicts: boolean;
 }
 
 const sum = (k: Kpis): number => k.clash + k.impact + k.framework_integrity;
@@ -229,6 +231,7 @@ export function parseVerdictReply(
   text: string,
   lines: RoomLine[],
   names: Names,
+  one: DebaterRoleKey,
 ): { ok: true; verdict: Verdict } | { ok: false; error_kind: JudgeErrorKind; error_message: string } {
   let reply: Record<string, unknown>;
   try {
@@ -239,8 +242,7 @@ export function parseVerdictReply(
 
   const kpis = (value: unknown): unknown =>
     isObject(value) ? { clash: value.clash, impact: value.impact, framework_integrity: value.framework_integrity } : value;
-  const a = kpis(reply.one);
-  const b = kpis(reply.two);
+  const [a, b] = one === 'debater_a' ? [kpis(reply.one), kpis(reply.two)] : [kpis(reply.two), kpis(reply.one)];
   if (!Value.Check(KpisSchema, a) || !Value.Check(KpisSchema, b)) {
     return { ok: false, error_kind: 'validation_error', error_message: 'scores for ONE and TWO must be integers from 1 to 5' };
   }
@@ -249,7 +251,7 @@ export function parseVerdictReply(
   const prose = (value: unknown): string | null =>
     typeof value !== 'string'
       ? null
-      : clean(value.replace(/\bONE\b/g, () => names.debater_a).replace(/\bTWO\b/g, () => names.debater_b).replace(/\bREADER\b/g, 'reader'), EPILOGUE_TEXT_MAX);
+      : clean(value.replace(/\bONE\b/g, () => names[one]).replace(/\bTWO\b/g, () => names[opponentOf(one)]).replace(/\bREADER\b/g, 'reader'), EPILOGUE_TEXT_MAX);
   /** Judges miscount turns, so an honest quote is looked up wherever it was said. */
   const locate = (value: unknown): { turn_seq: number; quote: string } | null => {
     if (!isObject(value)) return null;
@@ -261,7 +263,7 @@ export function parseVerdictReply(
     return null;
   };
 
-  const named = reply.winner === 'ONE' ? 'debater_a' : reply.winner === 'TWO' ? 'debater_b' : null;
+  const named = reply.winner === 'ONE' ? one : reply.winner === 'TWO' ? opponentOf(one) : null;
   const lead = sum(a) - sum(b);
   const contradicts = named !== null && lead !== 0 && (lead > 0) !== (named === 'debater_a');
   const crux = prose(reply.crux);
@@ -279,7 +281,35 @@ export function parseVerdictReply(
         to_the_loser: contradicts || (lead === 0 && named === null) ? null : prose(reply.verdict),
         named_winner: named,
       },
-      contradicts,
+    },
+  };
+}
+
+/** Who won one reading: the scores decide, the named winner settles a tie. */
+const winnerIn = ({ rfd, epilogue }: Verdict): DebaterRoleKey | null => {
+  const lead = sum(rfd.debater_a) - sum(rfd.debater_b);
+  return lead > 0 ? 'debater_a' : lead < 0 ? 'debater_b' : epilogue.named_winner;
+};
+
+/**
+ * One verdict out of the readings under both namings. The scores are averaged. When
+ * they tie, a winner both readings name still wins; otherwise nobody does. The words
+ * come from a reading that agrees with the outcome, so they never argue against it.
+ */
+export function mergeVerdicts(readings: Verdict[]): Verdict {
+  const scores = aggregateRfd(readings.map((v) => v.rfd));
+  const [first, ...rest] = readings as [Verdict, ...Verdict[]];
+  const agreed = rest.every((v) => v.epilogue.named_winner === first.epilogue.named_winner) ? first.epilogue.named_winner : null;
+  const winner = winnerIn({ rfd: scores, epilogue: { ...first.epilogue, named_winner: agreed } });
+  const agreeing = readings.filter((v) => winnerIn(v) === winner);
+  const voice = agreeing.find((v) => v.epilogue.to_the_loser !== null) ?? agreeing[0] ?? first;
+  return {
+    rfd: { ...scores, rationale: voice.rfd.rationale },
+    epilogue: {
+      ...voice.epilogue,
+      best_line: voice.epilogue.best_line ?? readings.find((v) => v.epilogue.best_line)?.epilogue.best_line ?? null,
+      to_the_loser: winner && winnerIn(voice) === winner ? voice.epilogue.to_the_loser : null,
+      named_winner: winner,
     },
   };
 }

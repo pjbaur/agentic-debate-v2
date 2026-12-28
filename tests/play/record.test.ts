@@ -12,7 +12,7 @@ import { A, B, eventCount, MOTION } from './_helpers.js';
 
 const NOVEL = { id: 'novel', motion: MOTION, a: A, b: B };
 const PHONE = { id: 'phone', motion: 'Check their phone.', a: { ...A, slug: 'curie' }, b: B };
-const CALLS = 3 + 9 + 4 * 10;
+const CALLS = 3 + 10 + 4 * 11;
 
 const root = mkdtempSync(join(tmpdir(), 'record-'));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -41,8 +41,8 @@ describe('debate record', () => {
     expect(cases).toEqual([...FLOOR.a.cases, ...FLOOR.b.cases]);
     expect(port.calls).toHaveLength(CALLS);
     expect(lines).toHaveLength(5);
-    expect(lines).toContainEqual(expect.stringMatching(/^novel, no question: no stance, winner Socrates, \d+ s, 12 calls$/));
-    expect(lines).toContainEqual(expect.stringMatching(/^novel, question b2: narrow, winner Socrates, \d+ s, 10 calls$/));
+    expect(lines).toContainEqual(expect.stringMatching(/^novel, no question: no stance, winner Socrates, \d+ s, 13 calls$/));
+    expect(lines).toContainEqual(expect.stringMatching(/^novel, question b2: narrow, winner Socrates, \d+ s, 11 calls$/));
   });
 
   it('asks for nothing twice', async () => {
@@ -62,7 +62,7 @@ describe('debate record', () => {
     expect(loadRecordings(outDir)).toHaveLength(4);
     const again = new StepLlm();
     expect(await record(again)).toBe(true);
-    expect(again.calls).toHaveLength(10);
+    expect(again.calls).toHaveLength(11);
     expect(loadRecordings(outDir)).toHaveLength(5);
     expect(store.listDebates()).toHaveLength(5);
   });

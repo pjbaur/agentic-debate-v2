@@ -113,7 +113,7 @@ describe('forks on the read side', () => {
 
   it('counts a debate once in stats and in persona memory', () => {
     withStore((s) => {
-      expect(rollup(s)).toMatchObject({ debates: 1, adjudicated: 1, wins: { debater_a: 1, debater_b: 0, draw: 0 }, total_llm_calls: 12 });
+      expect(rollup(s)).toMatchObject({ debates: 1, adjudicated: 1, wins: { debater_a: 1, debater_b: 0, draw: 0 }, total_llm_calls: 13 });
       expect(buildPersonaDigest(s, 'nietzsche')!.split('\n').slice(1)).toEqual([expect.stringContaining('lost')]);
     });
     expect(runStats(path)).toContain('1');

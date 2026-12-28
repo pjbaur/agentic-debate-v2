@@ -165,7 +165,7 @@ describe('the play server, live', () => {
     expect((await get('/api/library')).json).toMatchObject({ live: true, items: [{ id: 'rec' }, { id, recorded: false }] });
     await Promise.all([post(`/api/debates/${id}/pass`), post(`/api/debates/${id}/pass`)]);
     expect((await reaches(id, 'completed')).verdict.winner).toBe('a');
-    expect(port.calls).toHaveLength(12);
+    expect(port.calls).toHaveLength(13);
     expect(await post(`/api/debates/${id}/pass`)).toMatchObject({ status: 200, json: {} });
   });
 

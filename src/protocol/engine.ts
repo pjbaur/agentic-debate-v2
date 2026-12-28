@@ -17,9 +17,9 @@ import {
   buildVerdictRequest,
   parseFloorReply,
   parseHeldReply,
+  mergeVerdicts,
   parseVerdictReply,
   type SpeakerParams,
-  type Verdict,
 } from '../roles/lastWord.js';
 import { aggregateRfd, buildJudgeRequest, parseJudgeResponse } from '../roles/judge.js';
 import {
@@ -1077,9 +1077,10 @@ async function runFinalLine(
 }
 
 /**
- * `last_word_v1`: the judge, who also writes the epilogue. A verdict whose named
- * winner contradicts its own scores is asked for once more; if that does not
- * settle it, the scores decide. Failures are recorded exactly as in `runJudge`.
+ * `last_word_v1`: the judge, who also writes the epilogue. The judge reads the
+ * debate twice, each speaker being called ONE once and TWO once, and the readings
+ * are merged; if only one can be read, it stands alone. Failures are recorded
+ * exactly as in `runJudge`.
  */
 async function runVerdict(
   params: Run,
@@ -1093,27 +1094,29 @@ async function runVerdict(
   const flags = resolvePromptFlags(config);
   const events = store.readStream(debateId);
   const lines = roomLines(events);
-  const ask = async (contradiction: Verdict | null, problem: string | null = null): Promise<ReturnType<typeof parseVerdictReply>> => {
+  const ask = async (one: DebaterRoleKey, problem: string | null = null): Promise<ReturnType<typeof parseVerdictReply>> => {
     const request = buildVerdictRequest({
       judgeSystem: params.judgePrompt.body, topic, format: params.format!, lines, model: config.model.judge,
-      extensions: [params.genreHints, flags.strictCoreText, flags.modernContext], contradiction, problem,
+      extensions: [params.genreHints, flags.strictCoreText, flags.modernContext], one, problem,
     });
     const result = await completeWithDeadline(params, request);
     usage.record('judge', usageOf(result));
     return result
-      ? parseVerdictReply(result.text, lines, names)
+      ? parseVerdictReply(result.text, lines, names, one)
       : { ok: false, error_kind: 'timeout', error_message: `judge call exceeded turn_timeout_ms=${config.turn_timeout_ms}` };
   };
 
   if (obs.enabled) obs.trace({ kind: 'judge_started', debate_id: debateId });
   if (feed.enabled) feed.emit({ kind: 'judge_started', debate_id: debateId });
-  let reply = await ask(null);
-  // A long argument should not end without a verdict over one stray quotation mark.
-  if (!reply.ok && reply.error_kind !== 'timeout') reply = await ask(null, reply.error_message);
-  if (reply.ok && reply.verdict.contradicts) {
-    const second = await ask(reply.verdict);
-    if (second.ok) reply = second;
-  }
+  const read = async (one: DebaterRoleKey) => {
+    const first = await ask(one);
+    // A long argument should not end without a verdict over one stray quotation mark.
+    return first.ok || first.error_kind === 'timeout' ? first : ask(one, first.error_message);
+  };
+  const readings = await Promise.all(DEBATER_ROLE_KEYS.map(read));
+  const usable = readings.flatMap((r) => (r.ok ? [r.verdict] : []));
+  const failed = readings.find((r) => !r.ok);
+  const reply = usable.length === 0 && failed ? failed : { ok: true as const, verdict: mergeVerdicts(usable) };
 
   const attempt = currentAttempt(events);
   const attemptField = attempt > 1 ? { attempt } : {};

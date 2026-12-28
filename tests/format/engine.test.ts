@@ -6,10 +6,12 @@ import { validateConfig } from '@/config/validate.js';
 import type { DebateCompletedPayload, FinalLineRecordedPayload, FinalResultRecordedPayload, FloorPreparedPayload, TurnRejectedPayload } from '@/events/types.js';
 import { LAST_WORD_ROUNDS } from '@/format/lastWord.js';
 import { projectPublic } from '@/format/projection.js';
+import type { CompletionRequest } from '@/llm/port.js';
 import { SseFeed, type FeedEvent } from '@/obs/feed.js';
 import type { TraceEvent } from '@/obs/port.js';
 import { rejudgeDebate, resumeDebate, runDebate } from '@/protocol/engine.js';
 import { ForkError, forkWithChallenge } from '@/protocol/fork.js';
+import { winnerOf } from '@/protocol/stats.js';
 import { deriveState } from '@/replay/reconstruct.js';
 import { openStore, StreamMovedError, type SqliteStore, type StoredEvent } from '@/store/sqlite.js';
 import { CASE, FLOOR, forkAtFloor, FORMAT, OPENING_B, params, payloadOf, REPLIES, RULE_B, StepLlm, stepOf, storeWith, typesOf, VERDICT } from './_helpers.js';
@@ -29,7 +31,7 @@ describe('last_word_v1 in the engine', () => {
     expect(typesOf(store, 'root')).toEqual(['debate_started', ...ROUND, 'floor_prepared', ...TAIL]);
     expect(port.steps).toEqual([
       'a:OPENING', 'b:OPENING', 'floor', 'a:THE QUESTION', 'b:ANSWER AND RETURN', 'a:ANSWER AND PRESS', 'b:HIT BACK',
-      'a:LAST WORD', 'b:LAST WORD', 'a:FIVE WORDS', 'b:FIVE WORDS', 'judge',
+      'a:LAST WORD', 'b:LAST WORD', 'a:FIVE WORDS', 'b:FIVE WORDS', 'judge', 'judge',
     ]);
     expect(deriveState(store.readStream('root'))).toBe(store.readState('root'));
   });
@@ -171,7 +173,7 @@ describe('last_word_v1 in the engine', () => {
       await forkAtFloor(store);
       await resumeDebate({ store, port: new StepLlm(), debateId: 'fork' });
       const { usage_summary } = payloadOf<DebateCompletedPayload>(store, 'fork', 'debate_completed');
-      expect(usage_summary.llm_call_count).toBe(10); // answer, 6 turns, 2 sealed lines, judge
+      expect(usage_summary.llm_call_count).toBe(11); // answer, 6 turns, 2 sealed lines, 2 readings by the judge
       expect(usage_summary.by_role.moderator.input_tokens).toBe(0);
 
       const crashed = storeWith(store.readStream('fork').slice(0, -2));
@@ -310,30 +312,55 @@ describe('last_word_v1 in the engine', () => {
       expect(result().epilogue).toMatchObject({ best_line: { quote: 'A asks' }, turning_point: { quote: 'B answers' } });
     });
 
-    it('asks once more when the named winner contradicts the scores', async () => {
-      const port = new StepLlm({ judge: [verdict({ winner: 'TWO' }), verdict({ winner: 'ONE' })] });
+    it('reads the debate twice, and no speaker is called ONE both times', async () => {
+      const port = new StepLlm();
       await runDebate(params(store, port));
-      expect(port.steps.filter((s) => s === 'judge')).toHaveLength(2);
-      expect(port.calls.at(-1)!.prompt).toContain('you named TWO the winner, but your scores add up to 13 for ONE and 11 for TWO');
-      expect(result().epilogue).toMatchObject({ named_winner: 'debater_a', to_the_loser: expect.any(String) });
+      const [first, second] = port.calls.filter((c) => c.role === 'judge').map((c) => c.prompt);
+      expect(first).toContain('The side of ONE is "Tell them". The side of TWO is "Let them dream".');
+      expect(second).toContain('The side of ONE is "Let them dream". The side of TWO is "Tell them".');
+      const swapped = first!.replace(/\b(?:ONE|TWO)\b(?=:)/g, (w) => (w === 'ONE' ? 'TWO' : 'ONE'));
+      const speeches = (p: string) => p.split('\n\n').filter((l) => /^\[\d+\]/.test(l));
+      expect(speeches(second!)).toEqual(speeches(swapped));
     });
 
-    it.each([['repeats it', verdict({ winner: 'TWO' })], ['then answers nonsense', 'nonsense']])('lets the scores decide when the judge %s', async (_name, second) => {
-      const port = new StepLlm({ judge: [verdict({ winner: 'TWO' }), second] });
-      await runDebate(params(store, port));
-      expect(port.steps.filter((s) => s === 'judge')).toHaveLength(2);
+    it('gives nobody the win when the judge only follows the name', async () => {
+      // What the live judge did in 38 debates: TWO wins, whoever TWO is.
+      const biased = (req: CompletionRequest) => (req.prompt.includes('[1] TWO:') ? verdict({}) : verdict({ one: VERDICT.two, two: VERDICT.one, winner: 'TWO' }));
+      await runDebate(params(store, new StepLlm({ judge: biased })));
+      const { rfd, epilogue } = result();
+      expect(winnerOf(rfd)).toBe('draw');
+      expect(epilogue).toMatchObject({ named_winner: null, to_the_loser: null, crux: expect.any(String) });
+    });
+
+    it('takes the words from the reading that agrees with the averaged scores', async () => {
+      const close = verdict({ one: VERDICT.two, two: { ...VERDICT.two, impact: 5 }, winner: 'TWO', verdict: 'To Socrates.', best_line: null });
+      const clear = verdict({ one: { clash: 5, impact: 5, framework_integrity: 5 }, verdict: 'To Nietzsche.' });
+      await runDebate(params(store, new StepLlm({ judge: [close, clear] })));
+      expect(winnerOf(result().rfd)).toBe('debater_a');
+      expect(result().epilogue).toMatchObject({ named_winner: 'debater_a', to_the_loser: 'To Nietzsche.' });
+    });
+
+    it('lets the scores decide when the judge names the other speaker', async () => {
+      await runDebate(params(store, new StepLlm({ judge: verdict({ winner: 'TWO' }) })));
       expect(result().rfd.debater_a).toEqual(VERDICT.one);
-      expect(result().epilogue!.to_the_loser).toBeNull();
+      expect(result().epilogue).toMatchObject({ named_winner: 'debater_a', to_the_loser: null });
     });
 
     it('asks once more, saying what was wrong, when a reply cannot be used', async () => {
       // Seen live in 2 of 18 debates: a quotation mark inside a string.
       const port = new StepLlm({ judge: ['{"crux":"he said "no" twice"}', verdict({})] });
       await runDebate(params(store, port));
-      expect(port.steps.filter((s) => s === 'judge')).toHaveLength(2);
+      expect(port.steps.filter((s) => s === 'judge')).toHaveLength(3);
       expect(port.calls.at(-1)!.prompt).toContain('Your previous reply could not be used: ');
       expect(result().epilogue).toMatchObject({ named_winner: 'debater_a' });
       expect(store.readStream('root').some((e) => e.event_type === 'judge_evaluation_failed')).toBe(false);
+    });
+
+    it('lets one reading stand alone when the other stays unreadable', async () => {
+      const port = new StepLlm({ judge: (req) => (req.prompt.includes('[1] TWO:') ? 'nonsense' : verdict({})) });
+      await runDebate(params(store, port));
+      expect(port.steps.filter((s) => s === 'judge')).toHaveLength(3);
+      expect(result()).toMatchObject({ rfd: { debater_a: VERDICT.one }, epilogue: { named_winner: 'debater_a' } });
     });
 
     it('does not ask again on a tie or without a named winner', async () => {
@@ -341,7 +368,7 @@ describe('last_word_v1 in the engine', () => {
         const s = openStore(':memory:');
         const port = new StepLlm({ judge: verdict(over) });
         await runDebate(params(s, port));
-        expect(port.steps.filter((x) => x === 'judge')).toHaveLength(1);
+        expect(port.steps.filter((x) => x === 'judge')).toHaveLength(2);
         s.close();
       }
     });
@@ -353,7 +380,7 @@ describe('last_word_v1 in the engine', () => {
         expect(store.readStream('root').filter((e) => e.event_type === 'judge_evaluation_failed')).toHaveLength(1);
         const port = new StepLlm();
         await rejudgeDebate({ store, port, debateId: 'root' });
-        expect(port.steps).toEqual(['judge']);
+        expect(port.steps).toEqual(['judge', 'judge']);
         expect(result()).toMatchObject({ attempt: 2, epilogue: { named_winner: 'debater_a' } });
       });
   });
@@ -449,11 +476,11 @@ describe('last_word_v1 in the engine', () => {
     it('counts every call after a crash, also where one event stands for two', async () => {
       const port = new StepLlm({ floor: ['no', JSON.stringify(FLOOR)], 'b:FIVE WORDS': ['Too few', 'You yawned and he resigned'] });
       await runDebate(params(store, port));
-      expect(port.calls).toHaveLength(14);
+      expect(port.calls).toHaveLength(15);
       const crashed = storeWith(store.readStream('root').slice(0, -2));
       await resumeDebate({ store: crashed, port: new StepLlm(), debateId: 'root' });
       const summary = (s: SqliteStore) => payloadOf<DebateCompletedPayload>(s, 'root', 'debate_completed').usage_summary;
-      expect(summary(store).llm_call_count).toBe(14);
+      expect(summary(store).llm_call_count).toBe(15);
       expect(summary(crashed)).toEqual(summary(store));
       expect(payloadOf(store, 'root', 'floor_prepared')).toMatchObject({ calls: 2 });
       const [a, b] = store.readStream('root').filter((e) => e.event_type === 'final_line_recorded').map((e) => e.payload);
