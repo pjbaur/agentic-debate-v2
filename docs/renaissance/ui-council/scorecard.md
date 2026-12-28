@@ -11,6 +11,9 @@ Weighted overall computed by the Director from the category scores and the weigh
 | Loop 1 prototype | glm-5.4 (zai) | yes | 7.35 | Ran it at two sizes |
 | Loop 2 application | claude-opus-5-6 (claudeAgent) | yes | 7.61 | Played four debates: mouse, touch and keyboard |
 | Loop 2 application | glm-5.4 (zai) | yes | 7.79 | Played four debates, also at 200% zoom |
+| Loop 3 application | claude-opus-5-6 (claudeAgent) | yes | 7.48 | Two debates to the end, two in part; keyboard, touch, 320 px, sideways |
+| Loop 3 application | gpt-6.3-astra (codex) | yes | 7.79 | Three debates to the end, mouse and keyboard |
+| Loop 3 application | glm-5.4 (zai) | GLM_PENDING |
 
 Baseline median: 3.46.
 
@@ -97,3 +100,41 @@ Preserve: colour as seat, yellow as the visitor, one typeface per person, the be
 ## Loop 2 code review (gpt-6.3-astra)
 
 Twelve findings, all reproduced by the reviewer: five high, five medium, two low. All fixed (page 7a34610, server and judge 170745f, lock narrowed 8b376a3). The most important: reloading a page could start a paid run, two servers could pay for one turn, and an imported file could choose the model a new question is answered with.
+
+## Loop 3: a second half, stakes and a keepsake (reviewed at bf86e17)
+
+GLM_MEDIAN Reviewers did not see earlier scores. The first Claude reviewer could not start the app: this project
+refuses any command that contains `curl`, and the server start was in the same command. Its findings are kept, its
+score (7.60) is not counted, and a fresh thread repeated the review with a server that says when it is ready.
+
+| Pair | Claude | GLM | GPT |
+|---|---|---|---|
+| Loop 3 against original | loop 3, overwhelming | loop 3, overwhelming | loop 3, overwhelming |
+| Loop 3 against loop 2 | loop 3, slight ("made" went to loop 2) | loop 3, slight ("understand" went to loop 2) | loop 3, slight ("understand" and "made" went to loop 2) |
+| First screen against The Pudding | The Pudding, slight | The Pudding, slight ("understand" went to ours) | The Pudding, slight ("understand" went to ours) |
+
+Reading: for the first time every judge would rather use the new version than the one before. The scores do not show it:
+the new parts brought new defects, and polish is the lowest score of both reviewers (6.2 and 6.8). The fixes below came
+after the scores, so what they are worth is for loop 4 to say.
+
+| Finding | Raised by | Class | Decision |
+|---|---|---|---|
+| The halfway vote quotes the last speeches before they are given | GPT and Claude, by playing | critical defect | Fixed 3855d3a, with a page check |
+| Poster and "You, so far" contradict the verdict after a change of side | both Claude reviews, GPT, two pair judges | consensus, critical | Fixed 1dedb83 and 3855d3a, with a page check |
+| Controls run off a 320 px phone; on a phone held sideways they cover the line | GPT, Claude | defect | Fixed 3855d3a and 72acafc, with page checks |
+| Space takes back a mark after a click on "That landed" | Claude, from the source | defect, confirmed | Fixed 3855d3a, with a page check |
+| Ten or more tab stops before the next step | GPT, Claude | accessibility | "Skip the lines", 3855d3a |
+| Question cards mostly empty, above all a single one | all reviewers, two pair judges | consensus | Cards as tall as their text, 72acafc |
+| Every question in the first dilemma ends the same way, so one bet always wins | Claude | high value | Recorded again, b85e6b1 |
+| The exchange no longer says who answers whom, nor the question | two pair judges | regression from loop 3 | Restored 1dedb83 |
+| Five-word field does not look like a field | Claude, GPT | accepted | 3855d3a |
+| "Now try Socrates" hides that you go back in time | GPT | accepted | "Go back and ask Socrates" |
+| The verdict page is long; no clear next step | Claude, GPT | accepted in part | Next step under the verdict; length is for loop 4 |
+| Marie Curie calls themself a man in one recording | GPT | content defect | Timeline dropped |
+| Too many small rituals: side, rule, case, bet, ruling, halfway, five words, vote | both Claude reviews | open | Loop 4: see what can go |
+| Model name means nothing to the audience | Claude, a pair judge | kept on purpose | It stays at the foot, now "written by an AI (GLM-5.4)": honesty about the source |
+| Earlier sentences vanish, lower half of the room is empty | Claude | taste | Kept: one line has the floor. "Whole turns" is one press away |
+| Aphorisms | all | open, content | Prompt limits them; see EVALUATION.md |
+
+Preserve: a typeface per thinker, yellow as the visitor, the split room, "That landed" coming back at the vote, five
+sealed words before the vote.

@@ -16,6 +16,8 @@
 | 12 | One process that spends money per database, by a lock file; plain `run` and `live` stay unlocked | Two servers paid for the same turn. The implementer locked every command; that would have broken parallel runs, which worked before | Implementer: `resume` can still pay for a turn a `run` is making |
 | 13 | A question is answered with this server's model and limits, not those in the recording | An imported file could choose what the visitor pays for | - |
 | 14 | Loop 3 works on the second half of a debate, stakes for the bet, and something to take home; no new screens around them | Both reviewers and both pair judges: strong start, repetitive middle | - |
+| 15 | The shipped library is curated: weak timelines are left out, and a dilemma is recorded again when one bet always wins | A visitor judges the app by its first debate. EVALUATION.md says how many were left out | It shows the engine at its best, not its average |
+| 16 | The page never shows a speech before it is given, and every summary is made from one place (`journey`) | Three reviewers found two stories on one screen | - |
 
 Rejected ideas: tournaments, leaderboards, audience voting for one person, argument maps, automatic grudges, avatars,
 more judges, persona marketplace, accounts, side-by-side diff of timelines.
