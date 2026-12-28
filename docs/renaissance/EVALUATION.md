@@ -34,3 +34,26 @@ Blind reviews: 7.42 (Claude) and 7.35 (GLM), against 3.13, 3.46 and 3.76 for the
 ### Loop 1 decision
 Continue with the flagship. Both reviewers named the bet and the held-to-it reply as the enjoyable part without being told it was the idea.
 Main risks carried into loop 2: only one speaker can be challenged in the recordings, nobody has yet taken a claim back, and the prototype is not connected to the engine.
+
+## Loop 2
+
+### Live test of the default model (GLM-5.4, Z.AI coding plan)
+One dilemma (`phone`), three timelines, GLM-5.4 in every role, prompts from the loop 1 experiment with the new guides. Transcript: `content/live-test/out-phone.json`.
+
+| Measure | Result |
+|---|---|
+| Calls | 32, at most two at a time, no rate limit |
+| Time per call | 6.9 s median, 20.7 s longest (writing the four cases) |
+| Whole run | 2 min 23 s for all three timelines |
+| Usage | 37,440 tokens in, 4,183 out; $0.07 at list price |
+| Answers to a challenge | 2 of 2 narrowed |
+
+An earlier attempt at four calls at a time failed on a 429 (code 1302, request rate). It also showed that one such reply killed a whole debate; the port now retries (37b2392).
+My reading: the writing is good enough to ship, and the concession is used against the speaker later in both challenged timelines. Faults: an opening of 145 words against a target of 60,
+cases over their word limit, and a case writer that reached for child abuse and self-harm. The guide now rules those subjects out.
+
+Three more dilemmas (`slice`, `parents`, `mammoth`): 96 calls, 6.7 s median, no rate limit, $0.19 at list price. Writing stayed strong. New fault: 7 of the 8 challenged answers across the four dilemmas
+narrowed and 1 stood, so the bet had an obvious answer.
+
+Second probe, 16 answers over four dilemmas, with cases of two different kinds and a sharper instruction on standing: 8 stood, 8 narrowed, 0 withdrew (`content/live-test/stances.txt`).
+Decision: the visitor's bet becomes two-way, stand or give ground. Withdrawing stays possible in the engine and counts as giving ground. Fault found: a case addressed Nietzsche as somebody's wife.

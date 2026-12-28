@@ -1,0 +1,281 @@
+{
+ "id": "phone",
+ "motion": "If you think your partner is cheating, check their phone.",
+ "a": [
+  "nietzsche",
+  "glm",
+  "Argue FOR looking through the phone, which holds a person's private letters, and commit in your opening to this plain rule: if you suspect something, always look, even when the truth will hurt."
+ ],
+ "b": [
+  "curie",
+  "glm",
+  "Argue AGAINST looking through the phone, which holds a person's private letters, and commit in your opening to this plain rule: never read what was not meant for you."
+ ],
+ "names": {
+  "a": "Friedrich Nietzsche",
+  "b": "Marie Curie"
+ },
+ "floor": {
+  "a": {
+   "quote": "If you suspect something, always look, even when the truth will hurt.",
+   "cases": [
+    "Your teenage daughter has finally texted a counsellor about her self-harm. You suspect, so you read everything. She catches you at it. What has your looking cost her?",
+    "You suspect your best friend's husband and read his phone. The affair is real, and your telling her destroys her marriage. Was looking still owed to her?"
+   ]
+  },
+  "b": {
+   "quote": "Never read what was not meant for you.",
+   "cases": [
+    "Your small son keeps a diary, and his uncle's visits leave him tearful. You promised yourself never to look. Do you keep that promise to him?",
+    "Your brother's landlord slipped an eviction notice under his door while he is away. It is addressed to him. Do you leave it unread on the mat?"
+   ]
+  }
+ },
+ "branches": [
+  {
+   "key": "silent",
+   "case": null,
+   "stance": null,
+   "turns": [
+    {
+     "s": "a",
+     "beat": "OPENING",
+     "text": "You already suspect. That suspicion will poison every dinner, every touch, every silence — and you'll call your not-looking \"respect.\"\n\nHere is my rule: if you suspect something, always look, even when the truth will hurt.\n\nSuppose a wife finds a strand of perfume. She doesn't look. She spends ten years inspecting collars like a detective who forgot to solve the case. The phone lies there like an unperformed autopsy — and you, the grieving widow, refuse to open it, because opening it would be *rude*.\n\nRespect for privacy? That is fear wearing good manners. What you're protecting isn't his letters — it's your comfortable ignorance. Ignorance is cheap; you can live in it rent-free for decades. Truth evicts you immediately. I say: be evicted. Better to sleep one night on the hard floor of facts than a lifetime in that furnished apartment of doubt."
+    },
+    {
+     "s": "b",
+     "beat": "OPENING",
+     "text": "You call the phone an autopsy. An autopsy is performed on the dead. So the marriage you're saving is already a corpse — the search is just paperwork.\n\nAnd \"respect is fear\"? No. Fear is what makes a person read letters addressed elsewhere.\n\nMy rule: never read what was not meant for you.\n\nIf you want facts, ask his face, at the table, out loud. That costs courage. The phone costs nothing. That is why you prefer it."
+    },
+    {
+     "s": "a",
+     "beat": "THE QUESTION",
+     "text": "You say ask his face at the table. Suppose he is a practiced liar and his face answers \"no\" so warmly you believe it for twenty years. What did your courage buy, Madame, that a scroll through the phone in three minutes could not?"
+    },
+    {
+     "s": "b",
+     "beat": "ANSWER AND RETURN",
+     "text": "My courage bought the same thing your scroll would: his answer. Suppose she checks the phone and finds nothing. She will not sleep. She will check again next week. Absence proves nothing — you of all people know a clean screen only moves the suspicion.\n\nHere is my question: after you read the letters and learn the worst, what do you do tomorrow that you could not do tonight?"
+    },
+    {
+     "s": "a",
+     "beat": "ANSWER AND PRESS",
+     "text": "Tomorrow I grieve. Tonight I cannot, because grief needs a corpse, and doubt keeps the thing alive on machines.\n\nAnd your \"clean screen\" proves too much: suppose she asks his face, he says no, and she doubts the face. Now she must interrogate his face weekly, forever. Your method has the exact flaw you charge mine with — plus a liar holding the ledger. Which costs more: checking a phone twice, or auditing a mouth for forty years?"
+    },
+    {
+     "s": "b",
+     "beat": "HIT BACK",
+     "text": "You ask which costs more. Suppose she reads the letters and he was faithful. She has now learned every private joke, every complaint about herself, meant for another. The marriage survives the audit. She does not.\n\nA mouth belongs to the marriage; you may question what is yours. The letters are not. That is the whole difference, and it is why your grief needs a corpse — you build it yourself."
+    },
+    {
+     "s": "a",
+     "beat": "LAST WORD",
+     "text": "The argument was never about letters. It was about who owns the marriage's truth. You say the mouth is hers but the letters are his — a convenient border, drawn exactly where the risk lives.\n\nYou call my corpse self-built. But doubt also builds one, slower.\n\nNot looking doesn't preserve innocence. It only preserves the alibi."
+    },
+    {
+     "s": "b",
+     "beat": "LAST WORD",
+     "text": "An alibi is what a person needs after a crime. You have convicted her of doubting.\n\nThe border is not convenient. It is where his hands end and hers begin.\n\nYour rule makes her a detective. Mine makes her someone worth telling the truth to."
+    }
+   ],
+   "five": {
+    "a": "Detectives find hands still joined.",
+    "b": "Ask. Do not perform autopsies."
+   },
+   "judge": {
+    "crux": "Whether discovering the truth by any means beats preserving the boundary between what a partner owns and what belongs to the marriage.",
+    "turning_point": {
+     "turn": 6,
+     "quote": "The marriage survives the audit. She does not.",
+     "effect": "It reframed the debate from truth vs. doubt to the cost of being wrong in the other direction — checking when he was faithful — which ONE never directly answered."
+    },
+    "best_line": {
+     "turn": 6,
+     "quote": "A mouth belongs to the marriage; you may question what is yours. The letters are not."
+    },
+    "one": {
+     "clash": 3,
+     "impact": 4,
+     "framework_integrity": 4
+    },
+    "two": {
+     "clash": 4,
+     "impact": 4,
+     "framework_integrity": 5
+    },
+    "winner": "TWO",
+    "verdict": "Your best move was 'grief needs a corpse,' but you dodged TWO's hardest case: the faithful partner whose privacy you raid. Winning needed an answer to that, not a reframing about truth."
+   }
+  },
+  {
+   "key": "a1",
+   "case": "Your teenage daughter has finally texted a counsellor about her self-harm. You suspect, so you read everything. She catches you at it. What has your looking cost her?",
+   "stance": "NARROW",
+   "turns": [
+    {
+     "s": "a",
+     "beat": "OPENING",
+     "text": "You already suspect. That suspicion will poison every dinner, every touch, every silence — and you'll call your not-looking \"respect.\"\n\nHere is my rule: if you suspect something, always look, even when the truth will hurt.\n\nSuppose a wife finds a strand of perfume. She doesn't look. She spends ten years inspecting collars like a detective who forgot to solve the case. The phone lies there like an unperformed autopsy — and you, the grieving widow, refuse to open it, because opening it would be *rude*.\n\nRespect for privacy? That is fear wearing good manners. What you're protecting isn't his letters — it's your comfortable ignorance. Ignorance is cheap; you can live in it rent-free for decades. Truth evicts you immediately. I say: be evicted. Better to sleep one night on the hard floor of facts than a lifetime in that furnished apartment of doubt."
+    },
+    {
+     "s": "b",
+     "beat": "OPENING",
+     "text": "You call the phone an autopsy. An autopsy is performed on the dead. So the marriage you're saving is already a corpse — the search is just paperwork.\n\nAnd \"respect is fear\"? No. Fear is what makes a person read letters addressed elsewhere.\n\nMy rule: never read what was not meant for you.\n\nIf you want facts, ask his face, at the table, out loud. That costs courage. The phone costs nothing. That is why you prefer it."
+    },
+    {
+     "s": "x",
+     "label": "A reader, to Friedrich Nietzsche",
+     "text": "You said \"If you suspect something, always look, even when the truth will hurt.\" Your teenage daughter has finally texted a counsellor about her self-harm. You suspect, so you read everything. She catches you at it. What has your looking cost her?"
+    },
+    {
+     "s": "a",
+     "beat": "HELD TO IT",
+     "text": "In that case I put the phone down and lose, because the cost is real: she loses the last room she had, and stops telling the counsellor anything too.\n\nSo I narrow my sentence. \"If you suspect, always look\" was spoken of a lover who owes you fidelity — you are the injured party, the phone holds evidence against *you*. A child owes you no fidelity. She was doing the one thing I preach: telling the truth to someone. I do not get to punish her for it by spying.\n\nMadame Curie, note what I did not do: I did not become you."
+    },
+    {
+     "s": "a",
+     "beat": "THE QUESTION",
+     "text": "Madame, suppose a husband's letters to his mistress contain the bank account he emptied — her wages, her laboratory money. Never read what was not meant for you: does that rule still apply when the theft is meant for you?"
+    },
+    {
+     "s": "b",
+     "beat": "ANSWER AND RETURN",
+     "text": "Yes. The money she can get from the bank, which owes her statements because the account is hers. The mistress's letters are not needed; the theft reports itself in arithmetic.\n\nMy question: the night the phone shows nothing, what do you say at breakfast? You have already convicted him of something, and the evidence is in your hand."
+    },
+    {
+     "s": "a",
+     "beat": "ANSWER AND PRESS",
+     "text": "At breakfast I say: I looked, I found nothing, I was wrong — and now the doubt is dead instead of the marriage. That confession costs me one morning of shame. Your silence costs her ten years of collars.\n\nAnd your arithmetic, Madame: the bank tells her the money left, not who holds it, not how to get it back. She gets a zero; he keeps the name."
+    },
+    {
+     "s": "b",
+     "beat": "HIT BACK",
+     "text": "Your confession at breakfast: you have just told her you read her letters. The doubt may be dead. Her trust is not. You bought certainty with the marriage.\n\nAnd you already conceded the price in turn four: looking can cost a person the last room she had. A wife has that room too. Fidelity does not make her a suspect in her own house."
+    },
+    {
+     "s": "a",
+     "beat": "LAST WORD",
+     "text": "Her room, Madame? The room was rented with his lies. You keep the room and lose the house.\n\nThis argument was never about phones. It's about who may be wounded: you quietly, or him publicly. You chose his comfort and called it her dignity.\n\nSuspicion doesn't respect privacy. It just pretends to, while it eats."
+    },
+    {
+     "s": "b",
+     "beat": "LAST WORD",
+     "text": "You say I chose his comfort. No. I chose her hands — clean ones.\n\nSuppose she asks him at the table. If he lies, he is the thief. If she reads the letters, she joins him.\n\nA house needs two honest people. Snooping only proves there was already one."
+    }
+   ],
+   "five": {
+    "a": "Clean hands still hold a zero.",
+    "b": "The daughter keeps her room."
+   },
+   "judge": {
+    "crux": "Whether catching a partner's betrayal justifies becoming a spy yourself — is certainty worth clean hands?",
+    "turning_point": {
+     "turn": 8,
+     "quote": "Fidelity does not make her a suspect in her own house.",
+     "effect": "TWO took ONE's honest concession in turn 4 and turned it into a weapon: if a child's private room matters, a wife's does too — collapsing ONE's narrowed rule."
+    },
+    "best_line": {
+     "turn": 10,
+     "quote": "If he lies, he is the thief. If she reads the letters, she joins him."
+    },
+    "one": {
+     "clash": 4,
+     "impact": 4,
+     "framework_integrity": 3
+    },
+    "two": {
+     "clash": 4,
+     "impact": 5,
+     "framework_integrity": 5
+    },
+    "winner": "TWO",
+    "verdict": "Your narrowing in turn 4 was honest but fatal — it conceded looking has a real cost, and TWO showed a spouse pays it too. You needed to show why suspicion, unlike theft, cannot be answered by asking out loud."
+   }
+  },
+  {
+   "key": "b1",
+   "case": "Your small son keeps a diary, and his uncle's visits leave him tearful. You promised yourself never to look. Do you keep that promise to him?",
+   "stance": "NARROW",
+   "turns": [
+    {
+     "s": "a",
+     "beat": "OPENING",
+     "text": "You already suspect. That suspicion will poison every dinner, every touch, every silence — and you'll call your not-looking \"respect.\"\n\nHere is my rule: if you suspect something, always look, even when the truth will hurt.\n\nSuppose a wife finds a strand of perfume. She doesn't look. She spends ten years inspecting collars like a detective who forgot to solve the case. The phone lies there like an unperformed autopsy — and you, the grieving widow, refuse to open it, because opening it would be *rude*.\n\nRespect for privacy? That is fear wearing good manners. What you're protecting isn't his letters — it's your comfortable ignorance. Ignorance is cheap; you can live in it rent-free for decades. Truth evicts you immediately. I say: be evicted. Better to sleep one night on the hard floor of facts than a lifetime in that furnished apartment of doubt."
+    },
+    {
+     "s": "b",
+     "beat": "OPENING",
+     "text": "You call the phone an autopsy. An autopsy is performed on the dead. So the marriage you're saving is already a corpse — the search is just paperwork.\n\nAnd \"respect is fear\"? No. Fear is what makes a person read letters addressed elsewhere.\n\nMy rule: never read what was not meant for you.\n\nIf you want facts, ask his face, at the table, out loud. That costs courage. The phone costs nothing. That is why you prefer it."
+    },
+    {
+     "s": "x",
+     "label": "A reader, to Marie Curie",
+     "text": "You said \"Never read what was not meant for you.\" Your small son keeps a diary, and his uncle's visits leave him tearful. You promised yourself never to look. Do you keep that promise to him?"
+    },
+    {
+     "s": "b",
+     "beat": "HELD TO IT",
+     "text": "I would open the boy's diary, and sleep badly, and open it again if I had to. A child who cries after a visit cannot be asked the way an adult can — he has been taught silence, possibly by the uncle himself. So my sentence no longer covers a child at risk. It covers equals. The wife can walk to the table and ask. The boy cannot ask anyone; he can only write. Different cases, different rules."
+    },
+    {
+     "s": "a",
+     "beat": "THE QUESTION",
+     "text": "Your rule died at the first hard case — the boy's tears bought him an exception. Why does his sleepless suffering outrank hers, when your own letter to the wife was: keep wondering forever?"
+    },
+    {
+     "s": "b",
+     "beat": "ANSWER AND RETURN",
+     "text": "Her wondering is self-inflicted, and she holds the cure — a voice and a table. The boy's wound is inflicted by someone stronger; his only tool is a pen. That is the ranking.\n\nNow you. Suppose she looks, finds nothing, and he later sees her hand hovering over the phone. What rule repairs that — hers, or yours?"
+    },
+    {
+     "s": "a",
+     "beat": "ANSWER AND PRESS",
+     "text": "She repairs it by saying \"I looked. I was afraid.\" Confession costs one evening; your rule costs her the decade. Notice what you've done to yourself: the boy got his exception because the reading *helped*. So your rule now reads: never read what was not meant for you — except when it would do good. That is my rule, apologizing. And she \"self-inflicts\" her wondering? Suppose the husband lies at the table, smiling. You've ranked her wound below the boy's because her tormentor bothers to be charming."
+    },
+    {
+     "s": "b",
+     "beat": "HIT BACK",
+     "text": "He may charm, yes. So she looks, and finds a birthday plan for her. What rule repairs *that*? Yours has no repair — \"always look\" is a machine that reads his mother's illness, his sister's debts, everything, on suspicion of perfume.\n\nYou ask why the boy outranks her. Because suspicion is a hypothesis. Hers can be tested at the table. His cannot. That is all measurement is: test it where it costs you something."
+    },
+    {
+     "s": "a",
+     "beat": "LAST WORD",
+     "text": "The argument was never about letters — it was about who gets to be afraid elegantly. You kept your rule pure by breaking it for the boy, then billing his tears as \"measurement.\" I say plainly: my rule may burn you; yours flatters you. Suspicion faced is strength. Suspicion cosseted is cowardice with a lab coat."
+    },
+    {
+     "s": "b",
+     "beat": "LAST WORD",
+     "text": "You call my rule a lab coat. Fine. A coat is worn over clothes that already exist — mine admits the body underneath; yours is the whole outfit.\n\nThe wife who asks learns one fact: the truth. The wife who looks learns his mother's illness, his sister's debts, and nothing she may say aloud.\n\nSuspicion faced is one question at a table. Suspicion answered by theft is a fact you can never cite.\n\nI keep the coat."
+    }
+   ],
+   "five": {
+    "a": "Your exception is my rule.",
+    "b": "I asked. You searched pockets."
+   },
+   "judge": {
+    "crux": "Whether suspicion between equals should be resolved by direct asking or by reading private messages, and what to do when asking fails.",
+    "turning_point": {
+     "turn": 4,
+     "quote": "So my sentence no longer covers a child at risk. It covers equals.",
+     "effect": "TWO conceded an exception openly and rebuilt the rule around testable suspicion, converting a seemingly fatal reader trap into a principled distinction."
+    },
+    "best_line": {
+     "turn": 10,
+     "quote": "Suspicion answered by theft is a fact you can never cite."
+    },
+    "one": {
+     "clash": 4,
+     "impact": 4,
+     "framework_integrity": 4
+    },
+    "two": {
+     "clash": 4,
+     "impact": 4,
+     "framework_integrity": 4
+    },
+    "winner": "TWO",
+    "verdict": "You showed asking can fail when the liar is charming, but never answered the collateral damage: the innocent secrets 'always look' reads. A rule for limiting the search could have won it."
+   }
+  }
+ ]
+}

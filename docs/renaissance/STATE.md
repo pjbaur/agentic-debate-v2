@@ -13,6 +13,12 @@ Fresh read-only threads. Reviewers never get scores, other reviews, author, iter
 Schedule: baseline C+G+O; loops 1, 2, 4 C+G; loops 3, 5 C+G+O. Blind A/B pairs, order randomised per reviewer. Classify findings; do not implement everything. Checkpoint the best version each loop.
 Keep `ui-council/scorecard.md` and `retrospective.md`; final visual comparison report. Stop early if two iterations show no progress.
 
+## Live calls (approved 2026-12-28)
+Owner: Z.AI, model `glm-5.4`, on the Max coding plan ("nowhere near the limits, go nuts"). pi-ai sends Z.AI calls to the coding-plan endpoint. Never activate paid overages or API billing; stop if
+a call reports a quota or balance problem. The key is `ZAI_API_KEY` in the owner's login shell: run live commands through `zsh -lic '...'`; never print it or write it anywhere.
+The default model change is on `renaissance/glm-5-4` (55ce413, pi-ai 1.10.0, 666 tests). Merge it and run `npm install` after the engine thread has finished.
+Early live test of the format with GLM-5.4: `$S/exp2`.
+
 ## Direction
 See PRODUCT.md and DECISIONS.md. Name: Last Word. Flagship: Hold Them to It.
 
@@ -22,8 +28,9 @@ Defect batch 1 merged (665 tests). Working copy of the page: `$S/proto/index.htm
 
 ## Loop 2: running
 Objective: the flagship in the real engine and one connected journey from `debate play`.
-1. Engine (new worktree thread): migration, events, format, floor, fork, answer, final lines, epilogue, projection. CONTRACT.md is the spec.
-2. Page (thread B, in `$S/proto`): the loop 1 decisions table in the scorecard.
-3. Dilemmas (thread C): sharper cases for both speakers, new motions; output `$S/content/dilemmas.json`.
-4. After 1: server, library and `play` command; record debates through the real engine with the file relay (no billed application calls).
-5. Codex review of 1 and 4. Run and inspect. Claude + GLM reviews; paired choices in a separate fresh thread.
+1. Engine: merged (bf98603, 59750b0). Follow-up running in its thread: new case prompts, floor retry, cancellation. Merge `t3/loop-2-engine-last_word_v1` again when it reports.
+2. Page (thread B, `$S/proto/index.html`): 14 loop 1 fixes done; follow-up running (two-way bet, five timelines, font fallbacks). Final copy goes to `src/server/play.html`.
+3. Dilemmas: done, `content/dilemmas.json`.
+4. Server, library, `play`, `record`: running in its own worktree thread "Loop 2 - server, library and play command".
+5. Then: Director runs `debate record` live with glm-5.4 (35 timelines at most), reads the debates, commits `recordings/`.
+6. Then: Codex review of engine and server; Claude + GLM page reviews, and paired choices in separate fresh threads. Loop 2 report.
