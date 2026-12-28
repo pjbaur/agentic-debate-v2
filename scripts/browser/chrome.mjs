@@ -25,7 +25,7 @@ export async function launch(outdir) {
     type: text => s('Input.insertText', { text }),
     key: async (key, code = key, vk = 0) => { for (const type of ['keyDown', 'keyUp']) await s('Input.dispatchKeyEvent', { type, key, code, windowsVirtualKeyCode: vk, ...(key === 'Enter' && type === 'keyDown' ? { text: '\r' } : {}) }); } };
   const shot = async (name, full = false) => { const r = await s('Page.captureScreenshot', { format: 'png', captureBeyondViewport: full }); fs.writeFileSync(path.join(outdir, name + '.png'), Buffer.from(r.data, 'base64')); };
-  return { page, shot, sleep, close: async () => { const gone = new Promise(r => chrome.once('exit', r)); chrome.kill(); await gone; try { fs.rmSync(prof, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch { /* temp profile: the OS clears it */ } } };
+  return { page, shot, sleep, close: async () => { if (chrome.exitCode === null && chrome.signalCode === null) { const gone = new Promise(r => chrome.once('exit', r)); chrome.kill(); await Promise.race([gone, sleep(5000)]); } chrome.stderr.destroy(); sock.close(); try { fs.rmSync(prof, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch { /* temp profile: the OS clears it */ } } };
 }
 if (import.meta.filename === path.resolve(process.argv[1] ?? '')) {
   const steps = (await import(pathToFileURL(path.resolve(process.argv[2])).href)).default;
