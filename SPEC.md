@@ -74,6 +74,7 @@ The judge sees the accepted-turn transcript; debaters see that plus each moderat
 curveball question (Phase 8c) — `Moderator (question for <speaker>): <question>` in
 sequence. Rejected attempts, the RFD, internal state, and each curveball **rationale**
 are excluded: `buildJudgeContext` reads `turn_accepted`; `buildDebaterContext` adds `curveball_injected` (hard rule).
+In a `last_word_v1` debate a visitor's challenge and its answer were said in the room, so both views carry them; §22 lists what neither may see.
 Genre hints (§16/§20) and persona memory (§21) are engine-injected **system**-prompt extensions (via `composeSystem`) — never the transcript or judge context, so a debater may see one more labeled block about its own past while the judge sees nothing new.
 
 ## 6. Protocol
@@ -82,7 +83,7 @@ State machine: `pending → running → { completed | failed | aborted }`. Termi
 states are terminal. Per round: `round_started`, then each debater turn, then
 `round_completed`. A turn retries up to `max_retries_per_turn`; each failed
 attempt is a `turn_rejected` with a typed `rejection_reason_code`
-(`empty_output` | `length_exceeded` | `timeout`); a reply the provider cut off at its output limit counts as `length_exceeded`, and a provider `error`/`aborted` stop is thrown, never read as speech. Attempts 2 and later tell the debater why the last one was not accepted (never its text); first attempts carry nothing extra. If a turn exhausts its
+(`empty_output` | `length_exceeded` | `timeout`, and `unparseable_stance` in §22); a reply the provider cut off at its output limit counts as `length_exceeded`, and a provider `error`/`aborted` stop is thrown, never read as speech. Attempts 2 and later tell the debater why the last one was not accepted (never its text); first attempts carry nothing extra. If a turn exhausts its
 attempts, the debate emits `debate_aborted` and stops. After the rounds, if
 `judge_enabled`, the judge phase runs (one judge, or a panel — §18); a parseable
 valid RFD is `final_result_recorded`, an unparseable/invalid one is
@@ -100,7 +101,7 @@ from the position implied by the stream. `completed` debates are not resumable.
 
 `debate_started`, `round_started`, `turn_accepted`, `turn_rejected`,
 `round_completed`, `final_result_recorded`, `judge_evaluation_failed`,
-`debate_completed`, `debate_failed`, `debate_aborted`, `debate_resumed`. Each
+`debate_completed`, `debate_failed`, `debate_aborted`, `debate_resumed`, plus those added in §17–§19 and §22. Each
 has a TypeBox schema (`src/events/schemas/`); payload types derive from the
 schemas via `Static<>`. `validateEvent` dispatches on `event_type` and
 validates the payload; an invalid event never reaches the store.
@@ -111,7 +112,7 @@ See `SCHEMA.md` (generated) for payload shapes.
 
 ## 8. Storage
 
-SQLite (better-sqlite3). `transact(fn)` is the only way to write; `appendEvent` and `setState` demand a transaction handle, so a non-atomic write is unrepresentable. `appendEvent` takes a branded `ValidatedEvent` and asserts registry membership at the boundary, so an unvalidated payload cannot be persisted. `sequence_number` is assigned inside the transaction (one writer, no gaps). CHECK constraints are generated from the enum unions. A `PRAGMA user_version` fingerprint rejects a database created against a different schema.
+SQLite (better-sqlite3). `transact(fn)` is the only way to write; `appendEvent` and `setState` demand a transaction handle, so a non-atomic write is unrepresentable. `appendEvent` takes a branded `ValidatedEvent` and asserts registry membership at the boundary, so an unvalidated payload cannot be persisted. `sequence_number` is assigned inside the transaction (one writer, no gaps). CHECK constraints are generated from the enum unions. A run appends at the position it last saw; if the stream has moved (a second driver), the append is refused with `StreamMovedError` and nothing is written. `PRAGMA user_version` holds a fingerprint of the schema: a database with a known older one is backed up to `<path>.bak-<version>` and rebuilt in one transaction with every row preserved (`src/store/migrate.ts`); an unknown one is rejected.
 
 ## 9. Scoring
 
@@ -146,28 +147,11 @@ Streaming UI — landed (Phases 10a/10b/10c). The streaming completion primitive
 
 ## 13. Retention (post-gate, now built)
 
-Whole-stream prune is the one sanctioned exception to stream immutability (§1): an
-operator runs `debate prune` (`--max-age-ms` / `--max-count`, `--dry-run`); the
-engine never prunes during a debate's own lifecycle. A debate row and every one of
-its events are deleted together in one `transact` (the same `Tx`-branded handle as
-`appendEvent`/`setState`) — whole-stream only, so no partial delete is
-representable and a survivor keeps contiguous sequence numbers. Operator policy,
-NOT a `ConfigSnapshot` field; a pruned stream is gone (audit is the CLI's plan),
-and there is no `debate_pruned` event / enum / schema / `user_version` change.
+Whole-stream prune is the one sanctioned exception to stream immutability (§1): an operator runs `debate prune` (`--max-age-ms` / `--max-count`, `--dry-run`); the engine never prunes. A debate row and all its events go in one `transact`, so no partial delete is representable and a survivor keeps contiguous sequence numbers. Operator policy, NOT a `ConfigSnapshot` field; no `debate_pruned` event (audit is the CLI's plan).
 
 ## 14. Redaction (post-gate, now built)
 
-A read-time masking layer over the **export** and the **obs trace** — the two
-surfaces where free text leaves the trust boundary. An operator supplies a
-`RedactionPolicy` (ordered patterns; literal default, regex opt-in) via `debate
-export --redact-file <path>` (and `--redact-file` beside `--trace`). No mutation:
-masking builds a *copy*, the stored stream is byte-identical and no write path is
-touched; off by default (no `--redact-file` = the pre-redaction output). Payload
-strings only — structural fields (`debate_id`/`sequence_number`/`event_type`/
-`actor_type`/`actor_id`/`created_at`) are identifiers, not content, and stay
-intact. Operator policy, NOT a `ConfigSnapshot` field; no event / enum / schema /
-`user_version` change; the obs trace is metadata only, so masking its `topic` is
-the sole leak surface.
+A read-time masking layer over the **export** and the **obs trace** — the two surfaces where free text leaves the trust boundary. An operator supplies a `RedactionPolicy` (ordered patterns; literal default, regex opt-in) via `debate export --redact-file <path>` (and `--redact-file` beside `--trace`). Masking builds a *copy*: the stored stream is byte-identical, no write path is touched, and without the flag the output is unredacted. Payload strings only; structural fields (`debate_id`/`sequence_number`/`event_type`/`actor_type`/`actor_id`/`created_at`) stay intact. The trace is metadata only, so its `topic` is the sole leak surface. Operator policy, NOT a `ConfigSnapshot` field.
 
 ## 15. Stats / rollups (post-gate, now built)
 
@@ -196,3 +180,12 @@ Reverses the single-genre dispatch: a debate's two debaters may run under differ
 ## 21. Persona memory (post-gate wave 2 — Phase C)
 
 Reverses "a debater has no cross-debate memory": `persona_memory_enabled` (default off) appends a labeled digest of a persona's OWN prior debates — topic, genre, which side, and outcome (won/lost/drew by the §9 KPI-sum winner rule; mechanical, no LLM synthesis) — to that debater's **system** prompt only, after the genre/flag parts (§16 order). It is resolved read-time at CLI start from the store (`buildPersonaDigest`, bounded to the 3 most-recent adjudicated debates matching `personas.<role>.slug`; `null` when none — own-history-only, never the opponent's or the judge's history) and snapshotted into the new **required-nullable** `debate_started.persona_memory` (`{debater_a,debater_b}|null`), so a later debate cannot change a past or resumed one; both reopeners (`resume`, `rejudge`) re-apply the snapshot rather than re-querying. The engine hot path never reads across debates. The digest rides `composeSystem`, never the transcript or judge context (§5 unchanged — the judge sees nothing new), so a default run stores `persona_memory: null` and is byte-identical off. Config + payload only: the `persona_memory_enabled` boolean (the one wave-2 config-field add → config meta-test) + the nullable payload add — no new event/enum/`SCHEMA_DDL`/`user_version`.
+
+## 22. Format `last_word_v1`
+
+An opt-in shape for a debate, snapshotted into the OPTIONAL `debate_started.format` (`{id, sides:{label,stance}, cards}`; the key is omitted for a classic debate, whose prompts and payloads stay byte-identical). It needs `max_rounds: 4`, `judge_count: 1` and the moderator flags off, else it is refused before any call. Its texts are versioned constants in `src/format/lastWord.ts`; `docs/renaissance/CONTRACT.md` has the full contract.
+
+- **Flow:** openings → `floor_prepared` (moderator role: one verbatim sentence per speaker and two awkward cases; a confused reply is an empty floor) → rounds 2–4, one task per turn → one sealed five-word `final_line_recorded` per speaker (one retry, then taken as it is) → judge. A speech over 1.5x its word target is `length_exceeded`, except on the last attempt. With the runtime param `stopAtFloor` a run returns `awaiting: 'move'` at the floor; resuming without it is a pass.
+- **Challenge:** `forkWithChallenge` copies the start and round 1 (accepted turns only) into a new stream and appends `debate_forked` and `challenge_raised` (actor `audience`) in one transaction; the parent is never written. The fork first runs `challenge_answered`: an ordinary turn whose first line must be a stance marker (`stand` | `narrow` | `withdraw`). A fork counts only its own usage; stats and persona memory ignore forks.
+- **Verdict:** `final_result_recorded.epilogue` holds the judge's words; a quote that is not verbatim is null, never a failed verdict. The §9 winner rule stands; the named winner only breaks a tie. A named winner that contradicts the scores is asked about once, then the scores decide and `to_the_loser` is null.
+- **Visibility:** no debater or judge sees a stance marker, the floor, a sealed line or an epilogue; an opponent's instruction and card stay private; the judge knows the speakers as ONE and TWO. `projectPublic` / `projectLibrary` (`src/format/projection.ts`) are the only viewer output.
