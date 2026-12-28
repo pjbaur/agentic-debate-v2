@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { openStore } from '@/store/sqlite.js';
 import { CannedLlm, type CannedScript } from '@/llm/canned.js';
@@ -14,6 +14,15 @@ import { P, RFD } from '../acceptance/_helpers.js';
  * was BEFORE the format existed; never regenerate it to make this test pass.
  */
 const GOLDEN = fileURLToPath(new URL('./classic-golden.json', import.meta.url));
+
+/** Spelled out, so that a changed default does not look like a changed engine. */
+const MODEL = 'zai/glm-5.1';
+const BASE: RawConfig = {
+  max_retries_per_turn: 2, turn_timeout_ms: 60_000, max_turn_length: 4_000, judge_enabled: true, judge_count: 1,
+  moderator_enabled: false, question_round_enabled: false, genre_hints_enabled: false, strict_core_text_only: false,
+  apply_modern_context: false, persona_memory_enabled: false,
+  model: { debater_a: MODEL, debater_b: MODEL, judge: MODEL, moderator: MODEL },
+};
 
 const usage = { input_tokens: 3, output_tokens: 2, cost: 0.5 };
 const T = (text: string) => ({ text, usage });
@@ -54,7 +63,7 @@ async function record(name: string): Promise<{ calls: string[]; events: string[]
   const store = openStore(':memory:');
   const port = new CannedLlm(script);
   await runDebate({
-    store, port, debateId: name, topic: 'Is it?', genre: 'philosophy', config: validateConfig(raw),
+    store, port, debateId: name, topic: 'Is it?', genre: 'philosophy', config: validateConfig({ ...BASE, ...raw }),
     personas: { debater_a: P('Socrates'), debater_b: P('Nietzsche') },
     judgePrompt: { path: 'prompts/philosophy/judge.md', body: 'You are the judge.' }, ...over,
   });
@@ -64,14 +73,6 @@ async function record(name: string): Promise<{ calls: string[]; events: string[]
 }
 
 describe('a debate without `format`', () => {
-  if (!existsSync(GOLDEN)) {
-    it('records', async () => {
-      const out: Record<string, unknown> = {};
-      for (const name of Object.keys(SCENARIOS)) out[name] = await record(name);
-      writeFileSync(GOLDEN, `${JSON.stringify(out, null, 1)}\n`);
-    });
-    return;
-  }
   const golden = JSON.parse(readFileSync(GOLDEN, 'utf-8')) as Record<string, unknown>;
   it.each(Object.keys(SCENARIOS))('is byte-identical to the pre-format engine: %s', async (name) => {
     expect(await record(name)).toEqual(golden[name]);

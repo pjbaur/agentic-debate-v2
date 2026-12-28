@@ -26,7 +26,7 @@ import { cac } from 'cac';
 import { validateConfig } from './config/validate.js';
 import type { ModelConfig, RawConfig } from './config/defaults.js';
 import { parseDebatePreset, type DebatePreset } from './config/preset.js';
-import type { ConfigSnapshot, DebateStartedPayload, PersonaSnapshot } from './events/types.js';
+import type { ConfigSnapshot, DebateForkedPayload, DebateStartedPayload, PersonaSnapshot } from './events/types.js';
 import { loadPersona } from './personas/loader.js';
 import { runDebate, resumeDebate, rejudgeDebate } from './protocol/engine.js';
 import { currentAttempt } from './protocol/resume.js';
@@ -407,6 +407,7 @@ export function formatReplay(r: DebateReplay): string {
     '',
     '--- transcript ---',
     r.transcript.length > 0 ? r.transcript : '(no accepted turns)',
+    ...(r.final_lines ? ['', '--- sealed last lines ---', ...r.final_lines.map((l) => `${l.name}: ${l.text}`)] : []),
     '',
     '--- result ---',
   ];
@@ -418,6 +419,10 @@ export function formatReplay(r: DebateReplay): string {
     lines.push(formatKpis('debater_a', r.result.rfd.debater_a));
     lines.push(formatKpis('debater_b', r.result.rfd.debater_b));
     lines.push(`  rationale: ${r.result.rfd.rationale}`);
+    const e = r.result.epilogue;
+    if (e?.turning_point) lines.push(`  turning point: "${e.turning_point.quote}" (${e.turning_point.effect})`);
+    if (e?.best_line) lines.push(`  best line: "${e.best_line.quote}"`);
+    if (e?.to_the_loser) lines.push(`  to the loser: ${e.to_the_loser}`);
   } else if (r.result.kind === 'judge_failed') {
     lines.push(`judge evaluation failed (${r.result.error_kind}): ${r.result.error_message}`);
   } else {
@@ -460,6 +465,7 @@ export function runList(dbPath: string): string {
       const { state, topic, winner } = computeDebateStats(events);
       const started = events.find((e) => e.event_type === 'debate_started')!;
       const { personas } = started.payload as DebateStartedPayload;
+      const fork = events.find((e) => e.event_type === 'debate_forked');
       const won = winner === null ? '-' : winner === 'draw' ? 'draw' : personas[winner].name;
       return [
         row.id,
@@ -467,7 +473,7 @@ export function runList(dbPath: string): string {
         state,
         `${personas.debater_a.name} vs ${personas.debater_b.name}`,
         `winner: ${won}`,
-        topic.replace(/\s+/g, ' '),
+        topic.replace(/\s+/g, ' ') + (fork ? ` (challenge to ${(fork.payload as DebateForkedPayload).parent_id})` : ''),
       ].join('\t');
     });
     return lines.length > 0 ? lines.join('\n') : empty;
