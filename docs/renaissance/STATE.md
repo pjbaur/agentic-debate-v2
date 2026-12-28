@@ -13,10 +13,11 @@ Fresh read-only threads. Reviewers never get scores, other reviews, author, iter
 Schedule: baseline C+G+O; loops 1, 2, 4 C+G; loops 3, 5 C+G+O. Blind A/B pairs, order randomised per reviewer. Classify findings; do not implement everything. Checkpoint the best version each loop.
 Keep `ui-council/scorecard.md` and `retrospective.md`; final visual comparison report. Stop early if two iterations show no progress.
 
-## Live calls
-The owner said yes to a few real model calls to verify live debates, but named Z.AI with `glm-5.4` (2026-12-28). No spending limit confirmed yet; $1 was suggested. Make none until the limit is confirmed.
-The default model change is on `renaissance/glm-5-4` (needs pi-ai 1.10.0; 666 tests pass). Merge it and run `npm install` after the engine thread has finished, because its checkout may share node_modules.
-They are for loop 4 or 5 verification only, never for generating the library.
+## Live calls (approved 2026-12-28)
+Owner: Z.AI, model `glm-5.4`, on the Max coding plan ("nowhere near the limits, go nuts"). pi-ai sends Z.AI calls to the coding-plan endpoint. Never activate paid overages or API billing; stop if
+a call reports a quota or balance problem. The key is `ZAI_API_KEY` in the owner's login shell: run live commands through `zsh -lic '...'`; never print it or write it anywhere.
+The default model change is on `renaissance/glm-5-4` (55ce413, pi-ai 1.10.0, 666 tests). Merge it and run `npm install` after the engine thread has finished.
+Early live test of the format with GLM-5.4: `$S/exp2`.
 
 ## Direction
 See PRODUCT.md and DECISIONS.md. Name: Last Word. Flagship: Hold Them to It.
