@@ -161,3 +161,7 @@ Open: some motions are lopsided, so asking a different question changes the argu
 property of the motion, and the page says only what happened. Knowledge of later events still slips through at times,
 and speakers invent details of their own lives; the page says that these are not real quotations.
 
+A reviewer then noticed that every question in the novel and last-slice dilemmas ended with "narrowed", so one bet always
+won. Both were recorded twice more (20 timelines, 253 calls) and one recording of each was chosen, by reading, for its
+examples and for having both outcomes. Across the shipped library the thinkers now stand by the rule 16 times and give
+ground 16 times. In four of the nine dilemmas one side still wins every time (slice, matchmaker, parents, recline).
