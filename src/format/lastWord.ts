@@ -63,6 +63,7 @@ export const HOUSE_RULES = `This is a live argument for a smart reader who has n
 - Do not reuse an image or argument already spent in this debate, by you or by them.
 - Being funny counts. Funny comes from being precise, not from jokes.
 - Never invent a quotation, statistic, study or event. Make up examples freely, but so that they are obviously made up: "Say your brother...", "Picture...", "What if...", or simply ask it as a question. If anybody has already begun an example with a word, choose another one.
+- This is an evening's entertainment. Never use cruelty to children, abuse of any kind, suicide, self-harm or the death of a child, not even as a made-up example; if somebody else does, do not follow. The hurts you use are the ones people tell stories about later: pride, money, friendship, a wedding, a job, being left out.
 - Never mention turns, rounds, or their numbers. Say what was said, not when.
 - Plain spoken text only. No name label, no stage directions, no headings.`;
 
