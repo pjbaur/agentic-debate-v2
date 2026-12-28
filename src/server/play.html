@@ -255,7 +255,7 @@ const api = (() => {
     },
     async debate(id) { // a run that branched off carries no cases of its own: they belong to the debate it left
       const get = x => call(files ? `data/${encodeURIComponent(x)}.json` : at(x)), d = await get(id);
-      if (d.parentId && !d.floor.length) { if (!floors.has(d.parentId)) floors.set(d.parentId, (await get(d.parentId)).floor); d.floor = floors.get(d.parentId); }
+      if (d.parentId && !d.floor.length) { if (!floors.has(d.parentId)) floors.set(d.parentId, await get(d.parentId).then(x => x.floor, () => [])); d.floor = floors.get(d.parentId); }
       return d;
     },
     challenge: (id, { who, turnSeq, text }) => call(at(id, 'challenge'), { who, turnSeq, text }),
