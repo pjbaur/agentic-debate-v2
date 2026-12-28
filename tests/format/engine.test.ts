@@ -6,6 +6,7 @@ import { validateConfig } from '@/config/validate.js';
 import type { DebateCompletedPayload, FinalLineRecordedPayload, FinalResultRecordedPayload, FloorPreparedPayload, TurnRejectedPayload } from '@/events/types.js';
 import { LAST_WORD_ROUNDS } from '@/format/lastWord.js';
 import { SseFeed } from '@/obs/feed.js';
+import type { TraceEvent } from '@/obs/port.js';
 import { rejudgeDebate, resumeDebate, runDebate } from '@/protocol/engine.js';
 import { ForkError, forkWithChallenge } from '@/protocol/fork.js';
 import { deriveState } from '@/replay/reconstruct.js';
@@ -108,6 +109,27 @@ describe('last_word_v1 in the engine', () => {
       expect(prompt).toContain('- Socrates: You are A, a father.\n- Nietzsche: You are B, a bachelor.\n');
       expect(prompt).not.toContain('BLIND SPOT');
       expect(system).toContain('The two cases for one sentence must be of different kinds.');
+    });
+
+    it('asks once more, saying what was unusable, and combines the good halves', async () => {
+      const port = new StepLlm({ floor: [
+        JSON.stringify({ ...FLOOR, b: { quote: 'Never said.', cases: ['One?'] } }),
+        JSON.stringify({ a: { quote: 'Never said.', cases: FLOOR.a.cases }, b: FLOOR.b }),
+      ] });
+      await runDebate(params(store, port, { stopAtFloor: true }));
+      expect(port.steps).toEqual(['a:OPENING', 'b:OPENING', 'floor', 'floor']);
+      expect(port.calls[2]!.prompt).not.toContain('could not be used');
+      expect(port.calls[3]!.prompt).toContain('the quote of b was not copied word for word from what b said; b needs two cases');
+      const { options, usage } = payloadOf<FloorPreparedPayload>(store, 'root', 'floor_prepared');
+      expect(options.map((o) => o.role_key)).toEqual(['debater_a', 'debater_b']);
+      expect(usage).toEqual({ input_tokens: 20, output_tokens: 2, cost: 2 });
+    });
+
+    it('keeps the first half when the second reply is worse', async () => {
+      const port = new StepLlm({ floor: [JSON.stringify({ a: FLOOR.a }), 'no'] });
+      await runDebate(params(store, port, { stopAtFloor: true }));
+      expect(port.steps.filter((s) => s === 'floor')).toHaveLength(2);
+      expect(payloadOf<FloorPreparedPayload>(store, 'root', 'floor_prepared').options.map((o) => o.role_key)).toEqual(['debater_a']);
     });
 
     it('records an empty floor when the call is too slow', async () => {
@@ -394,6 +416,86 @@ describe('last_word_v1 in the engine', () => {
       expect((await resumeDebate({ store, port, debateId: id })).state).toBe('completed');
       expect(port.steps[0]).toBe(step);
     });
+  });
+});
+
+describe('cancellation', () => {
+  let store: SqliteStore;
+  beforeEach(() => { store = openStore(':memory:'); });
+  afterEach(() => store.close());
+  const never = () => new Promise<string>(() => {});
+  const STEPS = ['a:OPENING', 'floor', 'b:HELD TO IT', 'a:THE QUESTION', 'b:FIVE WORDS', 'judge'];
+
+  /** Run a debate that reaches `step`: a fork if that is the answer to a challenge. */
+  async function start(step: string, port: StepLlm, timeoutMs: number, signal?: AbortSignal) {
+    const config = validateConfig({ max_rounds: 4, turn_timeout_ms: timeoutMs });
+    if (step !== 'b:HELD TO IT') return { id: 'root', outcome: await runDebate(params(store, port, { config, signal })) };
+    await runDebate(params(store, new StepLlm(), { config, stopAtFloor: true }));
+    const turn = store.readStream('root').filter((e) => e.event_type === 'turn_accepted')[1]!;
+    forkWithChallenge(store, 'root', { role_key: 'debater_b', turn_seq: turn.sequence_number, quote: RULE_B, text: CASE }, 'fork');
+    return { id: 'fork', outcome: await resumeDebate({ store, port, debateId: 'fork', signal }) };
+  }
+
+  // A turn that never comes fails the debate, as before; the other steps go on.
+  it.each(STEPS)('aborts every call at %s that passes the deadline, and no other', async (step) => {
+    const port = new StepLlm({ [step]: never });
+    await start(step, port, 40);
+    expect(port.steps).toContain(step);
+    expect(port.signals.map((s) => s!.aborted)).toEqual(port.steps.map((s) => s === step));
+  });
+
+  it.each(STEPS)('stops at %s, records nothing, and resumes there', async (step) => {
+    const stop = new AbortController();
+    const id = step === 'b:HELD TO IT' ? 'fork' : 'root';
+    let before: StoredEvent[] = [];
+    const port = new StepLlm({ [step]: () => {
+      before = store.readStream(id);
+      setTimeout(() => stop.abort(), 5);
+      return never();
+    } });
+    expect((await start(step, port, 5_000, stop.signal)).outcome).toEqual({ debate_id: id, state: 'running', stopped: true });
+    expect(port.signals.map((s) => s!.aborted)).toEqual(port.steps.map((s) => s === step));
+    expect(store.readStream(id)).toEqual(before);
+    expect(store.readState(id)).toBe('running');
+    const rest = new StepLlm();
+    expect((await resumeDebate({ store, port: rest, debateId: id })).state).toBe('completed');
+    expect(rest.steps[0]).toBe(step);
+    expect(typesOf(store, id)).not.toContain('debate_resumed');
+  });
+
+  it('stops a streamed turn as well', async () => {
+    const stop = new AbortController();
+    const port = new StepLlm({ 'a:OPENING': () => { setTimeout(() => stop.abort(), 5); return never(); } });
+    expect((await runDebate(params(store, port, { signal: stop.signal, feed: new SseFeed(() => {}) }))).stopped).toBe(true);
+    expect(port.signals[0]!.aborted).toBe(true);
+  });
+
+  it('keeps a finished call and makes no further one', async () => {
+    const stop = new AbortController();
+    const port = new StepLlm();
+    const obs = { enabled: true, trace: (e: TraceEvent) => { if (e.kind === 'turn_accepted' && e.role_key === 'debater_b') stop.abort(); } };
+    expect((await runDebate(params(store, port, { signal: stop.signal, obs }))).stopped).toBe(true);
+    expect(port.steps).toEqual(['a:OPENING', 'b:OPENING']);
+    expect(port.signals.map((s) => s!.aborted)).toEqual([false, false]);
+    expect(typesOf(store, 'root').filter((t) => t === 'turn_accepted')).toHaveLength(2);
+  });
+
+  it('does not reopen a failed debate when it is already stopped', async () => {
+    await runDebate(params(store, new StepLlm({ floor: () => { throw new Error('down'); } }))).catch(() => {});
+    expect(store.readState('root')).toBe('failed');
+    const before = store.readStream('root');
+    const port = new StepLlm();
+    expect(await resumeDebate({ store, port, debateId: 'root', signal: AbortSignal.abort() })).toEqual({ debate_id: 'root', state: 'failed', stopped: true });
+    expect(port.calls).toEqual([]);
+    expect(store.readStream('root')).toEqual(before);
+  });
+
+  it('aborts late moderator and judge calls of a classic debate too', async () => {
+    const port = new StepLlm({ 'a:undefined': 'A', 'b:undefined': 'B', floor: never, judge: never });
+    const { format: _omit, ...classic } = params(store, port, { config: validateConfig({ max_rounds: 1, moderator_enabled: true, turn_timeout_ms: 40 }) });
+    await runDebate(classic);
+    expect(port.steps).toEqual(['a:undefined', 'floor', 'b:undefined', 'floor', 'judge']);
+    expect(port.signals.map((s) => s!.aborted)).toEqual([false, true, false, true, true]);
   });
 });
 
