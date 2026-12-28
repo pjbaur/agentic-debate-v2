@@ -28,8 +28,18 @@ describe('last_word_v1 helpers', () => {
     expect(findVerbatim(text, `"don't"`)).toBe('“don’t”');
     expect(findVerbatim(text, ' twice. ')).toBe('twice.');
     expect(findVerbatim(text, 'He says')).toBeNull();
-    expect(findVerbatim(text, 'he said')).toBeNull();
     expect(findVerbatim(text, '')).toBeNull();
+    expect(findVerbatim(text, '...')).toBeNull();
+  });
+
+  it('finds a sentence copied from the middle of another, but never different words', () => {
+    // Seen live: the capital cost a speaker their only question.
+    const text = 'Here is my rule: if you suspect, always look\u2014even when\n\nit hurts, my friend.';
+    expect(findVerbatim(text, 'If you suspect, always look \u2013 even when it hurts.')).toBe('if you suspect, always look\u2014even when\n\nit hurts');
+    expect(findVerbatim(text, 'If you suspect always look')).toBeNull();
+    expect(findVerbatim(text, 'always look even')).toBeNull();
+    expect(findVerbatim(text, 'my fri')).toBeNull();
+    expect(findVerbatim('Is it (a+b)? Yes.', 'is it (a+b)?')).toBe('Is it (a+b)?');
   });
 
   it('counts words, not dashes, and flattens whitespace', () => {

@@ -161,18 +161,22 @@ export function assertFormatConfig(config: ConfigSnapshot): void {
   if (issues.length > 0) throw new ConfigValidationError(issues);
 }
 
-/** Typographic quotes are one character each, so positions survive this. */
-const plainQuotes = (s: string): string => s.replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"');
-
 /**
  * The part of `text` that `quote` copies, exactly as `text` has it, or null.
- * Only the shape of quotation marks may differ: models often retype those.
+ * The words must be the same. Capitals, spacing, the shape of quotation marks and
+ * dashes, and the final stop may differ: models retype those when they copy a
+ * sentence from the middle of a longer one.
  */
 export function findVerbatim(text: string, quote: string): string | null {
-  const wanted = quote.trim();
-  if (wanted.length === 0) return null;
-  const at = plainQuotes(text).indexOf(plainQuotes(wanted));
-  return at === -1 ? null : text.slice(at, at + wanted.length);
+  const wanted = quote.trim().replace(/[.,;:\u2026]+$/, '');
+  if (!/[\p{L}\p{N}]/u.test(wanted)) return null;
+  const pattern = wanted
+    .replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')
+    .replace(/['\u2018\u2019]/g, "['\u2018\u2019]")
+    .replace(/["\u201c\u201d]/g, '["\u201c\u201d]')
+    .replace(/\s*[\u2013\u2014]\s*/g, '\\s*[\u2013\u2014]\\s*')
+    .replace(/\s+/g, '\\s+');
+  return new RegExp(`(?<![\\p{L}\\p{N}])${pattern}(?![\\p{L}\\p{N}])[.!?\u2026]?`, 'iu').exec(text)?.[0] ?? null;
 }
 
 /** Collapse all whitespace and control characters, so no text can pose as a new line of a prompt. */
