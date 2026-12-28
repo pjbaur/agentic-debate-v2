@@ -84,7 +84,7 @@ judged again under three changes, one reading each (glm-5.4, 114 calls):
 
 | What changed | First speaker wins | Second speaker wins | Mean score lead of the second speaker |
 |---|---|---|---|
-| Nothing (as recorded) | 8 | 30 | +1.7 |
+| Nothing (as recorded) | 8 | 30 | +1.6 |
 | Only the names ONE and TWO exchanged | 25 | 13 | -0.9 |
 | Only the order of the last two speeches exchanged | 20 | 18 | +0.4 |
 | The last two speeches removed | 12 | 26 | +1.3 |
