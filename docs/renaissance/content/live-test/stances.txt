@@ -1,0 +1,64 @@
+[phone Friedrich Nietzsche #1] "if you suspect something, always look, even when the truth will hurt."
+  ? You suspect your teenage son is in trouble, and his diary is in your hand. Do you read it?
+  = STAND | Yes — I read the diary. | And here is the ugly part: my rule makes me a spy on a child. Suppose he wrote of a girl, or of wanting to die. I read both, though I earned neither. Better a father who knows his son is drowning than one who honored the lock on the diary at the funeral. You want the rule to break where it costs most — that is precisely where I keep it.
+
+[phone Friedrich Nietzsche #2] "if you suspect something, always look, even when the truth will hurt."
+  ? You check your husband's phone and find plans for your surprise anniversary party. Do you keep pretending you never saw?
+  = STAND | I would confess the party the same evening and eat the spoiled surprise like a man. Yes — my rule costs you the anniversary party. That is the ugly price, and I pay it gladly, because the alternative is worse: a wife who saw nothing, smiling at her own party for twenty years, learning to act. The surprise party is a pleasant lie with balloons. I trade it for a face she needn't rehearse. Truth burns the wrapping; keep the gift.
+
+[phone Marie Curie #1] "never read what was not meant for you."
+  ? Your husband lies ill in hospital, too weak to read, and his doctor's letter arrives. Do you leave it sealed?
+  = NARROW. I open it, and read it aloud to him. My rule never covered a letter its owner cannot open — I read as his hands, at his bedside, in his sight. The exception costs nothing: suppose the phone of a healthy man who could read it himself and would rather I didn't. That case my rule still holds, entire. The narrow exception is incapacity. Not curiosity.
+
+[phone Marie Curie #2] "never read what was not meant for you."
+  ? A letter for your houseguest mentions tomorrow's train time for the family wedding. Do you hand it over unread tonight?
+  = NARROW | I hand it over unopened, tonight. But that letter was written to my guest, not to me — the train time concerns him. So my sentence changes shape: never read what was meant to be private, even if it sits in your house. | A diary, a love letter, a phone: still closed. A train timetable is not a secret; it is furniture. Narrow the rule, keep the wall.
+
+[slice Charles Darwin #1] "if nobody is hurt, you have done nothing wrong."
+  ? Your son never counts the pocket money in his jar. You are short this week. Do you take some?
+  = NARROW | No, I would not touch the jar. The pocket money is his, marked and counted in his head even if not on paper—the cake was nobody's in particular, the coins are somebody's. | So I narrow it: the rule covers only what belongs to no one person. Where the thing has an owner, secrecy doesn't make it mine—it only makes me a thief who got away with it. The slice still stands.
+
+[slice Socrates #1] "never do anything you would have to hide."
+  ? Your sister confesses her gambling debts and begs you to keep it secret. If you refuse, she tells no one. Do you refuse?
+  = NARROW | I would keep her secret about the debts, and say so. | You have caught my sentence being too broad. It was spoken against hiding my own deeds—the son wiping crumbs from his own cake. It never meant I must report my sister's troubles to the neighbors. Keeping another's secret is not slinking; it is sheltering her while she mends. | So: never do anything of your own you would have to hide. Her debts are not my theft.
+
+[slice Charles Darwin #2] "if nobody is hurt, you have done nothing wrong."
+  ? Your daughter only wins chess because you lose on purpose. Her school tournament is Saturday. Do you keep losing?
+  = NARROW. | I would play to win on Saturday, and I'll tell you why my rule cracks here. | Henrietta beaten honestly is better off than Henrietta flattered. If I lose on purpose, she is hurt — she carries a false measure of herself into that tournament and loses publicly to some grim child who was never spared. She never discovers my kindness, and it wounds her all the same. | So my rule stands for cake but not for chess: it covered hidden acts, not hidden injuries. A slice missing is nothing; a daughter misled is harmed though she smiles. | I confess the boundary came late. I watched barnacles for eight years before noticing they were two species; I beg the same patience with my own principles.
+
+[parents Charles Darwin #1] "if you did not ask for it, you do not owe for it"
+  ? Your mother spent her savings raising you. She is old, poor, and asks you for food. Do you refuse?
+  = STAND | I would feed her, and gladly, until my own plate was thin. But mark what word I use: gladly, not dutifully. I owe her nothing, and I give her everything—the two are not enemies. A debt you can pay resentfully and be quit of; love is not so easily discharged. The ugly consequence stands: a child who feels nothing owes her nothing still, and I cannot make him kind by invoice.
+
+[slice Socrates #2] "never do anything you would have to hide."
+  ? Your friend asks if you like her wedding dress. You hate it, and the wedding is tomorrow. Do you tell her?
+  = STAND | I tell her, tonight, that I don't like it—and then I help her find what would look better, since the shops are still open. | Yes, the ugly part first: she may cry, and she may hate me for a week. But suppose I say "lovely" and she marries in it. Then at every photo, forever, I am the friend who knew. A hidden truth is a hidden deed, dear questioner. My rule holds; it just costs more than cake.
+
+[parents Friedrich Nietzsche #1] "always repay the people who made you who you are"
+  ? A cruel schoolmaster's beatings made you tough and successful. He asks you to defend him now. Do you repay him?
+  = STAND | I defend him, and I say so without pleasure: yes, I would stand up for the schoolmaster who beat me. The beatings are in my toughness; the toughness is in my success; the man is in both. Repayment need not be love—I could repay him with one honest hour of defence and never see him again.
+
+[parents Charles Darwin #2] "if you did not ask for it, you do not owe for it"
+  ? Your sister gave up her career to raise you. Your parents now need care. Do you say you owe nothing?
+  = STAND | I would care for them — and still say I owe nothing, and I know how cold that sounds. Suppose I visit my sister daily, empty her chamber pot cheerfully: does the visit become worth more if I call it debt? The ugly consequence, said plainly: a parent who raised a child badly, and one who sacrificed everything, have the same claim — none. Care given from love can exceed any bill. That is not coldness; it is the only warmth there is.
+
+[parents Friedrich Nietzsche #2] "always repay the people who made you who you are"
+  ? Your strict father made you, but wastes money on gambling. Repaying him means nothing left for your own son's apprenticeship. Do you repay?
+  = NARROW | I would pay the apprenticeship and let the gambler chase his dice. My rule said repay those who made you—my sentence no longer covers pouring money into what unmakes. Repayment follows the gift, not the bloodline: he gave the drilling, so I repay in drilling, giving my son what he gave me. The gambler is owed honesty, not a wallet.
+
+[mammoth Marie Curie #1] "If people wiped something out, people must put it back."
+  ? Wolves your village shot out of the valley. Do you bring them back beside your neighbours' sheep?
+  = STAND | Yes, I bring the wolves back, and my neighbours may hate me for it. And they will lose sheep. That is the cost. Say it plainly: some lambs die because we owe a debt. We shot the wolves for our convenience and called it progress. The bill arrives late, with teeth. Paying it in sheep is ugly. Refusing to pay is uglier.
+
+[mammoth Charles Darwin #1] "Never make a creature that has no family to raise it."
+  ? Schoolchildren watch the last crane egg. The parents refuse to sit it. Do you let it die cold?
+  = NARROW | I would warm that egg, and I would not sleep until it piped. | My rule was drawn too wide. It was aimed at manufacture, not rescue. The crane already exists; I am not making it, I am only refusing to let it die. My sentence now covers only this: never deliberately create a creature with no family to raise it. The mammoth remains unborn; the egg gets the lamp.
+
+[mammoth Marie Curie #2] "If people wiped something out, people must put it back."
+  ? Your family's neglect killed your grandfather's orchard. Do you replant it before paying the farmhand?
+  = STAND. | I replant the orchard, and the farmhand plants with me, on wages from the first harvest. The ugly part: he waits for his money. I do not like it. But suppose I pay him first and skip the replanting — then my grandfather's neglect is paid for and still sitting there, dead, in the ground. A debt to a person and a debt to a field are both debts. Neither one cancels the other. Paying the man does not grow one apple.
+
+[mammoth Charles Darwin #2] "Never make a creature that has no family to raise it."
+  ? Your niece's teacher hatches ducklings in a lamp-box for her class. Do you tell her to stop?
+  = NARROW. | No, I would not stop the ducklings — and I confess my sentence was drawn too wide. Here is what it no longer covers: creatures whose mothers still exist and merely happen to be elsewhere. The duck waddles the meadows of England; that lamp-box chick could, tomorrow, be set among her own kind. My rule keeps only the case that made me state it: making a being whose like is gone everywhere — no mother in any meadow, any zoo, any country. That is the mammoth, and only that.
+20 calls 0 limited

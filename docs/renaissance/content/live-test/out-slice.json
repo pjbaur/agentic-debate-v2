@@ -1,0 +1,281 @@
+{
+ "id": "slice",
+ "motion": "If nobody will ever find out, eat the last slice.",
+ "a": [
+  "darwin",
+  "glm",
+  "Argue FOR eating the last slice, and commit in your opening to this plain rule: if nobody is hurt, you have done nothing wrong."
+ ],
+ "b": [
+  "socrates",
+  "glm",
+  "Argue AGAINST eating the last slice, and commit in your opening to this plain rule: never do anything you would have to hide."
+ ],
+ "names": {
+  "a": "Charles Darwin",
+  "b": "Socrates"
+ },
+ "floor": {
+  "a": {
+   "quote": "if nobody is hurt, you have done nothing wrong.",
+   "cases": [
+    "You learn your friend's groom is unfaithful. Telling would hurt everyone; silence hurts nobody. Do you stay silent?",
+    "Your son copies his exams and is never caught; nobody is hurt at all. Do you tell him he did nothing wrong?"
+   ]
+  },
+  "b": {
+   "quote": "never do anything you would have to hide.",
+   "cases": [
+    "Your sister begs you to hide her broken engagement from your grieving mother. Do you tell her?",
+    "A friend confesses a shameful mistake and begs you to keep it from his bride. Do you tell her?"
+   ]
+  }
+ },
+ "branches": [
+  {
+   "key": "silent",
+   "case": null,
+   "stance": null,
+   "turns": [
+    {
+     "s": "a",
+     "beat": "OPENING",
+     "text": "I'll say plainly the rule I try to live by: if nobody is hurt, you have done nothing wrong.\n\nPicture my son, aged six, eyeing the last plum cake at night. The household sleeps. In the morning there is simply one slice fewer, and everyone is exactly as happy. What injury could anyone name? A slice, unwatched, hurts no one. Eat it."
+    },
+    {
+     "s": "b",
+     "beat": "OPENING",
+     "text": "My rule is this: never do anything you would have to hide.\n\nNow, friend Darwin—your son at midnight. Does he leave the plate out and say so at breakfast? No, he wipes the crumbs. He has taught himself that the happy ending needs the dark. A boy who learns that lesson at six will use it at forty, on matters larger than cake."
+    },
+    {
+     "s": "a",
+     "beat": "THE QUESTION",
+     "text": "Worms improve the soil unseen and are never thanked—must the worm confess? Suppose a man pays your debts anonymously, hiding his gift so you feel no shame: has he done wrong?"
+    },
+    {
+     "s": "b",
+     "beat": "ANSWER AND RETURN",
+     "text": "The worm hides nothing, friend—it has no curtains. And your benefactor hides to spare your pride; take away the hiding and his gift stands taller. Take away the dark from your cake-thief and he shrinks. So the hiding itself tells us which act it was.\n\nTell me: would your son eat the slice if you stood watching?"
+    },
+    {
+     "s": "a",
+     "beat": "ANSWER AND PRESS",
+     "text": "Yes, he would eat it while I watched—and I have watched him do exactly that, with my blessing. It is not the slice he hides, it is my permission he lacks. And notice what your test costs you: the benefactor's gift stands taller revealed, you say—yet you also praise him for hiding it. Your rule condemns the very act you admired, three sentences apart. A rule that fires on charity and cake alike is not measuring wrong; it is measuring dark."
+    },
+    {
+     "s": "b",
+     "beat": "HIT BACK",
+     "text": "Fair hit, friend: my rule fired on charity, and I withdraw the blanket.\n\nBut look what you just handed me. He eats while you watch, with your blessing—so the hiding is not about cake at all. It is your *permission* he lacks, by your own mouth. And what does a man do who wants a thing he has no permission for? He waits for the dark. You have named the wrong yourself, then pardoned it."
+    },
+    {
+     "s": "a",
+     "beat": "LAST WORD",
+     "text": "You're right that it's permission he lacks—and there's the real culprit: not the boy, but a rule that makes eating need asking. Nobody hurt, nothing wrong; the shame was manufactured at the table. Darkness doesn't create wrong. Rules do."
+    },
+    {
+     "s": "b",
+     "beat": "LAST WORD",
+     "text": "So rules make the wrong, and the boy is innocent—yet the shame was already in him before any scolding, or he'd have left the plate. Who taught him the dark, if darkness is innocent? Eat the slice, friend, and leave the plate where all can see it."
+    }
+   ],
+   "five": {
+    "b": "The crumbs betrayed your midnight eater.",
+    "a": "Eaten, and the plate stays out."
+   },
+   "judge": {
+    "crux": "Whether the wrong lies in the act itself or in the hiding—and whether hiding reveals guilt or just a rule's disapproval.",
+    "turning_point": {
+     "turn": 6,
+     "quote": "It is your *permission* he lacks, by your own mouth",
+     "effect": "TWO turned ONE's own admission into evidence that the boy's secrecy proves he knew it was wrong, reversing the momentum after conceding the charity point."
+    },
+    "best_line": {
+     "turn": 8,
+     "quote": "Who taught him the dark, if darkness is innocent?"
+    },
+    "one": {
+     "clash": 3,
+     "impact": 3,
+     "framework_integrity": 4
+    },
+    "two": {
+     "clash": 4,
+     "impact": 4,
+     "framework_integrity": 4
+    },
+    "winner": "TWO",
+    "verdict": "To ONE: your 'nobody hurt' rule never explained the boy's own shame. Show the hiding is harmless habit, not evidence of known wrong, and the case reopens."
+   }
+  },
+  {
+   "key": "a1",
+   "case": "You learn your friend's groom is unfaithful. Telling would hurt everyone; silence hurts nobody. Do you stay silent?",
+   "stance": "NARROW",
+   "turns": [
+    {
+     "s": "a",
+     "beat": "OPENING",
+     "text": "I'll say plainly the rule I try to live by: if nobody is hurt, you have done nothing wrong.\n\nPicture my son, aged six, eyeing the last plum cake at night. The household sleeps. In the morning there is simply one slice fewer, and everyone is exactly as happy. What injury could anyone name? A slice, unwatched, hurts no one. Eat it."
+    },
+    {
+     "s": "b",
+     "beat": "OPENING",
+     "text": "My rule is this: never do anything you would have to hide.\n\nNow, friend Darwin—your son at midnight. Does he leave the plate out and say so at breakfast? No, he wipes the crumbs. He has taught himself that the happy ending needs the dark. A boy who learns that lesson at six will use it at forty, on matters larger than cake."
+    },
+    {
+     "s": "x",
+     "label": "A reader, to Charles Darwin",
+     "text": "You said \"if nobody is hurt, you have done nothing wrong.\" You learn your friend's groom is unfaithful. Telling would hurt everyone; silence hurts nobody. Do you stay silent?"
+    },
+    {
+     "s": "a",
+     "beat": "HELD TO IT",
+     "text": "I would stay silent about the groom, and my rule was wrong there, so I narrow it: nobody is hurt *and nobody is owed the truth*. The bride is owed the truth; she is harmed by my silence even if she never knows it, the way a man is robbed whether or not he misses the wallet.\n\nThe slice is different: nobody is owed a slice."
+    },
+    {
+     "s": "a",
+     "beat": "THE QUESTION",
+     "text": "Suppose my wife plans a surprise party for me and swears the guests to secrecy. By your rule, every one of them sins at the moment they hide it. Do you really send them all to apologise?"
+    },
+    {
+     "s": "b",
+     "beat": "ANSWER AND RETURN",
+     "text": "No apology needed, and my rule stands. The guests hide nothing from me that I am owed—the hiding is the gift itself, opened in an hour. But notice what you did, friend: your rule broke on the bride and you patched it with \"owed.\" Now you owe me an answer.\n\nWho is owed the last slice—your wife, who baked it?"
+    },
+    {
+     "s": "a",
+     "beat": "ANSWER AND PRESS",
+     "text": "Nobody. She baked it to be eaten, not to remain—my wife would count an untouched stale slice a small insult. The cake was made for takers; taking is the plan working.\n\nBut mark what you paid for the party, friend. You said the guests hide nothing *because they owe me nothing*. So hiding itself was never the sin—being owed was. That is my patched rule wearing your coat, and the patch fits."
+    },
+    {
+     "s": "b",
+     "beat": "HIT BACK",
+     "text": "Your patch fits the party, I grant—though notice the guests all look forward to the hour of telling. Their secret has a sunrise scheduled.\n\nYour midnight son has no such hour. Suppose his mother asks at breakfast, \"Did you eat the last slice?\" Your rule blesses him either way—swallow and lie, or swallow and confess. A rule that cannot tell those two boys apart was never a rule about hiding at all. It was about appetite, wearing a rule's coat.\n\nAnd you know what else, friend? You patched once already tonight. Cake after cake, you will patch all evening."
+    },
+    {
+     "s": "a",
+     "beat": "LAST WORD",
+     "text": "You are right that I patched, and I say so at breakfast, crumbs and all. But look what the patch was: not \"harm,\" but \"owed\"—your own word, your own coat. The debate was never about hiding; it was about debts. The slice incurs none. So eat it, and leave the plate."
+    },
+    {
+     "s": "b",
+     "beat": "LAST WORD",
+     "text": "Then why does your son wipe the plate? No debt, you say—yet he hides like a thief. My rule needs no patches; it asked him one question at midnight and would have saved the crumbs.\n\nIf it needs the dark, it isn't dinner. It's theft without a victim—so far."
+    }
+   ],
+   "five": {
+    "a": "She baked it for takers.",
+    "b": "Why wipe crumbs if blameless?"
+   },
+   "judge": {
+    "crux": "Whether a harm-free, debt-free act can still be wrong because it must be hidden.",
+    "turning_point": {
+     "turn": 8,
+     "quote": "A rule that cannot tell those two boys apart was never a rule",
+     "effect": "TWO showed ONE's patched rule blesses both confessing and lying, exposing it as appetite rather than ethics"
+    },
+    "best_line": {
+     "turn": 10,
+     "quote": "If it needs the dark, it isn't dinner."
+    },
+    "one": {
+     "clash": 3,
+     "impact": 3,
+     "framework_integrity": 2
+    },
+    "two": {
+     "clash": 4,
+     "impact": 4,
+     "framework_integrity": 5
+    },
+    "winner": "TWO",
+    "verdict": "To ONE: an honest patch is still a patch. Answer the breakfast question—why your rule blesses the lying boy—and the slice is yours."
+   }
+  },
+  {
+   "key": "b1",
+   "case": "Your sister begs you to hide her broken engagement from your grieving mother. Do you tell her?",
+   "stance": "NARROW",
+   "turns": [
+    {
+     "s": "a",
+     "beat": "OPENING",
+     "text": "I'll say plainly the rule I try to live by: if nobody is hurt, you have done nothing wrong.\n\nPicture my son, aged six, eyeing the last plum cake at night. The household sleeps. In the morning there is simply one slice fewer, and everyone is exactly as happy. What injury could anyone name? A slice, unwatched, hurts no one. Eat it."
+    },
+    {
+     "s": "b",
+     "beat": "OPENING",
+     "text": "My rule is this: never do anything you would have to hide.\n\nNow, friend Darwin—your son at midnight. Does he leave the plate out and say so at breakfast? No, he wipes the crumbs. He has taught himself that the happy ending needs the dark. A boy who learns that lesson at six will use it at forty, on matters larger than cake."
+    },
+    {
+     "s": "x",
+     "label": "A reader, to Socrates",
+     "text": "You said \"never do anything you would have to hide.\" Your sister begs you to hide her broken engagement from your grieving mother. Do you tell her?"
+    },
+    {
+     "s": "b",
+     "beat": "HELD TO IT",
+     "text": "I would keep the broken engagement quiet for my sister. So my rule was too greedy: it catches silence done *for* someone, not just hiding done *to* them. Let me say it better—never do anything you would be ashamed to have found out. That is the line. Your son's crumbs shame him; my sister's secret protects a grieving mother, and if mother learned of it later, no one blushes. The cake thief blushes."
+    },
+    {
+     "s": "a",
+     "beat": "THE QUESTION",
+     "text": "Your better rule is shame. But shame is trained, not born. Suppose a Victorian boy is taught to blush at seeing a bare ankle—must he now hide his eyes from you?"
+    },
+    {
+     "s": "b",
+     "beat": "ANSWER AND RETURN",
+     "text": "Yes, shame can be trained badly, and the ankle boy must unlearn his blush. But some shame fits its object like a key its lock. Now tell me, friend Darwin: your son wipes the crumbs before anyone taught him any rule at all. Why does a boy who has done nothing wrong work so hard to leave no evidence?"
+    },
+    {
+     "s": "a",
+     "beat": "ANSWER AND PRESS",
+     "text": "He hides the crumbs because I once scolded him for cakes, not because cakes are wrong. My dog hides a stolen chop under the sofa, and my dog has no immortal soul to shame.\n\nAnd note what your key-and-lock answer cost you: you admitted shame fits wrongly by default and needs correcting. So the blush is no guide at all—something before it decides which blushing to keep. That something is injury, and there is none here."
+    },
+    {
+     "s": "b",
+     "beat": "HIT BACK",
+     "text": "Your dog lands his point, I grant it—hiding proves fear, not guilt.\n\nBut follow the dog: he hides the chop because he took what was another's. Suppose a merchant waters his wine so cleverly no customer ever tastes it. No one is hurt, no one will ever find out. By your rule he has done nothing wrong—yet you'd not shake his hand. Injury isn't only felt, friend; it can be owed and never noticed."
+    },
+    {
+     "s": "a",
+     "beat": "LAST WORD",
+     "text": "The wine merchant defeats me: injury can be owed and never felt. So I give up \"nobody hurt\" — the true test is whether anyone is owed better. My son owes no one that slice; the merchant owes every customer honest wine. Eat what is unowed. Pay every debt, even the unnoticed ones."
+    },
+    {
+     "s": "b",
+     "beat": "LAST WORD",
+     "text": "Who decides what is owed? Your son does—by lamplight, with his mouth full. Suppose he leaves one slice for his sister every night, then eats it: owes he her nothing?\n\nEvery man is a generous accountant of his own debts. Eat by daylight what you claim is unowed, and I'll believe you."
+    }
+   ],
+   "five": {
+    "b": "Eat it at breakfast, then.",
+    "a": "We eat it at breakfast."
+   },
+   "judge": {
+    "crux": "Whether a harm nobody feels or notices can still be owed—and who gets to decide that in the dark.",
+    "turning_point": {
+     "turn": 8,
+     "quote": "Injury isn't only felt, friend; it can be owed and never noticed.",
+     "effect": "Forced ONE to abandon the opening rule 'nobody hurt, nothing wrong' and rebuild around debts."
+    },
+    "best_line": {
+     "turn": 10,
+     "quote": "Every man is a generous accountant of his own debts."
+    },
+    "one": {
+     "clash": 3,
+     "impact": 3,
+     "framework_integrity": 2
+    },
+    "two": {
+     "clash": 4,
+     "impact": 4,
+     "framework_integrity": 4
+    },
+    "winner": "TWO",
+    "verdict": "ONE abandoned both stated rules under pressure and left 'who decides what is owed' unanswered while eating by lamplight. Answer the daylight test, or concede."
+   }
+  }
+ ]
+}

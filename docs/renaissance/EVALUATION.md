@@ -51,3 +51,9 @@ One dilemma (`phone`), three timelines, GLM-5.4 in every role, prompts from the 
 An earlier attempt at four calls at a time failed on a 429 (code 1302, request rate). It also showed that one such reply killed a whole debate; the port now retries (37b2392).
 My reading: the writing is good enough to ship, and the concession is used against the speaker later in both challenged timelines. Faults: an opening of 145 words against a target of 60,
 cases over their word limit, and a case writer that reached for child abuse and self-harm. The guide now rules those subjects out.
+
+Three more dilemmas (`slice`, `parents`, `mammoth`): 96 calls, 6.7 s median, no rate limit, $0.19 at list price. Writing stayed strong. New fault: 7 of the 8 challenged answers across the four dilemmas
+narrowed and 1 stood, so the bet had an obvious answer.
+
+Second probe, 16 answers over four dilemmas, with cases of two different kinds and a sharper instruction on standing: 8 stood, 8 narrowed, 0 withdrew (`content/live-test/stances.txt`).
+Decision: the visitor's bet becomes two-way, stand or give ground. Withdrawing stays possible in the engine and counts as giving ground. Fault found: a case addressed Nietzsche as somebody's wife.

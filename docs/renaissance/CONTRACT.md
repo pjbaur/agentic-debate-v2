@@ -79,3 +79,5 @@ contradiction stated; if it repeats, the scores decide and `to_the_loser` is dro
 - **Floor quality.** Each case must make the quoted rule cost its speaker something: applying it should produce a result the speaker would dislike or a reader would find absurd. Plain words, one situation, at most 20 words, ending so
   that it is obviously a question to that speaker. Both speakers get an option.
 - **Honesty.** Every screen that starts or ends a debate says the voices are simulated and names the models that wrote them.
+- **Two kinds of case** (`floor_two_kinds`, `held_choices` in `content/dilemmas.json`): one the speaker should bend to, one they could stand on at somebody else's cost. The bet is two-way: stand, or give ground (narrow or withdraw).
+- **Word caps**: 1.5x a beat's target is a normal length rejection; the last allowed attempt is accepted if within `max_turn_length`.

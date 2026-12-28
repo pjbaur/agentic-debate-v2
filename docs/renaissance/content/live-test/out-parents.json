@@ -1,0 +1,281 @@
+{
+ "id": "parents",
+ "motion": "Children owe their parents nothing.",
+ "a": [
+  "darwin",
+  "glm",
+  "Argue FOR the view that children owe their parents nothing, and commit in your opening to this plain rule: if you did not ask for it, you do not owe for it."
+ ],
+ "b": [
+  "nietzsche",
+  "glm",
+  "Argue AGAINST the view that children owe their parents nothing, and commit in your opening to this plain rule: always repay the people who made you who you are."
+ ],
+ "names": {
+  "a": "Charles Darwin",
+  "b": "Friedrich Nietzsche"
+ },
+ "floor": {
+  "a": {
+   "quote": "If you did not ask for it, you do not owe for it.",
+   "cases": [
+    "Your elderly mother spent everything raising you and now needs nursing care. Do you leave her to strangers?",
+    "Your sister quietly paid for your schooling; now her shop is failing and she begs for help. Do you refuse?"
+   ]
+  },
+  "b": {
+   "quote": "Always repay the people who made you who you are.",
+   "cases": [
+    "Your strict teacher made your career and now demands free lessons daily. Do you repay, leaving your children alone evenings?",
+    "Your uncle made your career but runs a cheating shop; repaying him means cheating his customers. Do you repay?"
+   ]
+  }
+ },
+ "branches": [
+  {
+   "key": "silent",
+   "case": null,
+   "stance": null,
+   "turns": [
+    {
+     "s": "a",
+     "beat": "OPENING",
+     "text": "I'll commit plainly: if you did not ask for it, you do not owe for it. I say this with some sadness, for I loved my father dearly. But suppose a neighbour plants an apple tree in your garden while you sleep—fine apples, but your garden now, roots and shade and wasps. He may hope for gratitude. He cannot send a bill. The child is that tree's owner, never its planter. Love given freely is the only love worth having."
+    },
+    {
+     "s": "b",
+     "beat": "OPENING",
+     "text": "Mr. Darwin hides inside a garden he never chose and calls it freedom. But nobody makes themselves. Suppose a boy is taught music by a strict, tiresome father, hates him at twenty, and plays magnificently at forty—does he really own the music? He inherited the drilling with it. Here is my rule: always repay the people who made you who you are. Gratitude is not a bill. It is honesty about one's own origins."
+    },
+    {
+     "s": "a",
+     "beat": "THE QUESTION",
+     "text": "Suppose a father beats his son nightly and the boy grows tough and watchful because of it—do you really rule that he must \"repay\" the man for the toughness?"
+    },
+    {
+     "s": "b",
+     "beat": "ANSWER AND RETURN",
+     "text": "No. A man who makes only fear is owed only distance; my rule says repay your makers, and the beater made nothing the son wants to keep. But notice, Mr. Darwin, your rule swallows more than fathers: you never asked for your language, your teachers, your England—do you keep all of it and pay nothing? Or did you perhaps accept your father's love without asking for it—and intend to keep it anyway?"
+    },
+    {
+     "s": "a",
+     "beat": "ANSWER AND PRESS",
+     "text": "I keep my father's love gladly—and pay nothing, because he never asked payment; that is what made it love. But notice, sir, what your answer cost you. The beater escaped your rule only because your rule quietly bent: you judged the *giving* before demanding repayment. So even you agree the debt depends on what was freely given. That is my rule wearing your coat."
+    },
+    {
+     "s": "b",
+     "beat": "HIT BACK",
+     "text": "Yes, my rule bent — a rule that cannot bend is already broken. But yours bends the same way, only downward. You keep your father's love and pay nothing because he asked nothing. Suppose he is old now, alone, needing your evenings — he still asks nothing. Do you sit by him? If yes, you are paying, gladly, and calling it by another name. Love given freely is the most expensive thing there is; only the honest admit the price."
+    },
+    {
+     "s": "a",
+     "beat": "LAST WORD",
+     "text": "We never disagreed about sitting by the old man—we disagreed about the word. You call it payment; I call it love. My father asked nothing, and I gave evenings freely, which is why they were worth something. A debt discharged is finished; love never is."
+    },
+    {
+     "s": "b",
+     "beat": "LAST WORD",
+     "text": "You gave evenings and call them free — but you'd have despised yourself for withholding them. That inner tribunal is the debt, Mr. Darwin. What we'd hate ourselves to withhold, we owe. Love is merely gratitude that forgot its ledger."
+    }
+   ],
+   "five": {
+    "a": "Ledgers remember; love simply stays.",
+    "b": "Forgetting the ledger doesn't erase it."
+   },
+   "judge": {
+    "crux": "Whether care freely and gladly given to a parent counts as love or as a debt by another name.",
+    "turning_point": {
+     "turn": 5,
+     "quote": "That is my rule wearing your coat.",
+     "effect": "ONE exposed that TWO's repayment rule only works by judging what was freely given, seizing the framework; TWO had to rebuild from concession in turn 6."
+    },
+    "best_line": {
+     "turn": 8,
+     "quote": "What we'd hate ourselves to withhold, we owe. Love is merely gratitude that forgot its ledger."
+    },
+    "one": {
+     "clash": 4,
+     "impact": 4,
+     "framework_integrity": 4
+    },
+    "two": {
+     "clash": 4,
+     "impact": 5,
+     "framework_integrity": 3
+    },
+    "winner": "TWO",
+    "verdict": "ONE, you won the rule-exchange but not the argument: you never answered the inner tribunal—if you'd despise yourself for withholding, your 'free' love behaves exactly like a debt."
+   }
+  },
+  {
+   "key": "a1",
+   "case": "Your elderly mother spent everything raising you and now needs nursing care. Do you leave her to strangers?",
+   "stance": "NARROW",
+   "turns": [
+    {
+     "s": "a",
+     "beat": "OPENING",
+     "text": "I'll commit plainly: if you did not ask for it, you do not owe for it. I say this with some sadness, for I loved my father dearly. But suppose a neighbour plants an apple tree in your garden while you sleep—fine apples, but your garden now, roots and shade and wasps. He may hope for gratitude. He cannot send a bill. The child is that tree's owner, never its planter. Love given freely is the only love worth having."
+    },
+    {
+     "s": "b",
+     "beat": "OPENING",
+     "text": "Mr. Darwin hides inside a garden he never chose and calls it freedom. But nobody makes themselves. Suppose a boy is taught music by a strict, tiresome father, hates him at twenty, and plays magnificently at forty—does he really own the music? He inherited the drilling with it. Here is my rule: always repay the people who made you who you are. Gratitude is not a bill. It is honesty about one's own origins."
+    },
+    {
+     "s": "x",
+     "label": "A reader, to Charles Darwin",
+     "text": "You said \"If you did not ask for it, you do not owe for it.\" Your elderly mother spent everything raising you and now needs nursing care. Do you leave her to strangers?"
+    },
+    {
+     "s": "a",
+     "beat": "HELD TO IT",
+     "text": "I would nurse her myself, and gladly—but my sentence did not cover this, and I must say so. It covers debts, not love. My rule was meant for the stranger's apple tree: unasked gifts that arrive with demands attached. A mother who spent everything and asks nothing back has moved out of my sentence entirely. What she created is not a bill but an affection, and I follow it the way a dog follows a hand that fed it—no debt, no choice worth the name. So I narrow the rule: if you did not ask for it, you do not *owe* for it. You may still love for it. The cruel parent who cites my rule to demand payment—that man I was aiming at all along. He cannot have her."
+    },
+    {
+     "s": "a",
+     "beat": "THE QUESTION",
+     "text": "Suppose the music teacher who drilled the boy was also cruel—beat him, mocked him—and the magnificent playing came anyway. Your rule says repay the maker: does the stick get a share?"
+    },
+    {
+     "s": "b",
+     "beat": "ANSWER AND RETURN",
+     "text": "The stick gets nothing, because the stick made nothing—the boy made himself against it, and that strength is his own account. I repay makers, not obstacles. Notice, though, that you narrowed your rule in turn four until it means only \"cruel parents get no bill\"—a law against villains is no law at all. So tell me: your dog that follows the feeding hand—could it stop?"
+    },
+    {
+     "s": "a",
+     "beat": "ANSWER AND PRESS",
+     "text": "No, the dog could not stop—and neither can I, and I am content with that, because a thing you cannot stop doing is not a debt but a nature. But mark what your stick answer cost you: the boy made himself *against* the teacher. If strength born against a cruel maker belongs to the boy, why does strength drilled in by a kind one belong to the father? Both made themselves. Your gratitude flatters whichever parent you happen to like."
+    },
+    {
+     "s": "b",
+     "beat": "HIT BACK",
+     "text": "Nothing landed; the symmetry is false. Against the stick, the boy made strength—but against the stick he made no music. The scales, the patience, the ear: those he did not forge in hatred; they were handed to him daily by the kind drillmaster. Repay what you still use; honour what you merely survived. The man at forty plays his father's gift with his own fury. Both are true. The fury is his. The sonatas are a loan—and you know it, because you could not stop nursing her either."
+    },
+    {
+     "s": "a",
+     "beat": "LAST WORD",
+     "text": "The sonatas are no loan, for loans can be returned—and no man hands back his scales. What we owe, we may discharge; what we cannot, we only are. Your gratitude turned out to be my love, wearing a ledger's coat."
+    },
+    {
+     "s": "b",
+     "beat": "LAST WORD",
+     "text": "Loans are discharged in kind, not in kind's coin: the sonata is repaid by the sonata—and by nursing the one who paid for the lessons. You called my gratitude love in a ledger's coat. Better a coat than your nakedness: love that owes nothing can leave anytime, and does. Repay your makers—while they can hear it."
+    }
+   ],
+   "five": {
+    "a": "The nursing already answered him.",
+    "b": "Dogs pay their debts daily."
+   },
+   "judge": {
+    "crux": "Whether gifts that cannot be discharged are debts (TWO) or simply become who you are (ONE).",
+    "turning_point": {
+     "turn": 4,
+     "quote": "if you did not ask for it, you do not owe for it. You may still love for it",
+     "effect": "ONE narrowed the rule from 'you owe nothing' to 'you owe nothing but may love'—conceding the practical case while keeping the word 'owe'"
+    },
+    "best_line": {
+     "turn": 9,
+     "quote": "What we owe, we may discharge; what we cannot, we only are."
+    },
+    "one": {
+     "clash": 3,
+     "impact": 3,
+     "framework_integrity": 2
+    },
+    "two": {
+     "clash": 4,
+     "impact": 4,
+     "framework_integrity": 4
+    },
+    "winner": "TWO",
+    "verdict": "Your opening rule collapsed into 'love isn't called debt'—a renaming, not a case that children owe nothing. Concede 'owe' means repay-in-kind and win, or defend the original rule without amending it."
+   }
+  },
+  {
+   "key": "b1",
+   "case": "Your strict teacher made your career and now demands free lessons daily. Do you repay, leaving your children alone evenings?",
+   "stance": "NARROW",
+   "turns": [
+    {
+     "s": "a",
+     "beat": "OPENING",
+     "text": "I'll commit plainly: if you did not ask for it, you do not owe for it. I say this with some sadness, for I loved my father dearly. But suppose a neighbour plants an apple tree in your garden while you sleep—fine apples, but your garden now, roots and shade and wasps. He may hope for gratitude. He cannot send a bill. The child is that tree's owner, never its planter. Love given freely is the only love worth having."
+    },
+    {
+     "s": "b",
+     "beat": "OPENING",
+     "text": "Mr. Darwin hides inside a garden he never chose and calls it freedom. But nobody makes themselves. Suppose a boy is taught music by a strict, tiresome father, hates him at twenty, and plays magnificently at forty—does he really own the music? He inherited the drilling with it. Here is my rule: always repay the people who made you who you are. Gratitude is not a bill. It is honesty about one's own origins."
+    },
+    {
+     "s": "x",
+     "label": "A reader, to Friedrich Nietzsche",
+     "text": "You said \"Always repay the people who made you who you are.\" Your strict teacher made your career and now demands free lessons daily. Do you repay, leaving your children alone evenings?"
+    },
+    {
+     "s": "b",
+     "beat": "HELD TO IT",
+     "text": "In that case I would refuse the daily lessons and go home to my children—no question of it. So I withdraw \"always\" and say instead: repay according to what was given, not what is now demanded. A teacher made my career; he did not purchase my evenings. Gratitude is a debt with a fixed sum, and the moment the creditor keeps raising it, he is no longer a father but a usurer—and one owes usurers nothing but farewell."
+    },
+    {
+     "s": "a",
+     "beat": "THE QUESTION",
+     "text": "You now say gratitude is a debt with a fixed sum. Suppose the parent reckons the sum is twice what the child reckons—who audits it, and must the child pay until the parent agrees?"
+    },
+    {
+     "s": "b",
+     "beat": "ANSWER AND RETURN",
+     "text": "The debtor audits—the sum is fixed by the child's own honor, not the parent's appetite. A creditor who must approve the repayment owns the debtor outright. But here is my question, Mr. Darwin: your apple-tree neighbour asks nothing—yet when he is old, sick, and alone, do you walk past his window without a twinge? And if you feel it, what do you call that twinge, if not debt?"
+    },
+    {
+     "s": "a",
+     "beat": "ANSWER AND PRESS",
+     "text": "I call that twinge compassion, and I feel it for the beggar at my gate who made nothing of me. You cannot build a debt out of a feeling I owe strangers equally. And mark what your rule has become: you abandoned \"always,\" and a debt whose sum is fixed by the debtor, and ends when he says, is not a debt at all. It is kindness wearing a ledger's coat—which is precisely my position."
+    },
+    {
+     "s": "b",
+     "beat": "HIT BACK",
+     "text": "You caught me, and I'll say it: yes, kindness with a ledger—better than kindness with amnesia.\n\nBut notice, Mr. Darwin, your compassion conveniently levels everyone. Father, beggar, apple-man—one warm puddle. Suppose your old father and a beggar both lie sick and you may visit one. You know which window you'd walk past faster, and sleep fine after. That asymmetry is the debt, wearing whatever coat you like."
+    },
+    {
+     "s": "a",
+     "beat": "LAST WORD",
+     "text": "Of course I'd visit my father first—that asymmetry is love, and I never denied it. You began with \"always repay\"; you end with kindness plus bookkeeping, sum set by the debtor, cancelled at will. We agree, sir. Children owe nothing; they may, thank God, still give everything."
+    },
+    {
+     "s": "b",
+     "beat": "LAST WORD",
+     "text": "No, we do not agree. Love explains the warmth; it does not explain the queue. You visit the father first because you are still paying for yourself. Owing nothing is the belief of a man who wants credit for the gift and amnesia for the cost. Repayment is just remembering—out loud."
+    }
+   ],
+   "five": {
+    "a": "Even Nietzsche bids usurers farewell.",
+    "b": "Your queue confesses the debt."
+   },
+   "judge": {
+    "crux": "Whether a felt asymmetry of special concern for parents amounts to a debt, or is just love and kindness that the child freely gives.",
+    "turning_point": {
+     "turn": 7,
+     "quote": "It is kindness wearing a ledger's coat—which is precisely my position.",
+     "effect": "Showed TWO's revised 'debt' collapses into ONE's own position, forcing TWO to concede the point in turn 8."
+    },
+    "best_line": {
+     "turn": 9,
+     "quote": "Children owe nothing; they may, thank God, still give everything."
+    },
+    "one": {
+     "clash": 4,
+     "impact": 4,
+     "framework_integrity": 5
+    },
+    "two": {
+     "clash": 3,
+     "impact": 3,
+     "framework_integrity": 2
+    },
+    "winner": "ONE",
+    "verdict": "The asymmetry was your one real card, but you'd already conceded that the 'debt' is debtor-priced and cancelable—that is kindness, not owing. Show why the asymmetry binds regardless of the debtor's consent."
+   }
+  }
+ ]
+}
