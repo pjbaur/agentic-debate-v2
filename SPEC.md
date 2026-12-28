@@ -24,7 +24,7 @@ it.
 - **Judge role** (`src/roles/judge.ts`) — pure builder + parser. Observes
   silently; renders one RFD at the end.
 - **Moderator role** (`src/roles/moderator.ts`) — pure builder + parser for optional LLM *judgment* calls (Phase 8: stall detection), gated by `moderator_enabled`. Never an actor (its events are engine-authored); the mechanical rejection loop and turn order stay plain code (§17).
-- **LLM port** (`src/llm/`) — `LlmPort.complete(req)`. `PiLlm` (real) and
+- **LLM port** (`src/llm/`) — `LlmPort.complete(req, signal?)`; the signal aborts a call that missed its deadline. `PiLlm` (real) and
   `CannedLlm` (fixtures). `usage` carries token counts plus a nullable `cost`
   (USD, from pi-ai's `usage.cost.total`; `null` when unpriced).
 - **Event store** (`src/store/`) — SQLite, transaction-only writes, sequence
@@ -90,7 +90,7 @@ valid RFD is `final_result_recorded`, an unparseable/invalid one is
 `judge_evaluation_failed` (typed `error_kind`: `parse_error` | `validation_error` | `timeout`); a timed-out moderator call leaves no event. Either way the debate then emits
 `debate_completed`. An uncaught error from any LLM call records a terminal
 `debate_failed` (the error in `reason`) and rethrows, so a debate is never left
-`running`.
+`running`. The one exception is a caller's `signal` (`runDebate` / `resumeDebate`, a runtime argument): it aborts the call in flight, records nothing, and returns `stopped: true` with the debate still `running`, to be resumed.
 
 A stopped debate — `running` (crashed), `failed`, or `aborted` — can be resumed:
 the engine reopens a terminal one with `debate_resumed` (`failed|aborted →
@@ -185,7 +185,7 @@ Reverses "a debater has no cross-debate memory": `persona_memory_enabled` (defau
 
 An opt-in shape for a debate, snapshotted into the OPTIONAL `debate_started.format` (`{id, sides:{label,stance}, cards}`; the key is omitted for a classic debate, whose prompts and payloads stay byte-identical). It needs `max_rounds: 4`, `judge_count: 1` and the moderator flags off, else it is refused before any call. Its texts are versioned constants in `src/format/lastWord.ts`; `docs/renaissance/CONTRACT.md` has the full contract.
 
-- **Flow:** openings → `floor_prepared` (moderator role: one verbatim sentence per speaker and two awkward cases; a confused reply is an empty floor) → rounds 2–4, one task per turn → one sealed five-word `final_line_recorded` per speaker (one retry, then taken as it is) → judge. A speech over 1.5x its word target is `length_exceeded`, except on the last attempt. With the runtime param `stopAtFloor` a run returns `awaiting: 'move'` at the floor; resuming without it is a pass.
+- **Flow:** openings → `floor_prepared` (moderator role: one verbatim sentence per speaker and two awkward cases; a speaker left without a usable one gets one repeat call that says what was wrong, and what is still missing is left out) → rounds 2–4, one task per turn → one sealed five-word `final_line_recorded` per speaker (one retry, then taken as it is) → judge. A speech over 1.5x its word target is `length_exceeded`, except on the last attempt. With the runtime param `stopAtFloor` a run returns `awaiting: 'move'` at the floor; resuming without it is a pass.
 - **Challenge:** `forkWithChallenge` copies the start and round 1 (accepted turns only) into a new stream and appends `debate_forked` and `challenge_raised` (actor `audience`) in one transaction; the parent is never written. The fork first runs `challenge_answered`: an ordinary turn whose first line must be a stance marker (`stand` | `narrow` | `withdraw`). A fork counts only its own usage; stats and persona memory ignore forks.
 - **Verdict:** `final_result_recorded.epilogue` holds the judge's words; a quote that is not verbatim is null, never a failed verdict. The §9 winner rule stands; the named winner only breaks a tie. A named winner that contradicts the scores is asked about once, then the scores decide and `to_the_loser` is null.
 - **Visibility:** no debater or judge sees a stance marker, the floor, a sealed line or an epilogue; an opponent's instruction and card stay private; the judge knows the speakers as ONE and TWO. `projectPublic` / `projectLibrary` (`src/format/projection.ts`) are the only viewer output.

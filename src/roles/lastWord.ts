@@ -87,34 +87,44 @@ export function buildFinalLineRequest(p: SpeakerParams): CompletionRequest {
 }
 
 /**
- * Split a challenge answer into its marker and the spoken part. Strict: the
- * marker must be alone on the first line, so ordinary speech that happens to
- * begin with "Stand" is never read as a stance. Null asks for a retry.
+ * Split a challenge answer into its marker and the spoken part. The marker is
+ * alone on the first line, or in capitals and cut off from the speech by a mark
+ * ("NARROW. ...", "NARROW | ..."), so ordinary speech that happens to begin with
+ * "Stand" is never read as a stance. Speech that opens with a second marker is
+ * undecided. Null asks for a retry.
  */
 export function parseHeldReply(text: string): { stance: Stance; text: string } | null {
-  const match = /^[\s*_#"'`]*([A-Za-z]+)[*_"'`.:]*[ \t]*\r?\n([\s\S]*)$/.exec(text);
+  const match =
+    /^[\s*_#"'`]*([A-Za-z]+)[*_"'`.:|\u2013\u2014 \t-]*\r?\n([\s\S]*)$/.exec(text) ??
+    /^[\s*_#"'`]*([A-Z]+)[*_"'`]*[ \t]*(?:[.:|\u2014]|[\u2013-](?=\s))[*_"'`.:| \t]*([\s\S]*)$/.exec(text);
   const stance = STANCES.find((s) => s === match?.[1]?.toLowerCase());
   const spoken = match?.[2]?.trim();
-  return stance && spoken ? { stance, text: spoken } : null;
+  return stance && spoken && !/^\W*(?:STAND|NARROW|WITHDRAW)\b/.test(spoken) ? { stance, text: spoken } : null;
 }
 
 export interface FloorParams {
+  format: FormatSnapshot;
   topic: string;
   names: Names;
   lines: RoomLine[];
   model: string;
+  /** What was unusable in the previous reply; set on the second try. */
+  problems?: string[];
 }
 
-export function buildFloorRequest({ topic, names, lines, model }: FloorParams): CompletionRequest {
+export function buildFloorRequest({ format, topic, names, lines, model, problems = [] }: FloorParams): CompletionRequest {
   return {
     role: 'moderator',
     model,
     system: FLOOR_GUIDE,
     prompt: [
       `MOTION: ${topic}`,
+      // Who is being addressed, so that a case fits their sex, family and century.
+      `THE SPEAKERS:\n${DEBATER_ROLE_KEYS.map((role) => `- ${names[role]}: ${format.cards[role].split('\n')[0]}`).join('\n')}`,
       ...lines.map((line) => `${names[line.role_key]}: ${line.text}`),
-      'For EACH speaker, copy the one sentence that commits them to the most: the rule they said they live by, if there is one. Copy it word for word, 4 to 22 words. Then write two awkward cases for that sentence, following your instructions exactly. The two cases must harm different people in different ways.',
+      'For EACH speaker, copy the one sentence that commits them to the most: the rule they said they live by, if there is one. Copy it word for word, 4 to 22 words. Then write two awkward cases for that sentence, following your instructions exactly: the FIRST kind first, the SECOND kind second.',
       `Return only JSON: {"a":{"quote":"...","cases":["...","..."]},"b":{"quote":"...","cases":["...","..."]}} where a is ${names.debater_a} and b is ${names.debater_b}.`,
+      ...(problems.length > 0 ? [`Your previous reply could not be used: ${problems.join('; ')}. Return the whole JSON again.`] : []),
     ].join('\n\n'),
   };
 }
@@ -142,23 +152,27 @@ function quoteFrom(line: RoomLine | undefined, quote: unknown): string | null {
   return found !== null && found.length <= QUOTE_MAX ? found : null;
 }
 
-/** One option per speaker; a speaker whose part is unusable has none. */
-export function parseFloorReply(text: string, lines: RoomLine[]): FloorPreparedPayload['options'] {
+/** One option per speaker; for a speaker who has none, `problems` says why. */
+export function parseFloorReply(text: string, lines: RoomLine[]): { options: FloorPreparedPayload['options']; problems: string[] } {
   let reply: Record<string, unknown>;
   try {
     reply = parseObject(text);
   } catch {
-    return [];
+    return { options: [], problems: ['it was not one JSON object'] };
   }
-  return DEBATER_ROLE_KEYS.flatMap((roleKey): FloorPreparedPayload['options'] => {
-    const part = reply[roleKey === 'debater_a' ? 'a' : 'b'];
-    if (!isObject(part) || !Array.isArray(part.cases)) return [];
+  const problems: string[] = [];
+  const options = DEBATER_ROLE_KEYS.flatMap((roleKey): FloorPreparedPayload['options'] => {
+    const key = roleKey === 'debater_a' ? 'a' : 'b';
+    const part = isObject(reply[key]) ? reply[key] : {};
     const line = lines.find((l) => l.role_key === roleKey);
     const quote = quoteFrom(line, part.quote);
-    const [first, second] = part.cases.map((c) => clean(c, CHALLENGE_TEXT_MAX));
+    const [first, second] = Array.isArray(part.cases) ? part.cases.map((c) => clean(c, CHALLENGE_TEXT_MAX)) : [];
+    if (quote === null) problems.push(`the quote of ${key} was not copied word for word from what ${key} said`);
+    if (!first || !second) problems.push(`${key} needs two cases, each a text of at most 20 words`);
     if (!line || quote === null || !first || !second) return [];
     return [{ role_key: roleKey, turn_seq: line.seq, quote, cases: [first, second] }];
   });
+  return { options, problems };
 }
 
 export interface VerdictParams {

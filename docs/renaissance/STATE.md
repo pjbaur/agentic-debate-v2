@@ -28,8 +28,9 @@ Defect batch 1 merged (665 tests). Working copy of the page: `$S/proto/index.htm
 
 ## Loop 2: running
 Objective: the flagship in the real engine and one connected journey from `debate play`.
-1. Engine (new worktree thread): migration, events, format, floor, fork, answer, final lines, epilogue, projection. CONTRACT.md is the spec.
-2. Page (thread B, in `$S/proto`): the loop 1 decisions table in the scorecard.
-3. Dilemmas (thread C): DONE, `$S/content/dilemmas.json`: 7 dilemmas, floor_guide, opening_guide. Open with `phone`. Key insight: a case must harm someone the rule was meant to protect, not the speaker.
-4. After 1: server, library and `play` command; record debates through the real engine with the file relay (no billed application calls).
-5. Codex review of 1 and 4. Run and inspect. Claude + GLM reviews; paired choices in a separate fresh thread.
+1. Engine: merged (bf98603, 59750b0). Follow-up running in its thread: new case prompts, floor retry, cancellation. Merge `t3/loop-2-engine-last_word_v1` again when it reports.
+2. Page (thread B, `$S/proto/index.html`): 14 loop 1 fixes done; follow-up running (two-way bet, five timelines, font fallbacks). Final copy goes to `src/server/play.html`.
+3. Dilemmas: done, `content/dilemmas.json`.
+4. Server, library, `play`, `record`: running in its own worktree thread "Loop 2 - server, library and play command".
+5. Then: Director runs `debate record` live with glm-5.4 (35 timelines at most), reads the debates, commits `recordings/`.
+6. Then: Codex review of engine and server; Claude + GLM page reviews, and paired choices in separate fresh threads. Loop 2 report.

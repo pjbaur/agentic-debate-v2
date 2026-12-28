@@ -42,11 +42,19 @@ describe('last_word_v1 helpers', () => {
     ['STAND\nYes.', 'stand', 'Yes.'],
     ['**NARROW**\r\n\r\nOnly so far.\nNo further.', 'narrow', 'Only so far.\nNo further.'],
     ['\n"Withdraw."\nI was wrong.', 'withdraw', 'I was wrong.'],
+    ['NARROW. I would stop him.', 'narrow', 'I would stop him.'],
+    ['NARROW | I would stop him.', 'narrow', 'I would stop him.'],
+    ['NARROW |\nI would stop him.', 'narrow', 'I would stop him.'],
+    ['NARROW.\n\nI would stop him.', 'narrow', 'I would stop him.'],
+    ['**STAND.** Yes.', 'stand', 'Yes.'],
+    ['**STAND** | Yes.', 'stand', 'Yes.'],
+    ['WITHDRAW: I was wrong.', 'withdraw', 'I was wrong.'],
+    ['STAND — yes.', 'stand', 'yes.'],
   ])('reads the marker of %j', (raw, stance, text) => {
     expect(parseHeldReply(raw)).toEqual({ stance, text });
   });
 
-  it.each(['STAND: Yes.', 'STAND Yes.\nMore.', 'I STAND\nYes.', 'STAND', 'STAND\n  ', 'NARROW or STAND\nYes.', 'toString\nYes.', ''])('reads no marker in %j', (raw) => {
+  it.each(['Stand. That is what I do.', 'STAND-in actors lie.', 'NARROW |', 'STAND | NARROW | WITHDRAW\nYes.', 'STAND\nNARROW. Yes.', 'STAND Yes.\nMore.', 'I STAND\nYes.', 'STAND', 'STAND\n  ', 'NARROW or STAND\nYes.', 'toString\nYes.', ''])('reads no marker in %j', (raw) => {
     expect(parseHeldReply(raw)).toBeNull();
   });
 });

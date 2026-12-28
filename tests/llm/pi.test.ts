@@ -60,6 +60,13 @@ describe('PiLlm.complete (injected completion fn — no network)', () => {
     await llm.complete(request);
     for await (const _chunk of llm.stream(request)) void _chunk;
     expect(seen).toEqual([{ maxRetries: 5 }, { maxRetries: 5 }]);
+
+    // The abort signal is one more option, on both paths.
+    seen.length = 0;
+    const { signal } = new AbortController();
+    await llm.complete(request, signal);
+    for await (const _chunk of llm.stream(request, signal)) void _chunk;
+    expect(seen.map((o) => (o as { signal?: AbortSignal }).signal === signal)).toEqual([true, true]);
   });
 
   it('throws a clear error when the model resolver finds nothing', async () => {
