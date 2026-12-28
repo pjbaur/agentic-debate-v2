@@ -6,12 +6,13 @@ import type {
 import { winnerOf } from '../protocol/stats.js';
 import { deriveState } from '../replay/reconstruct.js';
 import type { StoredEvent } from '../store/sqlite.js';
-import { BEATS, FLOOR_AFTER_ROUND, formatOf, type Beat } from './lastWord.js';
+import { BEATS, FLOOR_AFTER_ROUND, formatOf, oneLine, type Beat } from './lastWord.js';
 
 /**
  * What a viewer may see of a `last_word_v1` debate. Pure. Each field is picked by
  * name from an event, so prompts, persona cards, instructions, usage, rejected
- * attempts and raw error texts cannot slip through by being added somewhere.
+ * attempts and raw error texts cannot slip through by being added somewhere. What a
+ * speaker said is one line, as in the prompts, and so is every quote from it.
  */
 
 export type Who = 'a' | 'b';
@@ -78,11 +79,11 @@ export function projectPublic(events: StoredEvent[], recorded = false): PublicDe
   const turns = events.flatMap((e): PublicDebate['turns'] => {
     if (e.event_type === 'turn_accepted') {
       const p = e.payload as TurnAcceptedPayload;
-      return [{ seq: e.sequence_number, who: who(p.role_key), beat: BEATS[p.round - 1]![p.role_key].beat, text: p.text }];
+      return [{ seq: e.sequence_number, who: who(p.role_key), beat: BEATS[p.round - 1]![p.role_key].beat, text: oneLine(p.text) }];
     }
     if (e.event_type === 'challenge_answered') {
       const p = e.payload as ChallengeAnsweredPayload;
-      return [{ seq: e.sequence_number, who: who(p.role_key), beat: 'held', text: p.text, stance: p.stance }];
+      return [{ seq: e.sequence_number, who: who(p.role_key), beat: 'held', text: oneLine(p.text), stance: p.stance }];
     }
     return [];
   });
@@ -111,8 +112,8 @@ export function projectPublic(events: StoredEvent[], recorded = false): PublicDe
     verdict = {
       winner: winner && who(winner),
       crux: epilogue?.crux ?? null,
-      turningPoint: turning ? { turnSeq: turning.turn_seq, quote: turning.quote, effect: turning.effect } : null,
-      bestLine: best ? { turnSeq: best.turn_seq, quote: best.quote } : null,
+      turningPoint: turning ? { turnSeq: turning.turn_seq, quote: oneLine(turning.quote), effect: turning.effect } : null,
+      bestLine: best ? { turnSeq: best.turn_seq, quote: oneLine(best.quote) } : null,
       toTheLoser: epilogue?.to_the_loser ?? null,
       scores: { a: scoresOf(rfd.debater_a), b: scoresOf(rfd.debater_b) },
     };
@@ -133,8 +134,8 @@ export function projectPublic(events: StoredEvent[], recorded = false): PublicDe
     failure,
     cast: { a: castOf('debater_a'), b: castOf('debater_b') },
     turns,
-    floor: (floor?.options ?? []).map((o) => ({ who: who(o.role_key), turnSeq: o.turn_seq, quote: o.quote, cases: [...o.cases] })),
-    challenge: challenge && { who: who(challenge.role_key), turnSeq: challenge.turn_seq, quote: challenge.quote, text: challenge.text },
+    floor: (floor?.options ?? []).map((o) => ({ who: who(o.role_key), turnSeq: o.turn_seq, quote: oneLine(o.quote), cases: [...o.cases] })),
+    challenge: challenge && { who: who(challenge.role_key), turnSeq: challenge.turn_seq, quote: oneLine(challenge.quote), text: oneLine(challenge.text) },
     finals: lineA !== undefined && lineB !== undefined ? { a: lineA, b: lineB } : null,
     verdict,
   };

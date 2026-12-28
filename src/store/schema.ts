@@ -110,19 +110,23 @@ export function applySchema(db: Database.Database): void {
   db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');
 
+  // Another process may change the file at any moment. So what to do is decided on
+  // one reading, and that reading is checked again under the write lock.
   const version = (): number => db.pragma('user_version', { simple: true }) as number;
-  if (LEGACY_SCHEMA_VERSIONS.has(version())) {
-    migrate(db, version(), { ddl: SCHEMA_DDL, version: SCHEMA_VERSION });
-  }
   const found = version();
-
-  if (found !== 0 && found !== SCHEMA_VERSION) {
-    throw new SchemaDriftError(SCHEMA_VERSION, found);
+  if (LEGACY_SCHEMA_VERSIONS.has(found)) {
+    migrate(db, found, { ddl: SCHEMA_DDL, version: SCHEMA_VERSION });
+  } else if (found === 0) {
+    db.transaction(() => {
+      if (version() !== 0) return;
+      db.exec(SCHEMA_DDL);
+      db.pragma(`user_version = ${SCHEMA_VERSION}`);
+    }).immediate();
   }
 
+  const now = version();
+  if (now !== SCHEMA_VERSION) {
+    throw new SchemaDriftError(SCHEMA_VERSION, now);
+  }
   db.exec(SCHEMA_DDL);
-
-  if (found === 0) {
-    db.pragma(`user_version = ${SCHEMA_VERSION}`);
-  }
 }

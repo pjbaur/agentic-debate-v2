@@ -28,7 +28,8 @@ export class DebateStoppedError extends Error {
  * TurnTimeoutError; if `stop` fires, with DebateStoppedError, and an already
  * fired one means the call is never started. Both abort the signal the call was
  * given, because a call nobody waits for may still be billed. A port that ignores
- * the signal is simply abandoned.
+ * the signal is simply abandoned. A result is refused when either came first, also
+ * when a blocked event loop kept the timer from firing.
  */
 export async function runWithDeadline<T>(
   start: (signal: AbortSignal) => Promise<T>,
@@ -37,24 +38,35 @@ export async function runWithDeadline<T>(
 ): Promise<T> {
   if (stop?.aborted) throw new DebateStoppedError();
   const controller = new AbortController();
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let onStop: (() => void) | undefined;
-  const cut = new Promise<never>((_resolve, reject) => {
-    // Reject first: the race must end with this error, not with the call's own
-    // reaction to being aborted.
-    const end = (error: Error): void => {
-      reject(error);
-      controller.abort(error);
-    };
-    timer = setTimeout(() => end(new TurnTimeoutError(timeoutMs)), timeoutMs);
-    onStop = () => end(new DebateStoppedError());
-    stop?.addEventListener('abort', onStop, { once: true });
-  });
+  const started = performance.now();
+  let cutBy: Error | undefined;
+  let reject!: (error: Error) => void;
+  const cut = new Promise<never>((_resolve, no) => { reject = no; });
+  // Reject first: the race must end with this error, not with the call's own
+  // reaction to being aborted.
+  const end = (error: Error): void => {
+    cutBy ??= error;
+    reject(cutBy);
+    controller.abort(cutBy);
+  };
+  const onDeadline = (): void => end(new TurnTimeoutError(timeoutMs));
+  const onStop = (): void => end(new DebateStoppedError());
+  const timer = setTimeout(onDeadline, timeoutMs);
+  stop?.addEventListener('abort', onStop, { once: true });
+  // Async, so that a synchronous throw is a rejection too, and takes part in the race.
+  const call = async (): Promise<T> => {
+    const value = await start(controller.signal);
+    if (performance.now() - started > timeoutMs) onDeadline();
+    return value;
+  };
   try {
-    return await Promise.race([start(controller.signal), cut]);
+    // `cut` stands first: if both have settled by now, it wins.
+    const value = await Promise.race([cut, call()]);
+    if (cutBy) throw cutBy;
+    return value;
   } finally {
     clearTimeout(timer);
-    if (onStop) stop?.removeEventListener('abort', onStop);
+    stop?.removeEventListener('abort', onStop);
   }
 }
 

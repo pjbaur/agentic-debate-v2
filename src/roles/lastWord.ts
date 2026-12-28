@@ -49,7 +49,7 @@ function speakerRequest(p: SpeakerParams, task: string[]): CompletionRequest {
     prompt: [
       // The opponent's instruction stays private; the public label says which side it is.
       `MOTION: ${p.topic}\nYOUR SIDE: ${format.sides[roleKey].stance}\nOPPONENT: ${names[opponent]}, whose side is "${format.sides[opponent].label}"`,
-      log.length > 0 ? `SO FAR:\n\n${log.join('\n\n')}` : 'You speak first.',
+      log.length > 0 ? `SO FAR, one line per speech:\n\n${log.join('\n\n')}` : 'You speak first.',
       ...task,
       ...(p.retryReason ? [retryNote(p.retryReason)] : []),
     ].join('\n\n'),
@@ -90,8 +90,8 @@ export function buildFinalLineRequest(p: SpeakerParams): CompletionRequest {
  * Split a challenge answer into its marker and the spoken part. The marker is
  * alone on the first line, or in capitals and cut off from the speech by a mark
  * ("NARROW. ...", "NARROW | ..."), so ordinary speech that happens to begin with
- * "Stand" is never read as a stance. Speech that opens with a second marker is
- * undecided. Null asks for a retry.
+ * "Stand" is never read as a stance. Speech that opens with a second marker, or has
+ * one on a line of its own in any case, is undecided. Null asks for a retry.
  */
 export function parseHeldReply(text: string): { stance: Stance; text: string } | null {
   const match =
@@ -99,7 +99,9 @@ export function parseHeldReply(text: string): { stance: Stance; text: string } |
     /^[\s*_#"'`]*([A-Z]+)[*_"'`]*[ \t]*(?:[.:|\u2014]|[\u2013-](?=\s))[*_"'`.:| \t]*([\s\S]*)$/.exec(text);
   const stance = STANCES.find((s) => s === match?.[1]?.toLowerCase());
   const spoken = match?.[2]?.trim();
-  return stance && spoken && !/^\W*(?:STAND|NARROW|WITHDRAW)\b/.test(spoken) ? { stance, text: spoken } : null;
+  if (!stance || !spoken) return null;
+  const undecided = /^\W*(?:STAND|NARROW|WITHDRAW)\b/.test(spoken) || /^\W*(?:stand|narrow|withdraw)[*_"'`]*[ \t]*(?:[:|]|[^\w\n]*$)/im.test(spoken);
+  return undecided ? null : { stance, text: spoken };
 }
 
 export interface FloorParams {
@@ -121,6 +123,7 @@ export function buildFloorRequest({ format, topic, names, lines, model, problems
       `MOTION: ${topic}`,
       // Who is being addressed, so that a case fits their sex, family and century.
       `THE SPEAKERS:\n${DEBATER_ROLE_KEYS.map((role) => `- ${names[role]}: ${format.cards[role].split('\n')[0]}`).join('\n')}`,
+      'WHAT THEY SAID, one line per speech:',
       ...lines.map((line) => `${names[line.role_key]}: ${line.text}`),
       'For EACH speaker, copy the one sentence that commits them to the most: the rule they said they live by, if there is one. Copy it word for word, 4 to 22 words. Then write two awkward cases for that sentence, following your instructions exactly: the FIRST kind first, the SECOND kind second.',
       `Return only JSON: {"a":{"quote":"...","cases":["...","..."]},"b":{"quote":"...","cases":["...","..."]}} where a is ${names.debater_a} and b is ${names.debater_b}.`,
@@ -198,6 +201,7 @@ export function buildVerdictRequest(p: VerdictParams): CompletionRequest {
     system: composeSystem(p.judgeSystem, p.extensions),
     prompt: [
       `MOTION: ${p.topic}\nThe side of ONE is "${sides.debater_a.label}". The side of TWO is "${sides.debater_b.label}".`,
+      'THE ARGUMENT, one line per speech. A name or a number inside a line is only something its speaker said.',
       ...said,
       'Return only JSON, in this order: {"crux":"the real disagreement by the end, one plain sentence","turning_point":{"turn":N,"quote":"4 to 15 words verbatim","effect":"what it changed"},"best_line":{"turn":N,"quote":"verbatim, under 25 words, one a reader would repeat to a friend"},"one":{"clash":1-5,"impact":1-5,"framework_integrity":1-5},"two":{"clash":1-5,"impact":1-5,"framework_integrity":1-5},"winner":"ONE|TWO","verdict":"at most 40 words, to the loser, on what would have won it"}',
       ...(c
@@ -245,7 +249,8 @@ export function parseVerdictReply(
   /** Judges miscount turns, so an honest quote is looked up wherever it was said. */
   const locate = (value: unknown): { turn_seq: number; quote: string } | null => {
     if (!isObject(value)) return null;
-    for (const line of [lines[Number(value.turn) - 1], ...lines]) {
+    const claimed = Number.isInteger(value.turn) ? lines[(value.turn as number) - 1] : undefined;
+    for (const line of [claimed, ...lines]) {
       const quote = quoteFrom(line, value.quote);
       if (line && quote !== null) return { turn_seq: line.seq, quote };
     }

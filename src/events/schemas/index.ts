@@ -83,6 +83,8 @@ const PersonaMemorySchema = Type.Union([
  * stamps `attempt = currentAttempt` and spreads it in only when `> 1`.
  */
 const AttemptField = Type.Optional(Type.Integer({ minimum: 2 }));
+/** How many calls `usage` adds up; omitted when it is one. */
+const CallsField = Type.Optional(Type.Integer({ minimum: 2 }));
 
 export const DebateStartedSchema = Type.Object(
   {
@@ -278,6 +280,7 @@ export const FloorPreparedSchema = Type.Object(
       { maxItems: 2 },
     ),
     usage: UsageSchema,
+    calls: CallsField,
   },
   closed,
 );
@@ -301,7 +304,7 @@ export const ChallengeAnsweredSchema = Type.Object(
 
 /** A sealed last line. Empty when the speaker never produced one: it cannot stop a debate. */
 export const FinalLineRecordedSchema = Type.Object(
-  { role_key: DebaterRoleKeySchema, text: Type.String({ maxLength: FINAL_LINE_MAX }), usage: UsageSchema },
+  { role_key: DebaterRoleKeySchema, text: Type.String({ maxLength: FINAL_LINE_MAX }), usage: UsageSchema, calls: CallsField },
   closed,
 );
 

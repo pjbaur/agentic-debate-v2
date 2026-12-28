@@ -1028,7 +1028,7 @@ function buildCli() {
     .command('prune', 'Delete whole debate streams that aged out of retention (operator action)')
     .option('--db <path>', 'SQLite file to prune', { default: DEFAULT_DB })
     .option('--max-age-ms <n>', 'Prune debates older than this many ms (by created_at)')
-    .option('--max-count <n>', 'Keep at most the newest N debates; prune the rest')
+    .option('--max-count <n>', 'Keep at most the newest N debates, each with its forks; prune the rest')
     .option('--dry-run', 'List what would be pruned without deleting anything')
     .action((opts: Record<string, unknown>) => {
       try {

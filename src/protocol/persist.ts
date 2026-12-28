@@ -4,8 +4,10 @@ import type { DebateEvent } from '../events/types.js';
 import type { SqliteStore } from '../store/sqlite.js';
 import { assertLegalTransition, changesState, targetState } from './machine.js';
 
-/** The last sequence number a driver has read or written. */
+/** Where a driver is: which stream (by when it was started), and the last sequence
+ *  number it has read or written there. */
 export interface StreamCursor {
+  start: string;
   last: number;
 }
 
@@ -14,15 +16,16 @@ export interface StreamCursor {
  * append the validated event, and move to running — all in one transaction, so
  * a failure leaves neither a half-created debate nor an orphan event. The legal
  * transition and the validation happen before the transaction opens, since the
- * transaction callback must stay synchronous.
+ * transaction callback must stay synchronous. `cursor` is set to the new stream.
  */
-export function persistStart(store: SqliteStore, event: DebateEvent<'debate_started'>): DebateState {
+export function persistStart(store: SqliteStore, event: DebateEvent<'debate_started'>, cursor?: StreamCursor): DebateState {
   assertLegalTransition('pending', 'debate_started');
   const validated = validateEvent(event);
   store.transact((tx) => {
     store.createDebate(tx, event.debate_id, 'pending');
-    store.appendEvent(tx, validated);
+    const last = store.appendEvent(tx, validated);
     store.setState(tx, event.debate_id, 'running');
+    if (cursor) Object.assign(cursor, { start: store.readStream(event.debate_id)[0]!.created_at, last });
   });
   return 'running';
 }
@@ -47,7 +50,7 @@ export function persistEvent<E extends EventType>(
   const validated = validateEvent(event);
   const next = targetState(event.event_type);
   const appended = store.transact((tx) => {
-    const seq = store.appendEvent(tx, validated, cursor?.last);
+    const seq = store.appendEvent(tx, validated, cursor);
     if (changesState(event.event_type)) {
       store.setState(tx, event.debate_id, next);
     }

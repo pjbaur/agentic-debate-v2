@@ -41,6 +41,8 @@ export interface DebateRow {
   state: string;
   created_at: string;
   updated_at: string | null;
+  /** For a fork, the debate it was copied from (which may have been deleted). */
+  parent_id?: string | null;
 }
 
 /**
@@ -121,20 +123,24 @@ export class SqliteStore {
    * type alone is not enough, so the runtime registry is what makes "no
    * unvalidated event reaches the database" true rather than aspirational.
    *
-   * `after` is the last sequence number the caller has seen. When given, the
-   * append is refused (StreamMovedError) if the stream has moved past it.
+   * `after` is where the caller believes the stream ends: its last sequence number,
+   * and when its first event was written, because an id can be used again after a
+   * prune. When given, the append is refused (StreamMovedError) if the stream has
+   * moved past it or is another one.
    *
    * @returns the assigned sequence number
    */
-  appendEvent(_tx: Tx, event: ValidatedEvent, after?: number): number {
+  appendEvent(_tx: Tx, event: ValidatedEvent, after?: { readonly start: string; readonly last: number }): number {
     this.assertInTransaction();
     assertValidated(event);
     const row = this.db
       .prepare(
-        'SELECT COALESCE(MAX(sequence_number), 0) + 1 AS next FROM events WHERE debate_id = ?',
+        `SELECT COALESCE(MAX(sequence_number), 0) + 1 AS next,
+                MAX(CASE WHEN sequence_number = 1 THEN created_at END) AS start
+           FROM events WHERE debate_id = ?`,
       )
-      .get(event.debate_id) as { next: number };
-    if (after !== undefined && row.next !== after + 1) throw new StreamMovedError(event.debate_id);
+      .get(event.debate_id) as { next: number; start: string | null };
+    if (after && (row.next !== after.last + 1 || row.start !== after.start)) throw new StreamMovedError(event.debate_id);
 
     this.db
       .prepare(
@@ -179,7 +185,12 @@ export class SqliteStore {
    */
   listDebates(): DebateRow[] {
     return this.db
-      .prepare('SELECT id, state, created_at, updated_at FROM debates ORDER BY created_at ASC')
+      .prepare(
+        `SELECT id, state, created_at, updated_at,
+                (SELECT json_extract(payload, '$.parent_id') FROM events
+                  WHERE debate_id = debates.id AND event_type = 'debate_forked') AS parent_id
+           FROM debates ORDER BY created_at ASC`,
+      )
       .all() as DebateRow[];
   }
 

@@ -2039,6 +2039,10 @@ schema before it can be persisted.
           ]
         }
       }
+    },
+    "calls": {
+      "minimum": 2,
+      "type": "integer"
     }
   }
 }
@@ -2246,6 +2250,10 @@ schema before it can be persisted.
           ]
         }
       }
+    },
+    "calls": {
+      "minimum": 2,
+      "type": "integer"
     }
   }
 }
