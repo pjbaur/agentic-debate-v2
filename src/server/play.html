@@ -149,7 +149,7 @@ h1, h2, h3, ul { font-weight: 700; padding: 0; } li { list-style: none; }
 .five { min-height: 100svh; background: var(--you); padding: 1.2vh var(--gut) 4vh; display: grid; grid-template-rows: auto auto 1fr; gap: 3vh; }
 .five form { display: grid; gap: .9rem; align-content: start; margin-top: 4vh; }
 .five textarea::placeholder { color: #6b6462; opacity: 1; } .five textarea { width: 100%; background: #fff; border: 3px solid var(--ink); padding: .22em .35em .3em; font-weight: 700; font-size: clamp(1.7rem, 5vw, 4.8rem); line-height: 1.08; letter-spacing: -.03em; outline-offset: 8px; resize: none; overflow: hidden; display: block; overflow-wrap: anywhere; } .five textarea.lots { font-size: clamp(1.5rem, 3.8vw, 3.6rem); }
-.slots { display: flex; gap: .5rem; } .slots i { width: 2.6rem; height: .7rem; border: 2px solid var(--ink); } .slots i.f { background: var(--ink); }
+.slots { display: flex; gap: .5rem; } .slots i { width: 2.6rem; height: .7rem; border: 2px solid var(--ink); } .slots i.f { background: var(--ink); } .slots i.x { background: linear-gradient(to top right, transparent 44%, var(--ink) 45% 55%, transparent 56%); }
 .reveal { min-height: 100svh; display: flex; flex-direction: column; } .reveal > .bar { padding: 1.2vh var(--gut) 0; }
 .seal { flex: 1; padding: 2.2vh var(--gut); display: grid; grid-template-rows: auto 1fr; gap: .4rem; }
 .seal h2 { font-weight: inherit; --fs: 1.4rem; line-height: 1.1; }
@@ -217,7 +217,7 @@ table { border-collapse: collapse; font-variant-numeric: tabular-nums; } th, td 
   .opts { grid-auto-flow: row; } .opt, .one .opt { padding-block: 1rem 1.1rem; grid-template: auto 1fr / minmax(0, 1fr); gap: .9rem; } .opt .rule { gap: .3rem; } .opt h2 { --fs: 1.15rem; } .opt blockquote, .one .opt blockquote { --fs: 1.6rem; line-height: 1.12; }
   .cards { gap: .6rem; } .card, .one .card:not(.bet) { padding: .7rem .9rem .8rem; gap: .55rem; font-size: 1.125rem; } .card .do { font-size: .9375rem; padding: .35rem .7rem .4rem; } .card.bet { font-size: 1.4rem; } .card.bet small { font-size: 1rem; }
   .pick { display: grid; grid-template-columns: 1fr 1fr; } .pick button { min-height: 46px; padding: .4rem var(--gut); --fs: 1.1rem; border-bottom: 4px solid transparent; } .pick button[aria-pressed=true] { border-color: var(--ink); font-weight: 700; } .move:not(.one) .opt:not(.shown) { display: none; }
-  .move > .after { padding-block: .3rem .4rem; }
+  .move > .after { padding-block: .3rem .4rem; border-top: 2px solid var(--ink); }
   .reckon .body { display: flex; flex-direction: column; align-items: stretch; padding-block: .1rem 1rem; gap: 1rem; } .reckon .evidence { gap: .8rem; } .reckon .call { gap: .45rem; font-size: 1.0625rem; } .reckon h1 { font-size: 2.3rem; } .claim { --fs: 1.4rem; } .answer { --fs: 1.0625rem; line-height: 1.34; } .bet-lost { padding-top: .25em; } .bet-lost span { display: none; } .pair .bar button { font-size: .9375rem; }
   .asked { padding: .45rem .8rem .55rem; font-size: 1rem; line-height: 1.3; } .asked b { font-size: .875rem; } .reckon .pair { position: sticky; bottom: 0; } .reckon .full { padding-block: .7rem .8rem; gap: .1rem; } .reckon .full b { font-size: 1.125rem; } .reckon .full span { font-size: .875rem; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .slots i { width: 2.4rem; height: 1.5rem; } .five { padding-block: .1rem 1.4rem; gap: 1.2rem; } .kept, .poster p { --fs: 1.4rem; }
@@ -260,7 +260,8 @@ table { border-collapse: collapse; font-variant-numeric: tabular-nums; } th, td 
   .peek .one, .peek b { display: none; } .take { grid-template-columns: minmax(0, 1fr); } .trio .dil + .dil { border-left: 0; border-top: 2px solid var(--ink); } .trio .dil header, .trio .dil .half, .trio .dil:first-child header, .trio .dil:first-child .half:first-of-type { padding-inline: var(--gut); }
   #room.solo:not(.close) .bar .motion { display: block; font-size: .875rem; line-height: 1.25; } #room.solo .floorplan { grid-template-rows: 1fr; } .close .stage { text-align: left; justify-items: start; } .close .stage h1 { justify-content: start; } .form { margin-top: .5rem; font-size: 1rem; } .foot .moves button { font-size: .9375rem; }
 }
-@media (max-width: 370px) and (max-height: 620px) { .foot .tally { display: none; } .foot .mark { grid-column: 1 / -1; } }
+@media (max-width: 370px) and (max-height: 620px) { .move > .after { font-size: .875rem; gap: 0 1rem; justify-content: space-between; } .move > header p.lead { font-size: 1rem; line-height: 1.25; } .one .cards:has(.bet) { display: grid; grid-template: auto / 1fr 1fr; } .card.bet { font-size: 1.125rem; justify-content: start; padding: .5rem .6rem; } .card.bet small { font-size: .875rem; line-height: 1.25; } .one .opt { gap: .4rem; } .five { gap: .7rem; } .foot .tally { display: none; } .foot .mark { grid-column: 1 / -1; } }
+@media (max-width: 380px) { #room.solo:not(.close) .bar .motion { display: none; } }
 @media (max-width: 370px) { .foot .moves { gap: 0 .7rem; justify-content: space-between; } .foot .moves button { font-size: .8125rem; min-width: 0; padding-inline: 0; } }
 /* A phone on its side: one line has the floor, everything around it steps back */
 @media (min-width: 600px) and (max-height: 480px) {
@@ -763,7 +764,7 @@ function five(d, at, L) {
   title('Five words'); const on = text => { L.five[d.id] = text; onward = true; go({ step: 'rest' }); };
   const slots = h('div', { class: 'slots', 'aria-hidden': 'true' }), note = h('p', { role: 'status', style: 'min-height:1.5em' });
   const field = h('textarea', { id: 'mine', rows: 1, maxlength: 60, autocomplete: 'off', placeholder: 'Write your five words here', 'aria-describedby': 'how' }); field.value = L.five[d.id] || '';
-  const draw = () => { field.value = field.value.replace(/\n/g, ' '); field.classList.toggle('lots', field.value.length > 30); field.style.height = 'auto'; field.style.height = `${field.scrollHeight + 5}px`; slots.replaceChildren(...Array.from({ length: 5 }, (_, i) => h('i', { class: i < words(field.value).length ? 'f' : null }))); };
+  const draw = () => { field.value = field.value.replace(/\n/g, ' '); field.classList.toggle('lots', field.value.length > 30); field.style.height = 'auto'; field.style.height = `${field.scrollHeight + 5}px`; slots.replaceChildren(...Array.from({ length: Math.min(8, Math.max(5, words(field.value).length)) }, (_, i) => h('i', { class: i > 4 ? 'x' : i < words(field.value).length ? 'f' : null }))); };
   const N = ['No', 'One', 'Two', 'Three', 'Four'];
   const seal = () => { const n = words(field.value).length; if (n !== 5) { note.textContent = n < 5 ? `${N[n]} word${n === 1 ? '' : 's'} so far. It has to be five.` : `That is ${n}. It has to be five.`; field.focus(); return; } on(words(field.value).join(' ')); };
   field.oninput = () => { draw(); const n = words(field.value).length; note.textContent = n > 5 ? `That is ${n}. It has to be five.` : ''; }; field.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); seal(); } };
