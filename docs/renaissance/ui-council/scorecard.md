@@ -7,6 +7,8 @@ Weighted overall computed by the Director from the category scores and the weigh
 | Baseline | claude-opus-5-6 (claudeAgent) | yes | 3.13 | Also ran the page |
 | Baseline | glm-5.4 (zai) | yes | 3.46 | Also ran the page, including failure and dark mode |
 | Baseline | gpt-6.3-astra (codex) | yes | 3.76 | Screens only: the page did not start under that thread's Node version |
+| Loop 1 prototype | claude-opus-5-6 (claudeAgent) | yes | 7.42 | Ran it at three sizes |
+| Loop 1 prototype | glm-5.4 (zai) | yes | 7.35 | Ran it at two sizes |
 
 Baseline median: 3.46.
 
@@ -27,3 +29,33 @@ Baseline median: 3.46.
 
 Keep: the question as headline, one colour per speaker, calm single-column reading, scrolling that stops when the reader scrolls away.
 Disagreement: GPT scored entertainment 4, Claude and GLM 2.5. A possible reason, not confirmed: GPT saw stills only, the other two sat through the wait.
+
+## Loop 1: prototype (recorded debates, static page)
+
+Median 7.38, up 3.92 on the baseline median. Neither reviewer saw earlier scores.
+
+| Pair | Claude | GLM |
+|---|---|---|
+| Prototype against original | prototype | prototype |
+| Prototype first screen against The Pudding | The Pudding, narrowly | The Pudding |
+
+Limit: the pairs were judged in the same thread as the review, so each reviewer recognised the application it had just used. Later loops use a separate fresh thread for pairs.
+
+| Finding | Raised by | Class | Decision |
+|---|---|---|---|
+| Last line of a turn is shown under the next speaker's name for about 1.3 s; "That landed" can credit the wrong speaker | Claude; GLM saw the button half | critical defect | Fix: hold the line on its own speaker's page |
+| Leave loses your place, several screens have no exit | both | consensus, critical | Leave on every screen, "Continue" on the front page |
+| Five-word line clipped in its field | GLM | critical defect | Wrapping field |
+| Dodge button unclear and too heavy | both, and the Director | consensus | A two-way ruling: fair answer, or a dodge |
+| Playable cases do not look pressable; bets unexplained | both, in part | consensus | One-sentence task, visible buttons, a gloss per bet |
+| "Start with X" is untrue | Claude | defect | "I'm with X", and the verdict uses it |
+| A lost bet looks like a win | Claude | defect | Separate style and plain words |
+| Outcomes differ between branches and the app never says so | Claude | high value | Show how it went each way, as fact, with no claim of cause |
+| Model names too prominent | both | consensus | Move to one line at the start and end; keep it honest |
+| Large empty areas; the opponent vanishes, so it reads as monologues | Claude, GLM in part, Director | accepted | Keep the opponent's last line in view |
+| No sense of progress; landed marks have no number | GLM, Claude in part | accepted | "Turn 3 of 7", numbered count |
+| Reply screen overflows at 375x667; forward bar cut at 390x844 | both | accepted | Fix |
+| Mac-only typefaces | GLM | open | Test fallbacks; bundling fonts stays in the backlog |
+| Slow default pace | GLM | conflict: Claude says lines move on while still thinking | Keep the pace, make "Next" and pause easier |
+
+Preserve: colour as seat and typeface as person, the narrowed claim's walls, stacked closing lines with the visitor's first, the "You asked" box, "The judge says X. You say Y."

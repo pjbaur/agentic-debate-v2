@@ -67,7 +67,15 @@ interface PublicDebate {
              scores: Record<Who, { clash: number; impact: number; integrity: number }> } | null;
 }
 interface LibraryItem { id: string; motion: string; recorded: boolean; status: PublicDebate['status']; createdAt: string;
-  cast: PublicDebate['cast']; timelines: { id: string; challenge: PublicDebate['challenge'] }[] }   // first = no interruption
+  cast: PublicDebate['cast']; timelines: { id: string; challenge: PublicDebate['challenge']; stance: 'stand' | 'narrow' | 'withdraw' | null; winner: Who | null }[] }   // first = no interruption
 ```
 Winner: higher KPI sum; on a tie the judge's named winner; otherwise null. A judge whose named winner contradicts its own scores (seen in loop 1) is asked once more with the
 contradiction stated; if it repeats, the scores decide and `to_the_loser` is dropped, because it would be addressed to the winner.
+
+## Added after the loop 1 reviews
+- **Paid generation is opt-in.** `debate play` serves recordings and stored debates only. `POST /api/debates`, `/challenge` and `/pass` answer 403 with a plain sentence unless the server was started with
+  `--live`. The page asks `GET /api/library` for `{ live: boolean, items: LibraryItem[] }` and hides what it cannot do. Playing recordings never constructs a real port.
+- **Outcomes per timeline.** `timelines[].stance` and `.winner` let the page show how each heard branch went. The page shows only branches the visitor has heard, states them as facts, and never says the question caused the result.
+- **Floor quality.** Each case must make the quoted rule cost its speaker something: applying it should produce a result the speaker would dislike or a reader would find absurd. Plain words, one situation, at most 20 words, ending so
+  that it is obviously a question to that speaker. Both speakers get an option.
+- **Honesty.** Every screen that starts or ends a debate says the voices are simulated and names the models that wrote them.

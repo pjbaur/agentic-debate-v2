@@ -1,6 +1,6 @@
 # STATE - recovery checkpoint
 
-**Loop 1 of 5 (hard maximum, project-wide).** Never reset by compaction, restarts, model or worktree changes. UI hill climbing happens inside these five loops.
+**Loop 2 of 5 (hard maximum, project-wide).** Never reset by compaction, restarts, model or worktree changes. UI hill climbing happens inside these five loops.
 
 - Branch `renaissance/product-experiment` (from `main` 9b2a771), main checkout. No pushes, no merge to `main`, no paid application calls (`run`, `live`, `resume`, `rejudge`, `smoke`) without the owner's approval.
 - Scratch root `$S`: /private/tmp/claude-501/-Users-paulbaur-projects-agentic-debate-v2/844d6e01-2000-48f9-89e3-ddca686e5447/scratchpad
@@ -16,14 +16,14 @@ Keep `ui-council/scorecard.md` and `retrospective.md`; final visual comparison r
 ## Direction
 See PRODUCT.md and DECISIONS.md. Name: Last Word. Flagship: Hold Them to It.
 
-## Loop 1 status
-Done: research and challenge round, relay experiment (EVALUATION.md), contract (CONTRACT.md), defect batch 1 merged (27f6edc, 665 tests),
-all three baseline reviews (ui-council/scorecard.md; verbatim text in `$S/council/saved/`).
-Prototype: `$S/proto/index.html` (run `node serve.mjs 8790` from that folder). Owner approved inspection. Director read the source, captured 36 screens
-(`$S/council/loop1/`), and a scripted click-through passes from start to verdict with no sideways overflow at three sizes.
-Running: blind loop 1 reviews, threads "Design review m3 (r1)" (Claude Opus 5.6) and "Design review q8 (r2)" (GLM-5.4). Packets under `$S/pk/`.
-DIRECTOR ONLY key: m3-r1 pair A=new, B=original; pair2 C=The Pudding, D=new. q8-r2 pair A=original, B=new; pair2 C=new, D=The Pudding.
-Then: synthesis, loop 1 report.
+## Loop 1: closed
+Baseline median 3.46, prototype median 7.38 (ui-council/scorecard.md). Prototype snapshot: `ui-council/loop-01/prototype.html`; it needs `$S/proto/data/*.json`.
+Defect batch 1 merged (665 tests). Working copy of the page: `$S/proto/index.html`.
 
-## Loop 2 plan
-Order: migration and new events, then format/fork/floor/answer/final lines/epilogue in the engine, then server and library, then UI. See CONTRACT.md.
+## Loop 2: running
+Objective: the flagship in the real engine and one connected journey from `debate play`.
+1. Engine (new worktree thread): migration, events, format, floor, fork, answer, final lines, epilogue, projection. CONTRACT.md is the spec.
+2. Page (thread B, in `$S/proto`): the loop 1 decisions table in the scorecard.
+3. Dilemmas (thread C): sharper cases for both speakers, new motions; output `$S/content/dilemmas.json`.
+4. After 1: server, library and `play` command; record debates through the real engine with the file relay (no billed application calls).
+5. Codex review of 1 and 4. Run and inspect. Claude + GLM reviews; paired choices in a separate fresh thread.

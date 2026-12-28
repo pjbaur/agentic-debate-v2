@@ -26,3 +26,11 @@ the default GLM debaters write this well (untested). Betting on the answer is we
 ### Defect batch 1 (merged)
 Ten defects fixed on `renaissance/defects-1`. After the merge: 665/665 tests, typecheck clean, `SCHEMA.md` unchanged on regeneration.
 Known leftovers: a timed-out call is abandoned but not cancelled, so it may still bill; panel verdicts already stored are not recomputed.
+
+### Prototype against the original page
+A scripted click-through passed from front page to verdict; 36 screens at three sizes, no sideways overflow on the measured screen.
+Blind reviews: 7.42 (Claude) and 7.35 (GLM), against 3.13, 3.46 and 3.76 for the original. Details in `ui-council/scorecard.md`.
+
+### Loop 1 decision
+Continue with the flagship. Both reviewers named the bet and the held-to-it reply as the enjoyable part without being told it was the idea.
+Main risks carried into loop 2: only one speaker can be challenged in the recordings, nobody has yet taken a claim back, and the prototype is not connected to the engine.
