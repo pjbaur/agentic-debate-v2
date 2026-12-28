@@ -19,7 +19,11 @@ See PRODUCT.md and DECISIONS.md. Name: Last Word. Flagship: Hold Them to It.
 ## Loop 1 status
 Done: research and challenge round, relay experiment (EVALUATION.md), contract (CONTRACT.md), defect batch 1 merged (27f6edc, 665 tests),
 baseline reviews from Claude and GPT (ui-council/scorecard.md; verbatim text in `$S/council/saved/`).
-Open: GLM baseline review (thread "Design review k7 (2)"); prototype at `$S/proto/index.html` (`node serve.mjs`, port 8790).
+Open: GLM baseline review (thread "Design review k7 (2)"); Director's inspection of the prototype.
+Prototype: delivered by thread B at `$S/proto/index.html`, not yet inspected by the Director or the council. B reports the full journey, keyboard-only
+run, reload and failure screens working; "takes it back" tested only with altered data, one challengeable speaker, no screen reader or phone.
+BLOCKED: the owner's permission prompt declined the Director's command that read `index.html` and requested http://127.0.0.1:8790/. Asked the owner; do not
+reach either by another route until answered.
 Then: capture three viewports, fresh anonymous packet (pin Node 22 path in its start script; ask reviewers to save the review to a file),
 blind Claude + GLM review with A/B against baseline on the same `slice` debate, synthesis, loop report.
 Do not edit packet k7 while the GLM reviewer is reading it.
