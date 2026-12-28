@@ -12,6 +12,10 @@
 | 8 | Recorded debates ship with the app, written by isolated agents and labelled | First session costs nothing | - |
 | 9 | The old behaviour stays the default for existing commands | Repository invariant | - |
 | 10 | Live calls wait for the owner's approval | Standing instruction | - |
+| 11 | The judge reads every debate twice with the names exchanged | glm-5.4 favours whoever is called TWO (EVALUATION.md) | Doubles the judge's cost |
+| 12 | One process that spends money per database, by a lock file; plain `run` and `live` stay unlocked | Two servers paid for the same turn. The implementer locked every command; that would have broken parallel runs, which worked before | Implementer: `resume` can still pay for a turn a `run` is making |
+| 13 | A question is answered with this server's model and limits, not those in the recording | An imported file could choose what the visitor pays for | - |
+| 14 | Loop 3 works on the second half of a debate, stakes for the bet, and something to take home; no new screens around them | Both reviewers and both pair judges: strong start, repetitive middle | - |
 
 Rejected ideas: tournaments, leaderboards, audience voting for one person, argument maps, automatic grudges, avatars,
 more judges, persona marketplace, accounts, side-by-side diff of timelines.

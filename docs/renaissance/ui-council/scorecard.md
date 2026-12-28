@@ -9,6 +9,8 @@ Weighted overall computed by the Director from the category scores and the weigh
 | Baseline | gpt-6.3-astra (codex) | yes | 3.76 | Screens only: the page did not start under that thread's Node version |
 | Loop 1 prototype | claude-opus-5-6 (claudeAgent) | yes | 7.42 | Ran it at three sizes |
 | Loop 1 prototype | glm-5.4 (zai) | yes | 7.35 | Ran it at two sizes |
+| Loop 2 application | claude-opus-5-6 (claudeAgent) | yes | 7.61 | Played four debates: mouse, touch and keyboard |
+| Loop 2 application | glm-5.4 (zai) | yes | 7.79 | Played four debates, also at 200% zoom |
 
 Baseline median: 3.46.
 
@@ -59,3 +61,39 @@ Limit: the pairs were judged in the same thread as the review, so each reviewer 
 | Slow default pace | GLM | conflict: Claude says lines move on while still thinking | Keep the pace, make "Next" and pause easier |
 
 Preserve: colour as seat and typeface as person, the narrowed claim's walls, stacked closing lines with the visitor's first, the "You asked" box, "The judge says X. You say Y."
+
+## Loop 2: the real application (seven recorded dilemmas, live mode)
+
+Median 7.70: up 0.32 on loop 1 and 4.24 on the baseline. Reviewers did not see earlier scores. A gain this small is within what two reviewers can differ by; the pairs below say the same.
+
+| Pair | Claude | GLM |
+|---|---|---|
+| Loop 2 against original | loop 2, overwhelming | loop 2, overwhelming |
+| Loop 2 against loop 1 | loop 2, slight ("made" went to loop 1) | loop 1, slight ("understand" went to loop 2) |
+| First screen against The Pudding | The Pudding, clear ("understand" went to ours) | The Pudding, slight ("understand" and "made" went to ours) |
+
+Limit: the Claude pair judge reported that its session had loaded this project's instructions and commit titles, so it was not fully blind.
+
+Reading: loop 2 made the thing real and easier to understand, but did not make it clearly more attractive than the prototype. Loop 3 has to work on the experience, not on more screens.
+
+| Finding | Raised by | Class | Decision |
+|---|---|---|---|
+| No visible keyboard focus in the footer of the room | Claude | critical defect | Fixed 67d4a6f |
+| Buttons do not name their question to a screen reader | GLM | critical defect | Fixed at the close of loop 2 |
+| Marks, keys and tapping are not explained | both | consensus | Footer says what a mark is for and names the keys; more in loop 3 |
+| Ruling below the fold on short phones; words that carry the vote are small | GLM, Claude in part | defect | Fixed at the close of loop 2 |
+| Some sealed lines have six words; a sixth word of the visitor is accepted until sent | both | defect | The line says "took 6 words"; the visitor is told at once |
+| Quotes without capital or full stop; a draw reads "Nobody won" | Claude | defect | Fixed 67d4a6f |
+| Eight or nine similar turns; nothing to do after the one question | Claude | high value | Loop 3, first priority |
+| The model's name on the first screen | both reviewers, one pair judge | consensus | Loop 3: "Simulated voices. Not real quotations." stays there; the name moves to the end |
+| One dilemma against an evening of choice | both pair judges | consensus | Loop 3: show the others on the first screen, several at the end |
+| Boxed cards and the results grid look crowded or puzzling | both pair judges | accepted | Loop 3 |
+| Reader wants a slower, lasting pace | Claude | accepted | Loop 3 |
+| Empty halves of cards | both | taste, partly accepted | Loop 3, with the changing room |
+| Prose repeats "Suppose a ..." and aphorisms; "a appetite" | Claude | accepted | Loop 3, content |
+
+Preserve: colour as seat, yellow as the visitor, one typeface per person, the bet and its plain result, "How it went each way" with its caveat.
+
+## Loop 2 code review (gpt-6.3-astra)
+
+Twelve findings, all reproduced by the reviewer: five high, five medium, two low. All fixed (page 7a34610, server and judge 170745f, lock narrowed 8b376a3). The most important: reloading a page could start a paid run, two servers could pay for one turn, and an imported file could choose the model a new question is answered with.
