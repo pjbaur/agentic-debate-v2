@@ -94,6 +94,31 @@ describe('debate record', () => {
     expect(new Set(again.steps)).toEqual(new Set(['judge']));
   });
 
+  it('puts a case that is there twice, but for capitals and spacing, only once', async () => {
+    const [first] = FLOOR.a.cases;
+    const port = new StepLlm({ floor: JSON.stringify({ ...FLOOR, a: { ...FLOOR.a, cases: [first, first!.toUpperCase().replace(' ', '  ')] } }) });
+    expect(await record(port)).toBe(true);
+    expect(port.calls).toHaveLength(CALLS - 11);
+    expect(loadRecordings(outDir)).toHaveLength(4);
+    const idle = new StepLlm();
+    expect(await record(idle)).toBe(true);
+    expect(idle.calls).toEqual([]);
+  });
+
+  it('exports no raw error, and keeps it in the database', async () => {
+    const secret = 'rate limit for account 4711';
+    const broken = new StepLlm({ 'b:HIT BACK': () => { throw new Error(secret); } });
+    expect(await record(broken)).toBe(false);
+    await record(new StepLlm({ judge: 'account 4711 says no' }));
+    expect(await record(new StepLlm())).toBe(true);
+    const text = readFileSync(join(outDir, '01-novel.json'), 'utf-8');
+    expect(text).toContain('debate_failed');
+    expect(text).toContain('judge_evaluation_failed');
+    expect(text).not.toMatch(/4711|account|uncaught/);
+    expect(loadRecordings(outDir, (m) => { throw new Error(m); })).toHaveLength(5);
+    expect(JSON.stringify(store.listDebates().map((d) => store.readStream(d.id)))).toContain(secret);
+  });
+
   it('makes at most two calls at once', async () => {
     let now = 0, most = 0;
     const inner = new StepLlm();

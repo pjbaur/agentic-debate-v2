@@ -25,7 +25,7 @@ export interface PublicDebate {
   status: 'running' | 'awaiting_move' | 'completed' | 'failed' | 'aborted';
   /** Why it stopped, or why there is no verdict, in plain words. */
   failure: string | null;
-  /** `writtenBy` is the model. */
+  /** `writtenBy` is the model; when several wrote for one speaker, their short names. */
   cast: Record<Who, { slug: string; name: string; label: string; writtenBy: string }>;
   turns: { seq: number; who: Who; beat: Beat | 'held'; text: string; stance?: Stance }[];
   floor: { who: Who; turnSeq: number; quote: string; cases: string[] }[];
@@ -119,11 +119,21 @@ export function projectPublic(events: StoredEvent[], recorded = false): PublicDe
     };
   }
 
+  /** A fork or a resume may run with another model than the speeches before it. */
+  const writersOf = (role: DebaterRoleKey): string => {
+    const own = started.config.model[role];
+    const speeches = events
+      .filter((e) => e.event_type === 'turn_accepted' || e.event_type === 'challenge_answered' || e.event_type === 'final_line_recorded')
+      .map((e) => e.payload as TurnAcceptedPayload | ChallengeAnsweredPayload | FinalLineRecordedPayload)
+      .filter((p) => p.role_key === role);
+    const models = [...new Set(speeches.map((p) => p.model ?? own))];
+    return models.length > 1 ? models.map((m) => m.split('/').pop()).join(' and ') : models[0] ?? own;
+  };
   const castOf = (role: DebaterRoleKey) => ({
     slug: started.personas[role].slug,
     name: started.personas[role].name,
     label: format.sides[role].label,
-    writtenBy: started.config.model[role],
+    writtenBy: writersOf(role),
   });
   return {
     id: events[0]!.debate_id,

@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import type { DebaterRoleKey } from '../events/enums.js';
 import { CHALLENGE_TEXT_MAX, QUOTE_MAX } from '../events/schemas/common.js';
-import type { DebateEvent, RoundCompletedPayload, RoundStartedPayload, TurnAcceptedPayload } from '../events/types.js';
+import type { ConfigSnapshot, DebateEvent, DebateStartedPayload, RoundCompletedPayload, RoundStartedPayload, TurnAcceptedPayload } from '../events/types.js';
 import { validateEvent } from '../events/validate.js';
-import { findVerbatim, FLOOR_AFTER_ROUND, formatOf, isFork, oneLine } from '../format/lastWord.js';
+import { assertFormatConfig, findVerbatim, FLOOR_AFTER_ROUND, formatOf, isFork, oneLine } from '../format/lastWord.js';
 import type { SqliteStore, StoredEvent } from '../store/sqlite.js';
 
 export interface Challenge {
@@ -39,13 +39,18 @@ function isPrefix(e: StoredEvent): boolean {
  * Hold a speaker to one sentence: copy the parent's opening round into a new
  * debate and put the challenge to it, in one transaction. The parent is only
  * read. Makes no call; drive the returned debate with `resumeDebate`.
+ *
+ * `config` is what the fork runs with; without it, the parent's. A copied opening
+ * that was written by another model than the fork's then says so.
  */
 export function forkWithChallenge(
   store: SqliteStore,
   parentId: string,
   challenge: Challenge,
   debateId: string = randomUUID(),
+  config?: ConfigSnapshot,
 ): string {
+  if (config) assertFormatConfig(config);
   const parent = store.readStream(parentId);
   if (parent.length === 0) throw new ForkError(`no debate to challenge: ${parentId}`);
   if (!formatOf(parent)) throw new ForkError(`debate ${parentId} has no format that takes a challenge`);
@@ -75,8 +80,18 @@ export function forkWithChallenge(
     debate_id: debateId, event_type: 'challenge_raised', actor_type: 'audience', actor_id: null,
     payload: { role_key: challenge.role_key, turn_seq: index + 1, quote, text },
   };
+  const { model: writers } = (parent[0]!.payload as DebateStartedPayload).config;
+  const underConfig = (e: StoredEvent): unknown => {
+    if (config && e.event_type === 'debate_started') return { ...(e.payload as DebateStartedPayload), config };
+    if (config && e.event_type === 'turn_accepted') {
+      const p = e.payload as TurnAcceptedPayload;
+      const model = p.model ?? writers[p.role_key];
+      return model === config.model[p.role_key] ? p : { ...p, model };
+    }
+    return e.payload;
+  };
   const copied = prefix.map((e) => ({
-    debate_id: debateId, event_type: e.event_type, actor_type: e.actor_type, actor_id: e.actor_id, payload: e.payload,
+    debate_id: debateId, event_type: e.event_type, actor_type: e.actor_type, actor_id: e.actor_id, payload: underConfig(e),
   }) as DebateEvent);
   const events = [...copied, forked, raised].map((e) => validateEvent(e as DebateEvent));
   store.transact((tx) => {

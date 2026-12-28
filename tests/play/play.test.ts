@@ -51,6 +51,23 @@ describe('startPlay', () => {
     expect(existsSync(db)).toBe(false);
   });
 
+  it('with --live lets no second paying process at the same database, and frees it on close', async () => {
+    const db = join(dir, 'shared.db');
+    const deps = { createPort: () => new StepLlm(), modelProblem: async () => null };
+    const first = await startPlay({ port: 0, db, live: true }, deps, recordings);
+    const createPort = vi.fn(never);
+    await expect(startPlay({ port: 0, db, live: true }, { ...deps, createPort }, recordings)).rejects.toThrow(/already in use.*--db/);
+    expect(createPort).not.toHaveBeenCalled();
+    // Looking costs nothing, so it needs no lock.
+    await (await startPlay({ port: 0, db, live: false }, { createPort: never, modelProblem: never }, recordings)).close();
+    expect(existsSync(`${db}.lock`)).toBe(true);
+    await expect(startPlay({ port: Number(new URL(first.url).port), db: join(dir, 'other.db'), live: true }, deps, recordings)).rejects.toThrow(/Port/);
+    expect(existsSync(join(dir, 'other.db.lock'))).toBe(false);
+    await first.close();
+    expect(existsSync(`${db}.lock`)).toBe(false);
+    await (await startPlay({ port: 0, db, live: true }, deps, recordings)).close();
+  });
+
   it('names a free port when the wanted one is taken', async () => {
     const taken = createServer();
     await new Promise<void>((r) => taken.listen(0, '127.0.0.1', r));
@@ -95,6 +112,22 @@ describe('the commands', () => {
       expect(r.stderr).toMatch(/needs a key: set ZAI_API_KEY/);
     }
     expect(existsSync(db)).toBe(false);
+  });
+
+  it('record and the other paying commands stop at a database somebody else is paying in', async () => {
+    const db = join(dir, 'busy.db');
+    writeFileSync(`${db}.lock`, String(process.pid));
+    // None of these could reach a model even without the lock: they name nothing that exists.
+    const all = [['record', 'docs/renaissance/content/dilemmas.json', '--only', 'nothing'], ['resume', 'nobody'], ['rejudge', 'nobody']];
+    await Promise.all(all.map(async (args) => {
+      const child = spawn(process.execPath, ['--import', 'tsx', 'src/cli.ts', ...args, '--db', db], { cwd: ROOT, env: { ...env, ZAI_API_KEY: 'not a real key' } });
+      let stderr = '';
+      child.stderr.setEncoding('utf-8').on('data', (c: string) => { stderr += c; });
+      expect(await new Promise((r) => child.once('close', r))).toBe(1);
+      expect(stderr).toMatch(/already in use .*--db/);
+    }));
+    expect(existsSync(db)).toBe(false);
+    expect(existsSync(`${db}.lock`)).toBe(true);
   });
 
   it('record says in its help that it spends money', () => {

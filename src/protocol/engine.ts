@@ -99,7 +99,15 @@ export interface DebateOutcome {
 }
 
 /** A run in progress: its params plus the point in the stream it has reached. */
-type Run = RunDebateParams & { cursor: StreamCursor };
+type Run = RunDebateParams & {
+  cursor: StreamCursor;
+  /** The models in `debate_started`, when the run has a config of its own. */
+  startedWith?: ConfigSnapshot['model'];
+};
+
+/** Names the writer of a speech when `debate_started` names another. */
+const writtenBy = ({ config, startedWith }: Run, role: DebaterRoleKey): { model?: string } =>
+  startedWith && startedWith[role] !== config.model[role] ? { model: config.model[role] } : {};
 
 /** Every append of a run goes through its cursor, so a second driver is noticed. */
 const persist = <E extends EventType>(run: Run, state: DebateState, event: DebateEvent<E>): DebateState =>
@@ -149,6 +157,9 @@ export interface ResumeDebateParams {
    *  default. A runtime transport, not debate state — a resumed run gets whatever
    *  feed is injected here (it is never rehydrated from the stream). */
   feed?: FeedPort;
+  /** Run with this config instead of the one in `debate_started`, which stays as it
+   *  is. A runtime argument like `feed`; a speech by another model says so. */
+  config?: ConfigSnapshot;
   /** As in `RunDebateParams`. Resuming a waiting debate without it is a "pass". */
   stopAtFloor?: boolean;
   /** As in `RunDebateParams`. */
@@ -169,7 +180,7 @@ export class ResumeError extends Error {
  * the whole run, then drives to a terminal state via the same loop as a fresh
  * run. Refuses a completed debate or an unknown id.
  */
-export async function resumeDebate({ store, port, debateId, obs: injectedObs, feed: injectedFeed, stopAtFloor, signal }: ResumeDebateParams): Promise<DebateOutcome> {
+export async function resumeDebate({ store, port, debateId, obs: injectedObs, feed: injectedFeed, config, stopAtFloor, signal }: ResumeDebateParams): Promise<DebateOutcome> {
   const obs = isolateObs(injectedObs ?? NOOP_OBS);
   const feed = isolateFeed(injectedFeed ?? NOOP_FEED);
   const events = store.readStream(debateId);
@@ -185,9 +196,10 @@ export async function resumeDebate({ store, port, debateId, obs: injectedObs, fe
   if (signal?.aborted) return { debate_id: debateId, state: current, stopped: true };
 
   const sp = started.payload as DebateStartedPayload;
+  if (config && sp.format) assertFormatConfig(config);
   const params: Run = {
     store, port, debateId, cursor: { start: events[0]!.created_at, last: events.at(-1)!.sequence_number },
-    topic: sp.topic, genre: sp.genre, config: sp.config,
+    topic: sp.topic, genre: sp.genre, config: config ?? sp.config, startedWith: sp.config.model,
     personas: sp.personas,
     judgePrompt: { path: sp.judge_prompt.path, body: sp.judge_prompt.body },
     genreHints: sp.genre_hints ?? null,
@@ -579,7 +591,7 @@ async function runTurn(
           event_type: 'challenge_answered',
           actor_type: 'debater',
           actor_id: roleKey,
-          payload: { role_key: roleKey, ...answer, usage: turnUsage },
+          payload: { role_key: roleKey, ...answer, usage: turnUsage, ...writtenBy(params, roleKey) },
         });
         const answered = { kind: 'challenge_answered' as const, debate_id: debateId, role_key: roleKey, attempt, usage: turnUsage };
         emitText();
@@ -592,7 +604,7 @@ async function runTurn(
         event_type: 'turn_accepted',
         actor_type: 'debater',
         actor_id: roleKey,
-        payload: { role_key: roleKey, round, text, usage: turnUsage },
+        payload: { role_key: roleKey, round, text, usage: turnUsage, ...writtenBy(params, roleKey) },
       });
       const accepted = { kind: 'turn_accepted' as const, debate_id: debateId, round, role_key: roleKey, attempt, usage: turnUsage };
       emitText();
@@ -1068,7 +1080,7 @@ async function runFinalLine(
   }
   const next = persist(params, state, {
     debate_id: debateId, event_type: 'final_line_recorded', actor_type: 'debater', actor_id: roleKey,
-    payload: { role_key: roleKey, text: line, usage: spent, ...(calls > 1 ? { calls } : {}) },
+    payload: { role_key: roleKey, text: line, usage: spent, ...(calls > 1 ? { calls } : {}), ...writtenBy(params, roleKey) },
   });
   const recorded = { kind: 'final_line_recorded' as const, debate_id: debateId, role_key: roleKey, usage: spent };
   if (obs.enabled) obs.trace(recorded);
@@ -1080,7 +1092,8 @@ async function runFinalLine(
  * `last_word_v1`: the judge, who also writes the epilogue. The judge reads the
  * debate twice, each speaker being called ONE once and TWO once, and the readings
  * are merged; if only one can be read, it stands alone. Failures are recorded
- * exactly as in `runJudge`.
+ * as in `runJudge`, and either event carries the usage and number of the calls. When
+ * a call of one reading throws, the other reading is cut off and starts no other.
  */
 async function runVerdict(
   params: Run,
@@ -1094,13 +1107,27 @@ async function runVerdict(
   const flags = resolvePromptFlags(config);
   const events = store.readStream(debateId);
   const lines = roomLines(events);
+  const spent = usageOf(null);
+  let calls = 0;
+  const broken = new AbortController();
+  const signal = AbortSignal.any([broken.signal, ...(params.signal ? [params.signal] : [])]);
   const ask = async (one: DebaterRoleKey, problem: string | null = null): Promise<ReturnType<typeof parseVerdictReply>> => {
     const request = buildVerdictRequest({
       judgeSystem: params.judgePrompt.body, topic, format: params.format!, lines, model: config.model.judge,
       extensions: [params.genreHints, flags.strictCoreText, flags.modernContext], one, problem,
     });
-    const result = await completeWithDeadline(params, request);
-    usage.record('judge', usageOf(result));
+    if (signal.aborted) throw new DebateStoppedError();
+    calls += 1;
+    let result: CompletionResult | null;
+    try {
+      result = await completeWithDeadline({ ...params, signal }, request);
+    } catch (error) {
+      usage.recordCallOnly();
+      throw error;
+    }
+    const callUsage = usageOf(result);
+    usage.record('judge', callUsage);
+    addUsage(spent, callUsage);
     return result
       ? parseVerdictReply(result.text, lines, names, one)
       : { ok: false, error_kind: 'timeout', error_message: `judge call exceeded turn_timeout_ms=${config.turn_timeout_ms}` };
@@ -1113,13 +1140,21 @@ async function runVerdict(
     // A long argument should not end without a verdict over one stray quotation mark.
     return first.ok || first.error_kind === 'timeout' ? first : ask(one, first.error_message);
   };
-  const readings = await Promise.all(DEBATER_ROLE_KEYS.map(read));
+  let failure: { error: unknown } | null = null;
+  const settled = await Promise.all(DEBATER_ROLE_KEYS.map((one) => read(one).catch((error: unknown) => {
+    // The first one counts; what the other throws after it is only its being cut off.
+    failure ??= { error };
+    broken.abort();
+    return null;
+  })));
+  if (failure) throw (failure as { error: unknown }).error;
+  const readings = settled.flatMap((r) => r ?? []);
   const usable = readings.flatMap((r) => (r.ok ? [r.verdict] : []));
   const failed = readings.find((r) => !r.ok);
   const reply = usable.length === 0 && failed ? failed : { ok: true as const, verdict: mergeVerdicts(usable) };
 
   const attempt = currentAttempt(events);
-  const attemptField = attempt > 1 ? { attempt } : {};
+  const lastFields = { usage: spent, ...(calls > 1 ? { calls } : {}), ...(attempt > 1 ? { attempt } : {}) };
   const completed = { kind: 'judge_completed' as const, debate_id: debateId, ok: reply.ok, ...(reply.ok ? {} : { error_kind: reply.error_kind }) };
   if (obs.enabled) obs.trace(completed);
   if (feed.enabled) feed.emit(completed);
@@ -1127,11 +1162,11 @@ async function runVerdict(
     const { rfd, epilogue } = reply.verdict;
     return persist(params, state, {
       debate_id: debateId, event_type: 'final_result_recorded', actor_type: 'judge', actor_id: 'judge',
-      payload: { rfd, epilogue, ...attemptField },
+      payload: { rfd, epilogue, ...lastFields },
     });
   }
   return persist(params, state, {
     debate_id: debateId, event_type: 'judge_evaluation_failed', actor_type: 'judge', actor_id: 'judge',
-    payload: { error_kind: reply.error_kind, error_message: reply.error_message, ...attemptField },
+    payload: { error_kind: reply.error_kind, error_message: reply.error_message, ...lastFields },
   });
 }

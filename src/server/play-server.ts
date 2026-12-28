@@ -4,12 +4,12 @@ import type { AddressInfo } from 'node:net';
 import { Type, type TSchema } from '@sinclair/typebox';
 import { Value } from '@sinclair/typebox/value';
 import { CHALLENGE_TEXT_MAX } from '../events/schemas/common.js';
-import { formatOf, isFork, oneLine } from '../format/lastWord.js';
+import { formatOf, isFork, oneLine, sameCase } from '../format/lastWord.js';
 import { projectLibrary, projectPublic, type LibraryItem, type PublicDebate, type Who } from '../format/projection.js';
 import type { LlmPort } from '../llm/port.js';
 import { LimitedLlm } from '../play/limiter.js';
 import { importStream } from '../play/recordings.js';
-import { lastWordRun, personaSlugs, stanceFor } from '../play/start.js';
+import { lastWordConfig, lastWordRun, personaSlugs, stanceFor } from '../play/start.js';
 import { resumeDebate, runDebate } from '../protocol/engine.js';
 import { forkWithChallenge } from '../protocol/fork.js';
 import type { SqliteStore, StoredEvent } from '../store/sqlite.js';
@@ -38,6 +38,8 @@ export interface PlayServer {
 
 const HOST = '127.0.0.1';
 const BODY_MAX = 4096;
+/** How many request ids are remembered. */
+const REQUESTS_MAX = 1000;
 const INTERRUPTED = 'This debate was interrupted. It can be picked up where it stopped.';
 
 /** A request that is turned down, with the sentence the visitor reads. */
@@ -56,7 +58,11 @@ const PersonSchema = Type.Object(
   { additionalProperties: false },
 );
 const CreateSchema = Type.Object(
-  { motion: Type.String({ minLength: 5, maxLength: 200 }), a: PersonSchema, b: PersonSchema },
+  {
+    motion: Type.String({ minLength: 5, maxLength: 200 }), a: PersonSchema, b: PersonSchema,
+    /** Chosen by the page: the same one again is the same request sent twice. */
+    requestId: Type.Optional(Type.String({ pattern: '^[A-Za-z0-9-]{8,64}$' })),
+  },
   { additionalProperties: false },
 );
 const ChallengeSchema = Type.Object(
@@ -68,7 +74,7 @@ const ChallengeSchema = Type.Object(
   { additionalProperties: false },
 );
 const PassSchema = Type.Object({}, { additionalProperties: false });
-type Create = { motion: string; a: { slug: string; label: string }; b: { slug: string; label: string } };
+type Create = { motion: string; a: { slug: string; label: string }; b: { slug: string; label: string }; requestId?: string };
 type ChallengeBody = { who: Who; turnSeq: number; text: string };
 
 const COMPLAINTS: Record<string, string> = {
@@ -124,6 +130,10 @@ export async function servePlay({ port, html, recordings, store, live }: PlaySer
   const running = new Map<string, Promise<void>>();
   /** What every run is driven with. */
   const driver = live && store ? { store, port: new LimitedLlm(live.port), signal: stopping.signal } : null;
+  /** What a challenge or a pass runs with, whatever the debate was recorded or started with. */
+  const config = live ? lastWordConfig(live.model) : undefined;
+  /** The debate each `requestId` started, oldest first. */
+  const requests = new Map<string, string>();
 
   /** One runner per debate, in the background; the engine records how it ends. */
   function run(id: string, go: () => Promise<unknown>): void {
@@ -140,7 +150,7 @@ export async function servePlay({ port, html, recordings, store, live }: PlaySer
   };
   /** Pick a stored debate up where it stopped. Before the floor it still stops there. */
   const carryOn = (id: string): void =>
-    run(id, () => resumeDebate({ ...driver!, debateId: id, stopAtFloor: !reachedFloor(id) }));
+    run(id, () => resumeDebate({ ...driver!, config, debateId: id, stopAtFloor: !reachedFloor(id) }));
 
   /** A stream nobody drives would look as if it were being written for ever. */
   const honest = <T extends { id: string; status: PublicDebate['status'] }>(d: T): T =>
@@ -161,9 +171,15 @@ export async function servePlay({ port, html, recordings, store, live }: PlaySer
     return [...items.filter((i) => i.recorded), ...items.filter((i) => !i.recorded).reverse()];
   }
 
-  function create({ motion, a, b }: Create): { id: string } {
+  function create({ motion, a, b, requestId }: Create): { id: string } {
+    const earlier = requestId === undefined ? undefined : requests.get(requestId);
+    if (earlier !== undefined) return { id: earlier };
     if (a.slug === b.slug) throw new Refusal(400, 'Pick two different people.');
     const id = randomUUID();
+    if (requestId !== undefined) {
+      requests.set(requestId, id);
+      if (requests.size > REQUESTS_MAX) requests.delete(requests.keys().next().value!);
+    }
     const side = (s: Create['a']) => ({ ...s, stance: stanceFor(motion, s.label) });
     const params = lastWordRun(motion, side(a), side(b), live!.model);
     run(id, () => runDebate({ ...params, ...driver!, debateId: id, stopAtFloor: true }));
@@ -173,7 +189,7 @@ export async function servePlay({ port, html, recordings, store, live }: PlaySer
   function challenge(id: string, { who, turnSeq, text }: ChallengeBody): { id: string } {
     const parent = view(id);
     if (parent.parentId !== null) throw new Refusal(409, 'This one has already had its question. Ask the original debate.');
-    const known = library().find((i) => i.id === id)!.timelines.find((t) => t.challenge?.who === who && t.challenge.text === text);
+    const known = library().find((i) => i.id === id)!.timelines.find((t) => t.challenge?.who === who && sameCase(t.challenge.text, text));
     if (known) {
       if (driver && !recorded.has(known.id) && view(known.id).status !== 'completed') carryOn(known.id);
       return { id: known.id };
@@ -183,7 +199,9 @@ export async function servePlay({ port, html, recordings, store, live }: PlaySer
     if (!option) throw new Refusal(409, 'There is no sentence of theirs to ask about.');
     if (recorded.has(id)) importStream(driver.store, recorded.get(id)!);
     // From the lookup above to here nothing waits, so a double click finds this fork.
-    const fork = forkWithChallenge(driver.store, id, { role_key: who === 'a' ? 'debater_a' : 'debater_b', turn_seq: turnSeq, quote: option.quote, text });
+    const fork = forkWithChallenge(
+      driver.store, id, { role_key: who === 'a' ? 'debater_a' : 'debater_b', turn_seq: turnSeq, quote: option.quote, text }, randomUUID(), config,
+    );
     carryOn(fork);
     return { id: fork };
   }

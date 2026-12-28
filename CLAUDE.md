@@ -227,7 +227,8 @@ only; a resolved item is deleted, not annotated).
   `LEGACY_SCHEMA_VERSIONS` (`src/store/migrate.ts`) when only CHECK lists grew.
 - `debate play` / `debate record` (SPEC §23): the server can spend money, so keep its
   guards (Host, Origin, JSON, 4 KB, hashed CSP) and the rule that nothing constructs a
-  port without `--live`. A GET never starts a run. All calls go through `LimitedLlm`
+  port without `--live`. A GET never starts a run. Whatever can spend money opens its
+  database with `openStore(path, { exclusive: true })` (`src/store/lock.ts`). All calls go through `LimitedLlm`
   (two in flight; its deadline starts with the call, so `turn_timeout_ms` covers the
   queue too). Viewer output goes through `src/format/projection.ts` only;
   `src/server/play.html` is one file and may load nothing.

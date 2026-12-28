@@ -1,10 +1,12 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 import { Type } from '@sinclair/typebox';
 import { Value } from '@sinclair/typebox/value';
 import type { DebateEvent } from '../events/types.js';
 import { validateEvent, type ValidatedEvent } from '../events/validate.js';
+import { BEATS, FLOOR_AFTER_ROUND } from '../format/lastWord.js';
 import { projectPublic, type PublicDebate } from '../format/projection.js';
 import { deriveState } from '../replay/reconstruct.js';
 import type { SqliteStore, StoredEvent } from '../store/sqlite.js';
@@ -47,6 +49,20 @@ export const isFinished = (d: PublicDebate): boolean => d.status === 'completed'
 const revalidate = (e: StoredEvent): ValidatedEvent =>
   validateEvent({ debate_id: e.debate_id, event_type: e.event_type, actor_type: e.actor_type, actor_id: e.actor_id, payload: e.payload } as DebateEvent);
 
+/** Refuse a finished debate the page could not play: a speech is missing, or something
+ *  points at a sentence that is not there. */
+function assertShowable(d: PublicDebate, name: string): void {
+  if ((d.parentId === null) !== (d.challenge === null)) throw new Error(`${name} must have a question exactly when it belongs to another debate`);
+  const wanted = BEATS.flatMap((round) => [`a ${round.debater_a.beat}`, `b ${round.debater_b.beat}`]);
+  if (d.challenge) wanted.splice(2 * FLOOR_AFTER_ROUND, 0, `${d.challenge.who} held`);
+  if (!isDeepStrictEqual(d.turns.map((t) => `${t.who} ${t.beat}`), wanted)) throw new Error(`${name} does not have every speech of a debate`);
+  if (!d.finals) throw new Error(`${name} does not have both last lines`);
+  for (const q of [...d.floor, d.challenge, d.verdict?.turningPoint, d.verdict?.bestLine]) {
+    const turn = q && d.turns.find((t) => t.seq === q.turnSeq);
+    if (q && (!turn?.text.includes(q.quote) || ('who' in q && q.who !== turn.who))) throw new Error(`${name} has a quote that nobody said`);
+  }
+}
+
 /** Check a parsed recording file and return its streams. Throws on the first problem. */
 export function parseRecording(raw: unknown): StoredEvent[][] {
   const issue = Value.Errors(RecordingSchema, raw).First();
@@ -64,6 +80,7 @@ export function parseRecording(raw: unknown): StoredEvent[][] {
     if (seen.has(id)) throw new Error(`debate ${id} is in it twice`);
     if (view.parentId !== (n === 0 ? null : root)) throw new Error(`stream ${n + 1} does not belong to the first`);
     if (!isFinished(view)) throw new Error(`stream ${n + 1} was not finished`);
+    assertShowable(view, `stream ${n + 1}`);
     seen.add(id);
   }
   return streams;

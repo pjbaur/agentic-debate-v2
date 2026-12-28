@@ -13,7 +13,8 @@ mise exec -- npm run debate -- play --live     # also write your own (spends mon
 
 It opens http://127.0.0.1:8790/ (`--port`, `--no-open`), answers this computer only and
 stops with Ctrl-C. Your own debates are kept in `./debates.db` (`--db`); `--model
-provider/model` chooses who writes them. The voices are simulated.
+provider/model` chooses who writes them. The voices are simulated. Only one command at a
+time may spend money on a database; it holds `<file>.lock` while it runs.
 
 The first time a newer version opens an older database (`play` or any other command), it
 upgrades the file and leaves a copy beside it as `<file>.bak-<version>`.

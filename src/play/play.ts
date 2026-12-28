@@ -30,13 +30,13 @@ const canListen = (port: number): Promise<boolean> =>
   });
 
 /** Start `debate play`. Throws a plain sentence when it cannot. Without `live` no
- *  database is created and no port object exists. */
+ *  database is created, no port object exists and no lock is taken. */
 export async function startPlay({ port, db, live, model }: PlayOptions, deps: LiveDeps, recordingsDir?: string): Promise<PlayServer> {
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('--port must be a number from 0 to 65535.');
   const problem = live ? await deps.modelProblem(model) : null;
   if (problem) throw new Error(problem);
   const recordings = loadRecordings(recordingsDir);
-  const store = live || existsSync(db) ? openStore(db) : null;
+  const store = live || existsSync(db) ? openStore(db, { exclusive: live }) : null;
   try {
     return await servePlay({ port, html: loadPlayPage(), recordings, store, ...(live ? { live: { port: deps.createPort(), model } } : {}) });
   } catch (error) {

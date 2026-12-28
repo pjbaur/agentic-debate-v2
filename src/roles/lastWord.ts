@@ -292,23 +292,27 @@ const winnerIn = ({ rfd, epilogue }: Verdict): DebaterRoleKey | null => {
 };
 
 /**
- * One verdict out of the readings under both namings. The scores are averaged. When
- * they tie, a winner both readings name still wins; otherwise nobody does. The words
- * come from a reading that agrees with the outcome, so they never argue against it.
+ * One verdict out of the usable readings, of which there are two unless one stayed
+ * unreadable. The scores are averaged. When they tie, a winner that both readings
+ * name still wins; otherwise nobody does, and one reading alone names nobody. The
+ * words that depend on who won (the crux, the words to the loser) come from a reading
+ * that agrees with the outcome, or are left out.
  */
 export function mergeVerdicts(readings: Verdict[]): Verdict {
   const scores = aggregateRfd(readings.map((v) => v.rfd));
-  const [first, ...rest] = readings as [Verdict, ...Verdict[]];
-  const agreed = rest.every((v) => v.epilogue.named_winner === first.epilogue.named_winner) ? first.epilogue.named_winner : null;
+  const [first, second] = readings as [Verdict, Verdict?];
+  const agreed = second?.epilogue.named_winner === first.epilogue.named_winner ? first.epilogue.named_winner : null;
   const winner = winnerIn({ rfd: scores, epilogue: { ...first.epilogue, named_winner: agreed } });
   const agreeing = readings.filter((v) => winnerIn(v) === winner);
-  const voice = agreeing.find((v) => v.epilogue.to_the_loser !== null) ?? agreeing[0] ?? first;
+  const voice = agreeing.find((v) => v.epilogue.to_the_loser !== null) ?? agreeing[0];
+  const { epilogue } = voice ?? first;
   return {
-    rfd: { ...scores, rationale: voice.rfd.rationale },
+    rfd: { ...scores, rationale: voice?.rfd.rationale ?? 'The scores are equal, and no reading of the debate has words for a draw.' },
     epilogue: {
-      ...voice.epilogue,
-      best_line: voice.epilogue.best_line ?? readings.find((v) => v.epilogue.best_line)?.epilogue.best_line ?? null,
-      to_the_loser: winner && winnerIn(voice) === winner ? voice.epilogue.to_the_loser : null,
+      crux: voice ? epilogue.crux : null,
+      turning_point: epilogue.turning_point,
+      best_line: epilogue.best_line ?? readings.find((v) => v.epilogue.best_line)?.epilogue.best_line ?? null,
+      to_the_loser: voice && winner ? epilogue.to_the_loser : null,
       named_winner: winner,
     },
   };

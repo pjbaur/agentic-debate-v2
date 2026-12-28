@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { validateConfig } from '@/config/validate.js';
-import type { DebateCompletedPayload, FinalLineRecordedPayload, FinalResultRecordedPayload, FloorPreparedPayload, TurnRejectedPayload } from '@/events/types.js';
+import type { DebateCompletedPayload, DebateFailedPayload, FinalLineRecordedPayload, FinalResultRecordedPayload, FloorPreparedPayload, TurnRejectedPayload } from '@/events/types.js';
 import { LAST_WORD_ROUNDS } from '@/format/lastWord.js';
 import { projectPublic } from '@/format/projection.js';
 import type { CompletionRequest } from '@/llm/port.js';
@@ -329,7 +329,54 @@ describe('last_word_v1 in the engine', () => {
       await runDebate(params(store, new StepLlm({ judge: biased })));
       const { rfd, epilogue } = result();
       expect(winnerOf(rfd)).toBe('draw');
-      expect(epilogue).toMatchObject({ named_winner: null, to_the_loser: null, crux: expect.any(String) });
+      // Each reading had a winner, so neither has words for a draw.
+      expect(epilogue).toMatchObject({ named_winner: null, to_the_loser: null, crux: null, best_line: { quote: 'A asks' } });
+      expect(rfd.rationale).not.toMatch(/owes the truth/);
+      expect(projectPublic(store.readStream('root')).verdict).toMatchObject({ winner: null, crux: null, toTheLoser: null });
+    });
+
+    it('names a winner on equal scores only when both readings can be used and agree', async () => {
+      const tie = verdict({ two: VERDICT.one });
+      const second = (other: string) => new StepLlm({ judge: (req) => (req.prompt.includes('[1] TWO:') ? other : tie) });
+      for (const [other, winner] of [[tie, 'debater_a'], ['nonsense', null], [verdict({ two: VERDICT.one, winner: 'TWO' }), null], [verdict({ two: VERDICT.one, winner: 'both' }), null]] as const) {
+        const s = openStore(':memory:');
+        await runDebate(params(s, second(other)));
+        const { rfd, epilogue } = payloadOf<FinalResultRecordedPayload>(s, 'root', 'final_result_recorded');
+        expect(winnerOf(rfd)).toBe('draw');
+        expect(epilogue!.named_winner, other).toBe(winner);
+        expect(epilogue!.to_the_loser === null, other).toBe(winner === null);
+        s.close();
+      }
+    });
+
+    it('stops the other reading when one fails for good, and counts every call', async () => {
+      // The first reading is refused for its form while the second call fails: no repeat may start.
+      const cases: [string, (req: CompletionRequest, n: number) => Promise<string> | string, number][] = [
+        ['before its repeat call', async (req) => {
+          if (req.prompt.includes('[1] TWO:')) throw new Error('down');
+          await new Promise((r) => setTimeout(r, 10));
+          return 'nonsense';
+        }, 2],
+        ['in its repeat call', async (req, n) => {
+          if (n >= 2) return new Promise<string>(() => {});
+          if (!req.prompt.includes('[1] TWO:')) return 'nonsense';
+          await new Promise((r) => setTimeout(r, 10));
+          throw new Error('down');
+        }, 3],
+      ];
+      for (const [name, judge, calls] of cases) {
+        const s = openStore(':memory:');
+        const port = new StepLlm({ judge });
+        await expect(runDebate(params(s, port))).rejects.toThrow('down');
+        const before = s.readStream('root');
+        await new Promise((r) => setTimeout(r, 30));
+        expect(port.steps.filter((x) => x === 'judge'), name).toHaveLength(calls);
+        const { reason, usage_summary } = payloadOf<DebateFailedPayload>(s, 'root', 'debate_failed');
+        expect(reason).toContain('down');
+        expect(usage_summary.llm_call_count, name).toBe(port.calls.length);
+        expect(s.readStream('root')).toEqual(before);
+        s.close();
+      }
     });
 
     it('takes the words from the reading that agrees with the averaged scores', async () => {
@@ -486,6 +533,19 @@ describe('last_word_v1 in the engine', () => {
       const [a, b] = store.readStream('root').filter((e) => e.event_type === 'final_line_recorded').map((e) => e.payload);
       expect(a).not.toHaveProperty('calls');
       expect(b).toMatchObject({ calls: 2 });
+      crashed.close();
+    });
+
+    it.each([['a verdict', 'final_result_recorded', JSON.stringify(VERDICT), 2], ['no verdict', 'judge_evaluation_failed', 'nonsense', 4]])('keeps the usage of the judge after a crash right behind %s', async (_name, type, judge, calls) => {
+      const port = new StepLlm({ judge });
+      await runDebate(params(store, port));
+      const whole = store.readStream('root');
+      expect(whole.at(-2)).toMatchObject({ event_type: type, payload: { calls, usage: { input_tokens: 10 * calls, output_tokens: calls, cost: calls } } });
+      const crashed = storeWith(whole.slice(0, -1));
+      const idle = new StepLlm();
+      await resumeDebate({ store: crashed, port: idle, debateId: 'root' });
+      expect(idle.calls).toEqual([]);
+      expect(crashed.readStream('root').at(-1)!.payload).toEqual(whole.at(-1)!.payload);
       crashed.close();
     });
 

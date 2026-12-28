@@ -2,6 +2,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { FloorPreparedPayload } from '@/events/types.js';
 import type { StoredEvent } from '@/store/sqlite.js';
 import { openStore } from '@/store/sqlite.js';
 import { importStream, loadRecordings, parseRecording } from '@/play/recordings.js';
@@ -14,6 +15,8 @@ const dir = mkdtempSync(join(tmpdir(), 'recordings-'));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 const copy = (s: StoredEvent[][]): StoredEvent[][] => structuredClone(s);
 const good = await recording();
+const renumber = (events: StoredEvent[]): StoredEvent[] => events.map((e, i) => ({ ...e, sequence_number: i + 1 }));
+const without = (events: StoredEvent[], type: string): StoredEvent[] => renumber(events.filter((e) => e.event_type !== type));
 
 describe('recordings', () => {
   it('reads the files of a folder in name order, and an absent folder as empty', async () => {
@@ -48,9 +51,21 @@ describe('recordings', () => {
     ['an unfinished debate', (s) => { s[0]!.pop(); return { streams: s }; }, /not finished/],
     ['a fork without its debate', (s) => ({ streams: [s[1]!] }), /does not belong/],
     ['the same debate twice', (s) => ({ streams: [s[0]!, s[1]!, s[1]!] }), /twice/],
+    ['a debate without speeches', (s) => ({ streams: [without(s[0]!, 'turn_accepted')] }), /speech/],
+    ['a debate without its last speech', (s) => { const i = s[0]!.map((e) => e.event_type).lastIndexOf('turn_accepted'); s[0]!.splice(i, 1); return { streams: [renumber(s[0]!)] }; }, /speech/],
+    ['a fork without its answer', (s) => ({ streams: [s[0]!, without(s[1]!, 'challenge_answered')] }), /speech/],
+    ['a fork without its question', (s) => ({ streams: [s[0]!, without(s[1]!, 'challenge_raised')] }), /question/],
+    ['a debate without its last lines', (s) => ({ streams: [without(s[0]!, 'final_line_recorded')] }), /last lines/],
+    ['a quote nobody said', (s) => { (s[0]!.find((e) => e.event_type === 'floor_prepared')!.payload as FloorPreparedPayload).options[0]!.turn_seq = 1; return { streams: s }; }, /quote/],
     ['a debate without the format', (s) => { delete (s[0]![0]!.payload as { format?: unknown }).format; return { streams: s }; }, /last_word_v1/],
   ])('refuses %s', (_name, breakIt, why) => {
     expect(() => parseRecording(breakIt(copy(good)))).toThrow(why);
+  });
+
+  it('still takes every recording that is shipped', () => {
+    const warnings: string[] = [];
+    expect(loadRecordings(undefined, (m) => warnings.push(m))).toHaveLength(35);
+    expect(warnings).toEqual([]);
   });
 
   it('imports a stream once, unchanged', () => {
