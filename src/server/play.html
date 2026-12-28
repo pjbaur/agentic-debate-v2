@@ -115,7 +115,7 @@ h1, h2, h3, ul { font-weight: 700; padding: 0; } li { list-style: none; }
 .opt blockquote { margin: 0; --fs: clamp(1.7rem, 3vw, 2.9rem); line-height: 1.1; letter-spacing: -.012em; text-wrap: balance; }
 .one .opt { grid-template: 1fr / minmax(0, 5fr) minmax(0, 6fr); } .one .opt blockquote { --fs: clamp(1.8rem, 4.6vw, 4.6rem); line-height: 1.05; }
 .one .card:not(.bet) { font-size: clamp(1.4rem, 2.5vw, 2.4rem); line-height: 1.14; }
-.cards { display: flex; flex-direction: column; gap: 1.1rem; min-width: 0; } .cards > .card { flex: 1 1 auto; } .cards > .own { flex: none; } .own > .card { min-height: 46px; font-size: 1.125rem; padding-block: .7rem; }
+.cards { display: flex; flex-direction: column; gap: 1.1rem; min-width: 0; } .cards > .card { flex: 1 1 auto; } .cards > .card:only-child { flex: 0 0 calc(50% - .55rem); } .cards > .own { flex: none; } .own > .card { min-height: 46px; font-size: 1.125rem; padding-block: .7rem; }
 .card { background: var(--you); border: 2px solid var(--ink); padding: 1.2rem 1.4rem; display: flex; flex-direction: column; justify-content: space-between; gap: 1rem; font-size: clamp(1.2rem, 1.9vw, 1.8rem); font-weight: 600; line-height: 1.2; letter-spacing: -.02em; width: 100%; overflow-wrap: anywhere; }
 .card .do { align-self: start; background: var(--ink); color: #fff; font: 600 1rem/1.2 var(--house); letter-spacing: 0; padding: .5rem .9rem .55rem; } .card small { font: 500 1rem/1.35 var(--house); letter-spacing: 0; }
 .card.bet { gap: .3rem; justify-content: center; font-size: clamp(1.4rem, 3vw, 2.9rem); font-weight: 700; letter-spacing: -.03em; line-height: 1.05; } .card.bet small { font-size: 1.125rem; }
@@ -233,7 +233,7 @@ table { border-collapse: collapse; font-variant-numeric: tabular-nums; } th, td 
 }
 @media (min-width: 761px) and (max-height: 820px) { .card { padding: .8rem 1.2rem; gap: .7rem; } .opt { padding-block: 3vh; gap: 2vh 4vw; } .stage { gap: 1rem; } }
 /* The room changes shape: alone, face to face, alone again */
-.rally .motion { visibility: hidden; } #room .bar p { flex: none; } #room .bar .motion { flex: 0 1 auto; }
+#room .bar p { flex: none; } #room .bar .motion { flex: 0 1 auto; } #room.rally .bar { justify-content: start; } #room.rally .bar button { margin-left: auto; } #room.rally .bar .motion { max-width: calc(50vw - var(--gut) - 9rem); } #room.rally .exhibit h2 span:last-child { display: block; font: 500 1.0625rem/1.4 var(--house); }
 .half.sway .kept { --fs: clamp(1.7rem, 3.6vw, 3.6rem); line-height: 1.08; letter-spacing: -.012em; text-wrap: balance; }
 .solo .floorplan, #room.solo.b .floorplan { grid-template-columns: minmax(0, 1fr); } .solo .exhibit { display: none; }
 .solo .stage { grid-template-rows: auto minmax(0, 22%) 1fr; } .solo #now { max-width: 17em; }
@@ -252,11 +252,11 @@ table { border-collapse: collapse; font-variant-numeric: tabular-nums; } th, td 
 .verdict .trio { margin-top: 7vh; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); border-top: 2px solid var(--ink); } .trio .dil { grid-template-rows: subgrid; grid-row: span 2; border-top: 0; } .trio .dil + .dil { border-left: 2px solid var(--ink); } .trio .dil header { padding-inline: 1.6rem; } .trio .dil:first-child header { padding-left: var(--gut); } .trio .mid { font-size: clamp(1.4rem, 2vw, 1.9rem); } .trio .half { padding-inline: 1.6rem; } .trio .dil:first-child .half:first-of-type { padding-left: var(--gut); } .trio .half .say { --fs: clamp(1.4rem, 1.9vw, 1.8rem); }
 @media (min-width: 761px) {
   #room.rally .floorplan, #room.rally.b .floorplan { grid-template-columns: 1fr 1fr; } .rally #now { --fs: clamp(1.9rem, 3.4vw, 3.5rem); } .rally #now.short { --fs: clamp(2.6rem, 5vw, 5rem); } .rally #now.long { --fs: clamp(1.6rem, 2.7vw, 2.8rem); } .rally #now.vast { --fs: clamp(1.3rem, 2.1vw, 2.1rem); }
-  .rally .exhibit > div, .rally .exhibit > div:first-child { padding: 4.6rem var(--gut) 2.5vh; align-content: start; grid-template-rows: auto minmax(0, 26%) auto; gap: 1.4rem; } .rally .exhibit h2 { font-weight: inherit; font-size: calc(clamp(1.5rem, 2.2vw, 2rem) * var(--k)); line-height: 1.1; min-height: 2.4rem; } .rally .exhibit .said { grid-row: 3; --fs: clamp(1.35rem, 2.1vw, 2.1rem); opacity: .78; }
+  .rally .exhibit > div, .rally .exhibit > div:first-child { padding: 4.6rem var(--gut) 2.5vh; align-content: start; grid-template-rows: auto minmax(0, 26%) auto; gap: 1.4rem; } .rally .exhibit h2 > :first-child { display: block; font-weight: 400; font-size: calc(clamp(1.5rem, 2.2vw, 2rem) * var(--k)); line-height: 1.1; min-height: 2.4rem; } .rally .exhibit .said { grid-row: 3; --fs: clamp(1.35rem, 2.1vw, 2.1rem); opacity: .78; }
 }
 @media (max-width: 760px) {
   .rally .floorplan { grid-template-rows: minmax(9.5rem, 32%) 1fr; } #room.rally.b .exhibit { order: 0; } #room.rally.a .floorplan { grid-template-rows: 1fr minmax(9.5rem, 32%); } #room.rally.a .exhibit { order: 1; }
-  .rally .exhibit > div, .rally .exhibit > div:first-child { align-content: center; } .rally .exhibit .said { --fs: 1.25rem; } .rally .exhibit h2 { font-weight: inherit; font-size: calc(1.2rem * var(--k)); }
+  .rally .exhibit > div, .rally .exhibit > div:first-child { align-content: center; } .rally .exhibit .said { --fs: 1.25rem; } .rally .exhibit h2 > :first-child { display: block; font-weight: 400; font-size: calc(1.2rem * var(--k)); }
   .take { grid-template-columns: minmax(0, 1fr); } .trio .dil + .dil { border-left: 0; border-top: 2px solid var(--ink); } .trio .dil header, .trio .dil .half, .trio .dil:first-child header, .trio .dil:first-child .half:first-of-type { padding-inline: var(--gut); }
   #room.solo .bar .motion { display: block; font-size: .875rem; line-height: 1.25; } #room.solo .floorplan { grid-template-rows: 1fr; } .close .stage { text-align: left; justify-items: start; } .close .stage h1 { justify-content: start; } .form { margin-top: .5rem; font-size: 1rem; } .foot .moves button { font-size: .9375rem; }
 }
@@ -579,7 +579,7 @@ function room(d, at, L, item) {
     name.replaceChildren(h('span', { class: face(p) }, p.name), yours(L, who) || '', beat === 'last_word' ? h('span', { class: 'pill plain-pill' }, 'last word') : ''); before.className = face(p);
     turn.textContent = `Turn ${Math.min(i + 1, total)} of ${total}`; say.textContent = `${turn.textContent}. ${p.name}.`; title(`${short(p)}, turn ${Math.min(i + 1, total)}: ${d.motion}`);
     side.replaceChildren(...(step === 'held' && c ? [h('div', { class: `${who} rule` }, h('h2', {}, `${short(p)}’s rule`), h('p', { class: `said ${face(p)}` }, ruleText(c.quote))), h('div', { class: 'you' }, h('h2', {}, 'You asked'), h('p', { class: 'said' }, c.text))]
-      : said ? [h('div', { class: other(who) }, h('h2', { class: face(foe) }, foe.name), h('p', { class: `said ${face(foe)}` }, lastLine(said.text)))]
+      : said ? [h('div', { class: other(who) }, h('h2', {}, h('span', { class: face(foe) }, foe.name), h('span', {}, `${short(p)} is answering this`)), h('p', { class: `said ${face(foe)}` }, lastLine(said.text)))]
       : [h('div', { class: 'page' }, h('h2', {}, 'The question'), h('p', { class: 'said' }, d.motion))]));
   }
   function paint(fresh) {
@@ -815,7 +815,7 @@ function poster(d, L, vote) {
   const y0 = 360, hs = mine ? 240 : 370;
   ['a', 'b'].forEach((w, i) => { const y = y0 + i * hs, f = fam(face(d.cast[w])); band(y, hs, v(`--${w}`)); write(d.cast[w].name, `400 $px ${f}`, X, y + 30, IN, 44, 36, 1, false); write(d.finals[w], `400 $px ${f}`, X, y + 78, IN, hs - 104, 96); });
   if (mine) { band(y0 + 2 * hs, 300, v('--you')); write('Me', `600 $px ${house}`, X, y0 + 2 * hs + 30, IN, 44, 34, 1, false); write(mine, `700 $px ${house}`, X, y0 + 2 * hs + 80, IN, 194, 112); }
-  const n = w => short(d.cast[w]), win = d.verdict?.winner, foot = `I came in with ${n(L.side || 'a')} and ${vote === (L.side || 'a') ? 'stayed' : `left with ${n(vote)}`}. ${win ? `The judge said ${n(win)}.` : 'The judge couldn’t split them.'}`;
+  const n = w => short(d.cast[w]), win = d.verdict?.winner, foot = `${journey(d, L, vote).map(x => x.textContent ?? x).join('').replace('You came', 'I came').replace('You are leaving', 'I left').replace('you stayed', 'I stayed').replace('took you', 'took me')} ${win ? `The judge said ${n(win)}.` : 'The judge couldn’t split them.'}`;
   write(foot, `600 $px ${house}`, X, H - 178, IN, 90, 36, 1.2, false); write('Simulated voices, not real quotations.', `500 $px ${house}`, X, H - 66, IN, 30, 24, 1, false);
   c.setAttribute('aria-label', curl(`Poster. ${d.motion} ${n('a')}: ${d.finals.a} ${n('b')}: ${d.finals.b} ${mine ? `You: ${mine}. ` : ''}${foot}`));
   const save = h('button', { class: 'btn', onclick: () => c.toBlob(b => { const u = URL.createObjectURL(b), a = h('a', { href: u, download: `last-word-${d.motion.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50)}.png` }); a.click(); setTimeout(() => URL.revokeObjectURL(u), 5000); }) }, 'Save the poster');
