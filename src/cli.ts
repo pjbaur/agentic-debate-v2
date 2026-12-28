@@ -6,6 +6,10 @@
  *                  reopens a judge_evaluation_failed debate for a fresh attempt
  *   live <topic> — run a debate and stream it live over a local SSE server
  *                  (spends money); open the printed URL or `curl -N <url>feed`
+ *   play         — open Last Word in the browser: recorded and stored debates;
+ *                  writes new ones only with --live (spends money)
+ *   record <file> — record dilemmas and every question on their floor into
+ *                  recordings/ (spends money); resumable
  *   replay <id>  — reconstruct and print a stored debate's transcript and result
  *   list         — one line per stored debate: id, date, state, speakers,
  *                  winner, topic (tab-separated; read-only)
@@ -16,7 +20,8 @@
  *                  read-only, pure over the stored streams (--json for machine)
  *
  * A file-backed store (default ./debates.db, --db to override) persists a run so
- * a later replay/export can read it. Only `run`/`resume`/`live` touch the network;
+ * a later replay/export can read it. Only `run`/`resume`/`rejudge`/`live`/`record` and
+ * `play --live` touch the network;
  * the read paths and `prune`/`stats` are pure over the stored stream.
  */
 import { randomUUID } from 'node:crypto';
@@ -31,9 +36,11 @@ import { loadPersona } from './personas/loader.js';
 import { runDebate, resumeDebate, rejudgeDebate } from './protocol/engine.js';
 import { currentAttempt } from './protocol/resume.js';
 import { buildPersonaDigest } from './memory/digest.js';
-import { PiLlm } from './llm/pi.js';
+import { modelProblem, PiLlm } from './llm/pi.js';
 import { JsonlObs, NOOP_OBS, RedactingObs, type ObsPort } from './obs/port.js';
 import { NOOP_FEED, SseFeed, type FeedPort } from './obs/feed.js';
+import { openBrowser, startPlay } from './play/play.js';
+import { loadDilemmas, recordDilemmas } from './play/record.js';
 import { serveFeed } from './server/feed-server.js';
 import { openStore, type SqliteStore } from './store/sqlite.js';
 import { prune, selectForPrune, type RetentionPolicy } from './protocol/retention.js';
@@ -919,6 +926,60 @@ function buildCli() {
         console.log(`debate ${outcome.debate_id} — ${outcome.state}`);
         if (outcome.debate_id) {
           console.log(`replay it: npm run debate -- replay ${outcome.debate_id} --db ${opts.db as string}`);
+        }
+      } catch (error) {
+        console.error(error instanceof Error ? error.message : String(error));
+        process.exitCode = 1;
+      }
+    });
+
+  cli
+    .command('play', 'Open Last Word in the browser: recorded and stored debates, free and without a key')
+    .option('--port <n>', 'HTTP port (this computer only)', { default: '8790' })
+    .option('--db <path>', 'SQLite file with your own debates (created only with --live)', { default: DEFAULT_DB })
+    .option('--live', 'Also write new debates and answers with a real LLM (spends money)')
+    .option('--model <provider/model>', 'Model for every role of a new debate')
+    .option('--no-open', 'Do not open the browser')
+    .action(async (opts: Record<string, unknown>) => {
+      try {
+        const live = opts.live === true;
+        const server = await startPlay(
+          { port: Number(opts.port), db: String(opts.db), live, model: opts.model as string | undefined },
+          { createPort: () => new PiLlm(), modelProblem },
+        );
+        console.log(`Last Word: ${server.url} (live writing is ${live ? 'on and spends money' : 'off'}; Ctrl-C stops)`);
+        // Exit at once: a call still in flight would keep the process alive for minutes.
+        const stop = () => void server.close().then(() => process.exit(0));
+        process.once('SIGINT', stop).once('SIGTERM', stop);
+        if (opts.open !== false) openBrowser(server.url);
+      } catch (error) {
+        console.error(error instanceof Error ? error.message : String(error));
+        process.exitCode = 1;
+      }
+    });
+
+  cli
+    .command('record <file>', 'Record dilemmas with every question on their floor, for `play` (spends money)')
+    .option('--out <dir>', 'Where the recordings go, one file per dilemma', { default: 'recordings/' })
+    .option('--only <ids>', 'Record these dilemma ids only (comma-separated)')
+    .option('--db <path>', 'SQLite file to work in; rerun with the same one to continue', { default: './recordings.db' })
+    .option('--model <provider/model>', 'Model for every role; each call to it spends money')
+    .action(async (file: string, opts: Record<string, unknown>) => {
+      try {
+        const dilemmas = loadDilemmas(file);
+        const model = opts.model as string | undefined;
+        const problem = await modelProblem(model);
+        if (problem) throw new Error(problem);
+        console.error('WARNING: `record` calls a real LLM and spends money.');
+        const store = openStore(String(opts.db));
+        try {
+          const complete = await recordDilemmas({
+            dilemmas, only: opts.only === undefined ? undefined : String(opts.only).split(','), outDir: String(opts.out),
+            store, port: new PiLlm(), model, log: (line) => console.log(line),
+          });
+          if (!complete) throw new Error('Not everything was finished. Run the same command again to continue.');
+        } finally {
+          store.close();
         }
       } catch (error) {
         console.error(error instanceof Error ? error.message : String(error));

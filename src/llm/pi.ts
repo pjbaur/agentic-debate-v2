@@ -6,6 +6,7 @@ import type {
   Models,
   TextContent,
 } from '@earendil-works/pi-ai';
+import { CONFIG_DEFAULTS } from '../config/defaults.js';
 import type { CompletionChunk, CompletionRequest, CompletionResult, LlmPort } from './port.js';
 
 /** Split a "provider/model" identifier. Provider defaults to zai when absent. */
@@ -45,6 +46,21 @@ let defaultModels: Models | undefined;
 function getDefaultModels(): Models {
   defaultModels ??= builtinModels();
   return defaultModels;
+}
+
+/** Why `model` cannot be called from here, in a plain sentence, or null. Makes no call. */
+export async function modelProblem(model: string = CONFIG_DEFAULTS.model.debater_a): Promise<string | null> {
+  const { provider, modelId } = parseModelId(model);
+  const models = getDefaultModels();
+  if (!models.getModel(provider, modelId)) return `There is no model called ${provider}/${modelId}.`;
+  if (await models.checkAuth(provider)) return null;
+  // pi-ai does not list the variables a provider reads, so note what it asks for.
+  const names: string[] = [];
+  const ctx = { env: async (name: string) => void names.push(name), fileExists: async () => false };
+  await models.getProvider(provider)?.auth.apiKey?.resolve({ ctx, signal: new AbortController().signal });
+  return names.length > 0
+    ? `${provider}/${modelId} needs a key: set ${names.join(' or ')} in the environment.`
+    : `${provider}/${modelId} needs a sign-in that is not set up here.`;
 }
 
 /**
