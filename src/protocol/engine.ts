@@ -506,7 +506,9 @@ async function runTurn(
         // question targeted at the stalled speaker. The engine still owns turn
         // order — the curveball is an engine-authored intervention that does not
         // change whose turn is next. Off by default → byte-identical to pre-8b.
-        if (check.stalled && config.question_round_enabled) {
+        // None after the final turn: no debater call is left to carry it.
+        const finalTurn = round === config.max_rounds && roleKey === DEBATER_ROLE_KEYS.at(-1);
+        if (check.stalled && config.question_round_enabled && !finalTurn) {
           state = await runModeratorCurveball(params, obs, feed, usage, speakerNames, state, round, roleKey, check.rationale);
         }
       }
