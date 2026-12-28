@@ -133,3 +133,12 @@ people. The prompt now names both faults; that last change has not been compared
 
 Note: AI readers, few pairs, and each round also had different cases, so this compares recordings as much as prompts. The
 library is therefore curated: the version readers preferred ships, dilemma by dilemma.
+
+Round 3: one reader (Claude Opus), the five other dilemmas, blind, order mixed. New text preferred for slice, matchmaker,
+parents and memory; old text slightly for mammoth. What ships: the new text for all but phone, which keeps the old
+recording. Mammoth ships new against that slight vote, without the timeline the reader disliked most (the last condor).
+
+parents and memory were recorded again after two of their timelines used violence against children as an example. The
+speakers may no longer do that. Four timelines were then left out by hand: one on that subject, three that were the
+weakest of their set. 31 timelines remain of the 35 recorded. So the library shows the engine at its best, not its
+average: about one live timeline in nine was not good enough to ship.
