@@ -100,6 +100,16 @@ describe('last_word_v1 in the engine', () => {
       expect(payloadOf<FloorPreparedPayload>(store, 'root', 'floor_prepared').options).toHaveLength(kept);
     });
 
+    it('tells the writer who the speakers are, by the first line of their cards', async () => {
+      const port = new StepLlm();
+      const cards = { debater_a: 'You are A, a father.\nBLIND SPOT: x', debater_b: 'You are B, a bachelor.\nBLIND SPOT: y' };
+      await runDebate(params(store, port, { stopAtFloor: true, format: { ...FORMAT, cards } }));
+      const { system, prompt } = port.calls.at(-1)!;
+      expect(prompt).toContain('- Socrates: You are A, a father.\n- Nietzsche: You are B, a bachelor.\n');
+      expect(prompt).not.toContain('BLIND SPOT');
+      expect(system).toContain('The two cases for one sentence must be of different kinds.');
+    });
+
     it('records an empty floor when the call is too slow', async () => {
       const slow = new StepLlm({ floor: () => new Promise<string>((r) => { setTimeout(() => r('{}'), 200).unref(); }) });
       const outcome = await runDebate(params(store, slow, { stopAtFloor: true, config: validateConfig({ max_rounds: 4, turn_timeout_ms: 40 }) }));

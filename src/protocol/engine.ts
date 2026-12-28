@@ -960,7 +960,7 @@ async function prepareFloor(
 ): Promise<DebateState> {
   const { store, port, debateId, topic, config } = params;
   const lines = roomLines(store.readStream(debateId));
-  const request = buildFloorRequest({ topic, names, lines, model: config.model.moderator });
+  const request = buildFloorRequest({ format: params.format!, topic, names, lines, model: config.model.moderator });
   const result = await completeWithDeadline(port, request, config.turn_timeout_ms);
   const floorUsage = usageOf(result);
   usage.record('moderator', floorUsage);
