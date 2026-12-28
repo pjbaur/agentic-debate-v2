@@ -1,4 +1,4 @@
-import { describe, it, expect, afterAll } from 'vitest';
+import { describe, it, expect, afterAll, vi } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -8,6 +8,9 @@ import { CannedLlm } from '@/llm/canned.js';
 import { runDebate } from '@/protocol/engine.js';
 import { openStore } from '@/store/sqlite.js';
 import type { ConfigSnapshot, PersonaSnapshot } from '@/events/types.js';
+
+// Every case starts a real CLI process, which takes seconds on a busy machine.
+vi.setConfig({ testTimeout: 30_000 });
 
 // Only the offline commands are spawned here: nothing below can reach a provider.
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));

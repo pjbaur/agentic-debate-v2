@@ -17,7 +17,7 @@ export function parseModelId(model: string): { provider: string; modelId: string
   return { provider: model.slice(0, slash), modelId: model.slice(slash + 1) };
 }
 
-// The installed @earendil-works/pi-ai (0.80.10) has no free-standing
+// The installed @earendil-works/pi-ai (1.10.0) has no free-standing
 // `completeSimple`/`getModel` functions — those are methods on a `Models`
 // collection built by `builtinModels()` (from the `providers/all` subpath).
 // The injectable deps below keep the same *call shape* the reference used
@@ -27,6 +27,10 @@ export function parseModelId(model: string): { provider: string; modelId: string
 type CompleteFn = Models['completeSimple'];
 type StreamFn = Models['streamSimple'];
 type ModelResolver = Models['getModel'];
+
+// pi-ai retries nothing by default, so one rate-limit reply (429) would fail a
+// whole debate. Five retries wait about 15 s in all, inside the turn deadline.
+const CALL_OPTIONS = { maxRetries: 5 };
 
 export interface PiLlmDeps {
   completeFn?: CompleteFn;
@@ -67,7 +71,7 @@ export class PiLlm implements LlmPort {
 
   async complete(req: CompletionRequest): Promise<CompletionResult> {
     const { model, context } = this.resolve(req);
-    const message = await this.completeFn(model, context);
+    const message = await this.completeFn(model, context, CALL_OPTIONS);
     return this.mapResult(message);
   }
 
@@ -81,7 +85,7 @@ export class PiLlm implements LlmPort {
    */
   async *stream(req: CompletionRequest): AsyncIterable<CompletionChunk> {
     const { model, context } = this.resolve(req);
-    const events = this.streamFn(model, context);
+    const events = this.streamFn(model, context, CALL_OPTIONS);
     for await (const event of events) {
       if (event.type === 'text_delta') {
         yield { type: 'delta', text: event.delta };
