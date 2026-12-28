@@ -3,6 +3,9 @@ import { openStore, type DebateRow, type SqliteStore } from '@/store/sqlite.js';
 import { selectForPrune, prune, type RetentionPolicy } from '@/protocol/retention.js';
 import { validateEvent } from '@/events/validate.js';
 import type { DebateEvent } from '@/events/types.js';
+import { runDebate } from '@/protocol/engine.js';
+import { forkWithChallenge } from '@/protocol/fork.js';
+import { CASE, params as lastWordParams, RULE_B, StepLlm } from '../format/_helpers.js';
 
 // Rows are created_at ASC by listDebates; the selector treats its input that way.
 function row(id: string, createdAt: string): DebateRow {
@@ -56,6 +59,32 @@ describe('selectForPrune', () => {
     // A debate created exactly at now - max_age_ms is retained.
     const at = new Date(NOW - 1000).toISOString();
     expect(selectForPrune([row('boundary', at)], { max_age_ms: 1000 }, NOW)).toEqual([]);
+  });
+});
+
+describe('a debate and its forks are one family', () => {
+  const fork = (id: string, parent: string, createdAt: string): DebateRow => ({ ...row(id, createdAt), parent_id: parent });
+  const FAMILY: DebateRow[] = [
+    row('root', '2026-01-01T00:00:00.000Z'),
+    row('single', '2026-04-01T00:00:00.000Z'),
+    fork('f1', 'root', '2026-05-01T00:00:00.000Z'),
+    fork('f2', 'root', '2026-07-01T00:00:00.000Z'),
+  ];
+  const DAY = 24 * 60 * 60 * 1000;
+
+  it('is as old as its newest member', () => {
+    expect(selectForPrune(FAMILY, { max_age_ms: 100 * DAY }, NOW)).toEqual(['single']);
+    expect(selectForPrune(FAMILY, { max_age_ms: 5 * DAY }, NOW)).toEqual(['root', 'single', 'f1', 'f2']);
+  });
+
+  it('counts once', () => {
+    expect(selectForPrune(FAMILY, { max_count: 2 }, NOW)).toEqual([]);
+    expect(selectForPrune(FAMILY, { max_count: 1 }, NOW)).toEqual(['single']);
+    expect(selectForPrune(FAMILY, { max_count: 0 }, NOW)).toEqual(['root', 'single', 'f1', 'f2']);
+  });
+
+  it('keeps forks of an already missing parent together', () => {
+    expect(selectForPrune(FAMILY.slice(1), { max_count: 1 }, NOW)).toEqual(['single']);
   });
 });
 
@@ -117,5 +146,18 @@ describe('prune (atomic whole-stream delete)', () => {
     const ids = prune(store, { max_age_ms: 1 }, farFuture);
     expect(ids).toEqual(['old', 'mid', 'new']);
     expect(store.listDebates()).toEqual([]);
+  });
+
+  it('deletes a fork with its parent and keeps a parent for its fork', async () => {
+    await runDebate(lastWordParams(store, new StepLlm(), { debateId: 'gone', stopAtFloor: true }));
+    forkWithChallenge(store, 'gone', { role_key: 'debater_b', turn_seq: 4, quote: RULE_B, text: CASE }, 'gone-fork');
+    await wait(5);
+    await runDebate(lastWordParams(store, new StepLlm(), { debateId: 'kept', stopAtFloor: true }));
+    await wait(5);
+    await seed(store, ['classic']);
+    forkWithChallenge(store, 'kept', { role_key: 'debater_b', turn_seq: 4, quote: RULE_B, text: CASE }, 'kept-fork');
+    expect(prune(store, { max_count: 2 }, Date.now())).toEqual(['gone', 'gone-fork']);
+    expect(store.listDebates().map((r) => [r.id, r.parent_id])).toEqual([['kept', null], ['classic', null], ['kept-fork', 'kept']]);
+    expect(prune(store, { max_count: 1 }, Date.now())).toEqual(['classic']);
   });
 });

@@ -3,7 +3,7 @@ import { DEBATER_ROLE_KEYS, type DebaterRoleKey } from '../events/enums.js';
 import { FLOOR_AFTER_ROUND, formatOf, isFork } from '../format/lastWord.js';
 import type {
   ChallengeAnsweredPayload, ChallengeRaisedPayload, ConfigSnapshot, FinalLineRecordedPayload, FloorPreparedPayload, RoundStartedPayload, RoundCompletedPayload, StallDetectedPayload,
-  CurveballInjectedPayload, JudgeResultRecordedPayload, JudgeResultFailedPayload, TurnAcceptedPayload,
+  CurveballInjectedPayload, JudgeResultRecordedPayload, JudgeResultFailedPayload, TurnAcceptedPayload, TurnRejectedPayload,
 } from '../events/types.js';
 import { UsageTracker, type UsageSummary } from './usage.js';
 
@@ -56,10 +56,14 @@ export function rebuildUsage(events: StoredEvent[]): UsageTracker {
       const p = e.payload as CurveballInjectedPayload;
       tracker.record('moderator', p.usage);
     } else if (e.event_type === 'floor_prepared') {
-      tracker.record('moderator', (e.payload as FloorPreparedPayload).usage);
-    } else if (e.event_type === 'challenge_answered' || e.event_type === 'final_line_recorded') {
-      const p = e.payload as ChallengeAnsweredPayload | FinalLineRecordedPayload;
+      const p = e.payload as FloorPreparedPayload;
+      tracker.record('moderator', p.usage, p.calls);
+    } else if (e.event_type === 'challenge_answered') {
+      const p = e.payload as ChallengeAnsweredPayload;
       tracker.record(p.role_key, p.usage);
+    } else if (e.event_type === 'final_line_recorded') {
+      const p = e.payload as FinalLineRecordedPayload;
+      tracker.record(p.role_key, p.usage, p.calls);
     } else if (e.event_type === 'judge_result_recorded') {
       // A panel judge's successful call carries its own usage (Phase 9a); fold it
       // into the judge bucket. (At judge_count === 1 no per-judge event exists, so
@@ -91,6 +95,14 @@ export function rebuildUsage(events: StoredEvent[]): UsageTracker {
     }
   }
   return tracker;
+}
+
+/** The attempts already rejected of the turn the stream ends in. Reopening a debate is
+ *  an event of its own, so after an explicit resume there are none. */
+export function trailingRejections(events: StoredEvent[]): TurnRejectedPayload[] {
+  let from = events.length;
+  while (events[from - 1]?.event_type === 'turn_rejected') from--;
+  return events.slice(from).map((e) => e.payload as TurnRejectedPayload);
 }
 
 /** The current judge attempt number, a pure function of the stream: the first

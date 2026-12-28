@@ -60,7 +60,7 @@ export function forkWithChallenge(
       && (e.payload as TurnAcceptedPayload).role_key === challenge.role_key,
   );
   if (index === -1) throw new ForkError('the challenged sentence is not from an opening by that speaker');
-  const quote = findVerbatim((prefix[index]!.payload as TurnAcceptedPayload).text, challenge.quote);
+  const quote = findVerbatim(oneLine((prefix[index]!.payload as TurnAcceptedPayload).text), oneLine(challenge.quote));
   if (quote === null || quote.length > QUOTE_MAX) throw new ForkError('the quote is not a sentence the speaker said');
   const text = oneLine(challenge.text);
   if (text.length === 0 || text.length > CHALLENGE_TEXT_MAX) {
@@ -80,6 +80,8 @@ export function forkWithChallenge(
   }) as DebateEvent);
   const events = [...copied, forked, raised].map((e) => validateEvent(e as DebateEvent));
   store.transact((tx) => {
+    // Deleted while this was prepared: a fork must not outlive its parent.
+    if (store.readState(parentId) === null) throw new ForkError(`no debate to challenge: ${parentId}`);
     store.createDebate(tx, debateId, 'pending');
     for (const event of events) store.appendEvent(tx, event);
     store.setState(tx, debateId, 'running');

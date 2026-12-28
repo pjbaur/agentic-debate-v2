@@ -1,4 +1,5 @@
-import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, fsyncSync, lstatSync, openSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import type Database from 'better-sqlite3';
 
 /**
@@ -10,13 +11,38 @@ export const LEGACY_SCHEMA_VERSIONS: ReadonlySet<number> = new Set([
   1282112077, // before the last_word_v1 events and the audience actor
 ]);
 
-/** Write the database as it is now to `<path>.bak-<version>`. An existing backup
- *  with other content is somebody's data: keep it and use the next free name. */
+function flush(path: string): void {
+  const fd = openSync(path, 'r');
+  try {
+    fsyncSync(fd);
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/**
+ * Write the database as it is now to `<path>.bak-<version>`, on disk before the
+ * migration starts. A name that is taken is somebody's data: leave it and use the
+ * next one. So is a name with a stale `-wal`, `-shm` or `-journal` beside it, which
+ * SQLite would read into the backup. Only a backup left by an earlier try is used
+ * again, never a second name (a link) of a file that is still in use.
+ */
 function backup(db: Database.Database, from: number): void {
   const bytes = db.serialize();
+  const stat = (path: string) => lstatSync(path, { throwIfNoEntry: false });
   let target = `${db.name}.bak-${from}`;
-  while (existsSync(target) && !readFileSync(target).equals(bytes)) target += '+';
-  writeFileSync(target, bytes, { mode: statSync(db.name).mode });
+  for (;; target += '+') {
+    if (['-wal', '-shm', '-journal'].some((suffix) => stat(target + suffix))) continue;
+    const taken = stat(target);
+    if (!taken) {
+      writeFileSync(target, bytes, { mode: statSync(db.name).mode, flag: 'wx' });
+      break;
+    }
+    if (taken.isFile() && taken.nlink === 1 && readFileSync(target).equals(bytes)) break;
+  }
+  flush(target);
+  // The new name is on disk only once its directory is. Windows cannot open one.
+  if (process.platform !== 'win32') flush(dirname(target));
 }
 
 /**

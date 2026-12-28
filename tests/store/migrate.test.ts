@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import Database from 'better-sqlite3';
-import { copyFileSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, linkSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -104,6 +104,65 @@ describe('migrating a known legacy database', () => {
     openStore(path).close();
     expect(readFileSync(taken, 'utf-8')).toBe('mine');
     expect(backups()).toHaveLength(2);
+  });
+
+  it.each(['-wal', '-shm', '-journal'])('never puts a backup beside a stale %s file, which SQLite would read into it', (suffix) => {
+    const before = dumpFile(path);
+    const name = `debates.db.bak-${LEGACY}`;
+    writeFileSync(join(dir, name + suffix), 'stale');
+    openStore(path).close();
+    expect(existsSync(join(dir, name))).toBe(false);
+    expect(readFileSync(join(dir, name + suffix), 'utf-8')).toBe('stale');
+    expect(dumpFile(join(dir, `${name}+`))).toEqual(before);
+  });
+
+  it('does not take a second name of the database itself for a backup', () => {
+    const name = join(dir, `debates.db.bak-${LEGACY}`);
+    // As the file will be when the backup is made: the first open switches it to WAL.
+    const db = new Database(path);
+    db.pragma('journal_mode = WAL');
+    db.close();
+    linkSync(path, name);
+    const before = dumpFile(path);
+    openStore(path).close();
+    const copy = new Database(`${name}+`);
+    expect(version(copy)).toBe(LEGACY);
+    copy.close();
+    expect(dumpFile(`${name}+`)).toEqual(before);
+  });
+
+  /** Another process moves the file to a version nobody here knows, right after our first look at it. */
+  function openWhileMoved(file: string, ddl: string): Database.Database {
+    const db = new Database(file);
+    const pragma = db.pragma.bind(db);
+    let looks = 0;
+    db.pragma = ((sql: string, options?: Database.PragmaOptions) => {
+      const result = pragma(sql, options);
+      if (sql === 'user_version' && ++looks === 1) {
+        const other = new Database(file);
+        other.exec(ddl);
+        other.pragma('user_version = 424242');
+        other.close();
+      }
+      return result;
+    }) as typeof db.pragma;
+    return db;
+  }
+
+  it('does not migrate a database that was moved to an unknown version after it looked', () => {
+    const db = openWhileMoved(path, `ALTER TABLE debates ADD COLUMN extra TEXT; UPDATE debates SET extra = 'keep'`);
+    expect(() => applySchema(db)).toThrow(SchemaDriftError);
+    expect(db.prepare('SELECT DISTINCT extra FROM debates').all()).toEqual([{ extra: 'keep' }]);
+    expect(version(db)).toBe(424242);
+    expect(backups()).toEqual([]);
+    db.close();
+  });
+
+  it('does not stamp a new database that somebody else set up first', () => {
+    const db = openWhileMoved(join(dir, 'new.db'), 'CREATE TABLE theirs (x)');
+    expect(() => applySchema(db)).toThrow(SchemaDriftError);
+    expect(version(db)).toBe(424242);
+    db.close();
   });
 
   it('does nothing on the second open', () => {

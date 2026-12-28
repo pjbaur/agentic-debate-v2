@@ -50,6 +50,43 @@ describe('runWithDeadline', () => {
     expect(seen).toHaveLength(1);
   });
 
+  it('refuses a result that comes back from a call which stopped the run', async () => {
+    const stop = new AbortController();
+    const start = () => { stop.abort(); return Promise.resolve('late'); };
+    await expect(runWithDeadline(start, 5_000, stop.signal)).rejects.toBeInstanceOf(DebateStoppedError);
+  });
+
+  it('leaves no unhandled rejection when the call stops the run and then throws', async () => {
+    const unhandled: unknown[] = [];
+    const note = (reason: unknown) => { unhandled.push(reason); };
+    process.on('unhandledRejection', note);
+    try {
+      const stop = new AbortController();
+      const start = (): Promise<string> => { stop.abort(); throw new Error('sync'); };
+      await expect(runWithDeadline(start, 5_000, stop.signal)).rejects.toBeInstanceOf(DebateStoppedError);
+      await new Promise((r) => setTimeout(r, 5));
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off('unhandledRejection', note);
+    }
+  });
+
+  it('passes on a synchronous throw', async () => {
+    await expect(runWithDeadline(() => { throw new Error('sync'); }, 1_000)).rejects.toThrow('sync');
+  });
+
+  it('counts the time a blocked event loop took, so a late answer is a timeout', async () => {
+    let given: AbortSignal | undefined;
+    const start = (signal: AbortSignal) => {
+      given = signal;
+      const until = performance.now() + 30;
+      while (performance.now() < until);
+      return Promise.resolve('late');
+    };
+    await expect(runWithDeadline(start, 10)).rejects.toBeInstanceOf(TurnTimeoutError);
+    expect(given!.aborted).toBe(true);
+  });
+
   it('leaves the signal of a finished call alone', async () => {
     const stop = new AbortController();
     let given: AbortSignal | undefined;

@@ -35,7 +35,7 @@ describe('last_word_v1 helpers', () => {
   it('counts words, not dashes, and flattens whitespace', () => {
     expect(countWords('You yawned — he\nresigned, naïvely.')).toBe(5);
     expect(countWords(' ')).toBe(0);
-    expect(oneLine(' a\n\n b\t c ')).toBe('a b c');
+    expect(oneLine(' a\n\n b\t c\u0085d\u2028e\u001ef ')).toBe('a b c d e f');
   });
 
   it.each([
@@ -50,11 +50,12 @@ describe('last_word_v1 helpers', () => {
     ['**STAND** | Yes.', 'stand', 'Yes.'],
     ['WITHDRAW: I was wrong.', 'withdraw', 'I was wrong.'],
     ['STAND — yes.', 'stand', 'yes.'],
+    ['STAND\nStand by a promise, always.\nWithdraw it and nobody trusts you.', 'stand', 'Stand by a promise, always.\nWithdraw it and nobody trusts you.'],
   ])('reads the marker of %j', (raw, stance, text) => {
     expect(parseHeldReply(raw)).toEqual({ stance, text });
   });
 
-  it.each(['Stand. That is what I do.', 'STAND-in actors lie.', 'NARROW |', 'STAND | NARROW | WITHDRAW\nYes.', 'STAND\nNARROW. Yes.', 'STAND Yes.\nMore.', 'I STAND\nYes.', 'STAND', 'STAND\n  ', 'NARROW or STAND\nYes.', 'toString\nYes.', ''])('reads no marker in %j', (raw) => {
+  it.each(['Stand. That is what I do.', 'STAND-in actors lie.', 'NARROW |', 'STAND | NARROW | WITHDRAW\nYes.', 'STAND\nNARROW. Yes.', 'STAND Yes.\nMore.', 'I STAND\nYes.', 'STAND', 'STAND\n  ', 'NARROW or STAND\nYes.', 'STAND\nwithdraw\nI give up.', 'STAND\n\n**Withdraw.**\nI give up.', 'STAND\nI hold.\nnarrow\nA bit.', 'STAND. withdraw: I give up.', 'toString\nYes.', ''])('reads no marker in %j', (raw) => {
     expect(parseHeldReply(raw)).toBeNull();
   });
 });

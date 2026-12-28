@@ -1,5 +1,6 @@
 import type { DebaterRoleKey } from '../events/enums.js';
 import type { ChallengeAnsweredPayload, ChallengeRaisedPayload, CurveballInjectedPayload, TurnAcceptedPayload } from '../events/types.js';
+import { formatOf, oneLine } from '../format/lastWord.js';
 import type { StoredEvent } from '../store/sqlite.js';
 
 /**
@@ -38,22 +39,28 @@ export type RoomLine =
   | { kind: 'challenge'; seq: number; role_key: DebaterRoleKey; quote: string; case: string; text: string }
   | { kind: 'answer'; seq: number; role_key: DebaterRoleKey; text: string };
 
-/** Everything a debater or the judge may know was said, in stream order. */
+/**
+ * Everything a debater or the judge may know was said, in stream order. In a
+ * formatted debate each speech is one line, so that none can carry a line that looks
+ * like the next speech. A classic debate keeps its text as it is.
+ */
 export function roomLines(events: readonly StoredEvent[]): RoomLine[] {
+  const said = formatOf(events) ? oneLine : (text: string): string => text;
   return events.flatMap((event): RoomLine[] => {
     const seq = event.sequence_number;
     switch (event.event_type) {
       case 'turn_accepted': {
         const { role_key, round, text } = event.payload as TurnAcceptedPayload;
-        return [{ kind: 'turn', seq, role_key, round, text }];
+        return [{ kind: 'turn', seq, role_key, round, text: said(text) }];
       }
       case 'challenge_raised': {
-        const { role_key, quote, text } = event.payload as ChallengeRaisedPayload;
+        const { role_key, ...raised } = event.payload as ChallengeRaisedPayload;
+        const [quote, text] = [said(raised.quote), said(raised.text)];
         return [{ kind: 'challenge', seq, role_key, quote, case: text, text: `You said "${quote}" ${text}` }];
       }
       case 'challenge_answered': {
         const { role_key, text } = event.payload as ChallengeAnsweredPayload;
-        return [{ kind: 'answer', seq, role_key, text }];
+        return [{ kind: 'answer', seq, role_key, text: said(text) }];
       }
       default:
         return [];

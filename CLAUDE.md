@@ -54,6 +54,8 @@ only; a resolved item is deleted, not annotated).
   `debate prune` deletes whole streams (`--max-age-ms` / `--max-count`,
   `--dry-run`) inside the same `transact`-only write path. Whole-stream only —
   never a partial delete — so surviving streams keep contiguous sequence numbers.
+  A debate and its forks are one family, kept or deleted together: as old as its
+  newest member, and counted once by `--max-count`.
   It is operator policy, not a `ConfigSnapshot` field, and emits no event
   (Phase 3).
 - Redaction is a read-time masking layer, never a mutation: `debate export
@@ -213,7 +215,8 @@ only; a resolved item is deleted, not annotated).
 - The `last_word_v1` format (SPEC §22) is an opt-in shape, not a config field: it
   rides the OPTIONAL `debate_started.format` key, omitted for a classic debate, whose
   prompts and payloads must stay byte-identical (`tests/format/classic-golden.json`,
-  recorded before the format existed; never regenerate it). Texts are versioned
+  recorded at 15d2a62, just before the format existed; never regenerate it; compared
+  with 9b2a771 the default model and the retry feedback changed on purpose). Texts are versioned
   constants in `src/format/lastWord.ts`, builders/parsers are pure in
   `src/roles/lastWord.ts`, viewer output goes through `src/format/projection.ts` only.
   A challenge is a FORK (`src/protocol/fork.ts`): the parent is never written, and

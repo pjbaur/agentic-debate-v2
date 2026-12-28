@@ -9,9 +9,15 @@ import type { RawConfig } from '@/config/defaults.js';
 import { P, RFD } from '../acceptance/_helpers.js';
 
 /**
- * The invariant: a debate without `format` sends byte-identical prompts and
- * stores byte-identical payloads. The golden file was recorded by the code as it
- * was BEFORE the format existed; never regenerate it to make this test pass.
+ * The invariant: adding the format changed nothing for a debate without `format`,
+ * which sends byte-identical prompts and stores byte-identical payloads. The golden
+ * file was recorded at 15d2a62, the commit BEFORE the format existed; never
+ * regenerate it to make this test pass.
+ *
+ * It holds for the same config, and only against that commit. Compared with 9b2a771
+ * two things changed on purpose: a retry now tells the debater why the last attempt
+ * was rejected (before the recording, so `plain` has it), and the default model went
+ * from zai/glm-5.1 to zai/glm-5.4 (outside this test, which names its model).
  */
 const GOLDEN = fileURLToPath(new URL('./classic-golden.json', import.meta.url));
 
@@ -74,7 +80,7 @@ async function record(name: string): Promise<{ calls: string[]; events: string[]
 
 describe('a debate without `format`', () => {
   const golden = JSON.parse(readFileSync(GOLDEN, 'utf-8')) as Record<string, unknown>;
-  it.each(Object.keys(SCENARIOS))('is byte-identical to the pre-format engine: %s', async (name) => {
+  it.each(Object.keys(SCENARIOS))('is byte-identical to the engine just before the format: %s', async (name) => {
     expect(await record(name)).toEqual(golden[name]);
   });
 });

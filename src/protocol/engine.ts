@@ -1,5 +1,5 @@
 import { DEBATER_ROLE_KEYS, type DebateState, type DebaterRoleKey, type EventType } from '../events/enums.js';
-import type { ConfigSnapshot, DebateEvent, DebateStartedPayload, FloorPreparedPayload, FormatSnapshot, JudgeResultFailedPayload, JudgeResultRecordedPayload, PersonaSnapshot, UsageTotals } from '../events/types.js';
+import type { ConfigSnapshot, DebateEvent, DebateStartedPayload, FloorPreparedPayload, FormatSnapshot, JudgeResultFailedPayload, JudgeResultRecordedPayload, PersonaSnapshot, TurnRejectedPayload, UsageTotals } from '../events/types.js';
 import { collectStream, type CompletionRequest, type CompletionResult, type LlmPort } from '../llm/port.js';
 import { NOOP_FEED, type FeedPort } from '../obs/feed.js';
 import { isolateFeed, isolateObs } from '../obs/isolate.js';
@@ -30,7 +30,7 @@ import {
 } from '../roles/moderator.js';
 import { classifyTurn, DebateStoppedError, runWithDeadline, TurnTimeoutError } from './limits.js';
 import { persistEvent, persistStart, type StreamCursor } from './persist.js';
-import { currentAttempt, eventsInCurrentAttempt, nextAction, rebuildUsage } from './resume.js';
+import { currentAttempt, eventsInCurrentAttempt, nextAction, rebuildUsage, trailingRejections } from './resume.js';
 import { UsageTracker } from './usage.js';
 
 export interface RunDebateParams {
@@ -115,6 +115,7 @@ export async function runDebate(params: RunDebateParams): Promise<DebateOutcome>
   const obs = isolateObs(params.obs ?? NOOP_OBS);
   const feed = isolateFeed(params.feed ?? NOOP_FEED);
   if (params.format) assertFormatConfig(params.config);
+  const cursor: StreamCursor = { start: '', last: 0 };
   const state = persistStart(params.store, {
     debate_id: params.debateId,
     event_type: 'debate_started',
@@ -129,13 +130,13 @@ export async function runDebate(params: RunDebateParams): Promise<DebateOutcome>
       persona_memory: params.personaMemory ?? null,
       ...(params.format ? { format: params.format } : {}),
     },
-  });
+  }, cursor);
   const started = { kind: 'debate_started' as const, debate_id: params.debateId, topic: params.topic, genre: params.genre };
   if (obs.enabled) obs.trace(started);
   // The feed (not the trace) also names the speakers, for a client to show.
   const speakers = { debater_a: params.personas.debater_a.name, debater_b: params.personas.debater_b.name };
   if (feed.enabled) feed.emit({ ...started, speakers });
-  return runToTerminal({ ...params, cursor: { last: 1 } }, obs, feed, new UsageTracker(), state);
+  return runToTerminal({ ...params, cursor }, obs, feed, new UsageTracker(), state);
 }
 
 export interface ResumeDebateParams {
@@ -185,7 +186,7 @@ export async function resumeDebate({ store, port, debateId, obs: injectedObs, fe
 
   const sp = started.payload as DebateStartedPayload;
   const params: Run = {
-    store, port, debateId, cursor: { last: events.at(-1)!.sequence_number },
+    store, port, debateId, cursor: { start: events[0]!.created_at, last: events.at(-1)!.sequence_number },
     topic: sp.topic, genre: sp.genre, config: sp.config,
     personas: sp.personas,
     judgePrompt: { path: sp.judge_prompt.path, body: sp.judge_prompt.body },
@@ -280,7 +281,7 @@ export async function rejudgeDebate({ store, port, debateId, obs: injectedObs, f
   }
 
   const params: Run = {
-    store, port, debateId, cursor: { last: events.at(-1)!.sequence_number },
+    store, port, debateId, cursor: { start: events[0]!.created_at, last: events.at(-1)!.sequence_number },
     topic: sp.topic, genre: sp.genre, config: sp.config,
     personas: sp.personas,
     judgePrompt: { path: sp.judge_prompt.path, body: sp.judge_prompt.body },
@@ -364,7 +365,7 @@ async function drive(
   for (;;) {
     const events = store.readStream(debateId);
     // Checked before the step as well as on append: the step may cost money.
-    if (events.at(-1)?.sequence_number !== params.cursor.last) throw new StreamMovedError(debateId);
+    if (events.at(-1)?.sequence_number !== params.cursor.last || events[0]?.created_at !== params.cursor.start) throw new StreamMovedError(debateId);
     const action = nextAction(events, config);
     if (params.stopAtFloor && params.format && !isFork(events) && action.kind === 'start_round' && action.round === FLOOR_AFTER_ROUND + 1) {
       return { debate_id: debateId, state, awaiting: 'move' };
@@ -473,10 +474,12 @@ async function runTurn(
   // Only a format has a word cap; the classic protocol knows characters alone.
   const maxWords = params.format ? wordCap(held ? HELD_WORDS : BEATS[round - 1]![roleKey].words) : Infinity;
   let state = startState;
+  // A turn that was stopped half-way goes on with the attempts it has left.
+  const earlier = trailingRejections(store.readStream(debateId));
   // Told to the next attempt, so a retry is not an identical request.
-  let retryReason: RetryReason | null = null;
+  let retryReason = storedRetryReason(earlier.at(-1), config, maxWords);
 
-  for (let attempt = 1; attempt <= config.max_retries_per_turn; attempt++) {
+  for (let attempt = earlier.length + 1; attempt <= config.max_retries_per_turn; attempt++) {
     const turnStarted = { kind: 'turn_started' as const, debate_id: debateId, round, role_key: roleKey, attempt };
     if (obs.enabled) obs.trace(turnStarted);
     if (feed.enabled) feed.emit(turnStarted);
@@ -559,14 +562,17 @@ async function runTurn(
     if (verdict.accepted) {
       // Emit the accepted-turn deltas (the provider's chunking) BEFORE the
       // turn_accepted marker — the text streams out, then the turn is marked
-      // accepted. deltas were buffered only because the feed is on; their join
-      // equals `text` (the authoritative done.result.text).
-      if (feed.enabled) {
-        // An answer is shown without its marker, so not as the provider chunked it.
-        for (const d of answer ? [answer.text] : deltas) {
+      // accepted — but only once the turn is stored: a driver that lost the stream
+      // must not show a speech that is not in it. deltas were buffered only because
+      // the feed is on; their join equals `text` (the authoritative done.result.text).
+      const emitText = (): void => {
+        if (!feed.enabled) return;
+        // A format shows a speech as its projection does: on one line, and an answer
+        // without its marker. So not as the provider chunked it.
+        for (const d of params.format ? [oneLine(answer?.text ?? text)] : deltas) {
           feed.emit({ kind: 'turn_delta', debate_id: debateId, round, role_key: roleKey, text: d });
         }
-      }
+      };
       if (answer) {
         state = persist(params, state, {
           debate_id: debateId,
@@ -576,6 +582,7 @@ async function runTurn(
           payload: { role_key: roleKey, ...answer, usage: turnUsage },
         });
         const answered = { kind: 'challenge_answered' as const, debate_id: debateId, role_key: roleKey, attempt, usage: turnUsage };
+        emitText();
         if (obs.enabled) obs.trace(answered);
         if (feed.enabled) feed.emit(answered);
         return { accepted: true, state };
@@ -588,6 +595,7 @@ async function runTurn(
         payload: { role_key: roleKey, round, text, usage: turnUsage },
       });
       const accepted = { kind: 'turn_accepted' as const, debate_id: debateId, round, role_key: roleKey, attempt, usage: turnUsage };
+      emitText();
       if (obs.enabled) obs.trace(accepted);
       if (feed.enabled) feed.emit(accepted);
       // Phase 8a moderator stall detection: an OPTIONAL judgment call after each
@@ -630,6 +638,23 @@ async function runTurn(
   }
 
   return { accepted: false, state };
+}
+
+/** What the next attempt is told about a rejection known only from the stream, which
+ *  has its code but not its length. */
+function storedRetryReason(rejected: TurnRejectedPayload | undefined, config: ConfigSnapshot, maxWords: number): RetryReason | null {
+  switch (rejected?.rejection_reason_code) {
+    case undefined:
+      return null;
+    case 'empty_output':
+      return { kind: 'empty' };
+    case 'timeout':
+      return { kind: 'too_slow', timeoutMs: config.turn_timeout_ms };
+    case 'unparseable_stance':
+      return { kind: 'no_stance' };
+    case 'length_exceeded':
+      return { kind: 'over_limit', limit: config.max_turn_length, words: Number.isFinite(maxWords) ? maxWords : null };
+  }
 }
 
 /** A judge or moderator call under the per-call deadline (`turn_timeout_ms`);
@@ -970,7 +995,7 @@ function addUsage(total: UsageTotals, call: UsageTotals): void {
  * awkward cases for it. For the viewer only. If a speaker is left without an
  * option the call is made once more, saying what was unusable. The event is
  * recorded even when the floor stays empty: it is what lets the debate move on.
- * It carries the usage of both calls.
+ * It carries the usage of both calls, and their number.
  */
 async function prepareFloor(
   params: Run,
@@ -985,9 +1010,11 @@ async function prepareFloor(
   const floorUsage = usageOf(null);
   const found: FloorPreparedPayload['options'] = [];
   let problems: string[] = [];
+  let calls = 0;
   for (let attempt = 1; attempt <= FLOOR_ATTEMPTS && (attempt === 1 || problems.length > 0); attempt++) {
     const request = buildFloorRequest({ format: params.format!, topic, names, lines, model: config.model.moderator, problems });
     const result = await completeWithDeadline(params, request);
+    calls += 1;
     const callUsage = usageOf(result);
     usage.record('moderator', callUsage);
     addUsage(floorUsage, callUsage);
@@ -999,7 +1026,7 @@ async function prepareFloor(
   const options = DEBATER_ROLE_KEYS.flatMap((role) => found.find((o) => o.role_key === role) ?? []);
   const next = persist(params, state, {
     debate_id: debateId, event_type: 'floor_prepared', actor_type: 'engine', actor_id: null,
-    payload: { options, usage: floorUsage },
+    payload: { options, usage: floorUsage, ...(calls > 1 ? { calls } : {}) },
   });
   const prepared = { kind: 'floor_prepared' as const, debate_id: debateId, options: options.length, usage: floorUsage };
   if (obs.enabled) obs.trace(prepared);
@@ -1010,7 +1037,7 @@ async function prepareFloor(
 /**
  * `last_word_v1`: one speaker's sealed line. A line that is not five words is
  * asked for once more and then taken as it is, so it can never abort a debate.
- * The event carries the usage of both tries.
+ * The event carries the usage of both tries, and their number.
  */
 async function runFinalLine(
   params: Run,
@@ -1026,8 +1053,10 @@ async function runFinalLine(
   const spent = usageOf(null);
   let line = '';
   let retryReason: RetryReason | null = null;
+  let calls = 0;
   for (let attempt = 1; attempt <= FINAL_LINE_ATTEMPTS; attempt++) {
     const result = await completeWithDeadline(params, buildFinalLineRequest({ ...speaker, retryReason }));
+    calls += 1;
     const callUsage = usageOf(result);
     usage.record(roleKey, callUsage);
     addUsage(spent, callUsage);
@@ -1039,7 +1068,7 @@ async function runFinalLine(
   }
   const next = persist(params, state, {
     debate_id: debateId, event_type: 'final_line_recorded', actor_type: 'debater', actor_id: roleKey,
-    payload: { role_key: roleKey, text: line, usage: spent },
+    payload: { role_key: roleKey, text: line, usage: spent, ...(calls > 1 ? { calls } : {}) },
   });
   const recorded = { kind: 'final_line_recorded' as const, debate_id: debateId, role_key: roleKey, usage: spent };
   if (obs.enabled) obs.trace(recorded);

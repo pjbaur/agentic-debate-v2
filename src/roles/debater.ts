@@ -8,6 +8,8 @@ export type RetryReason =
   | { kind: 'empty' }
   | { kind: 'too_long'; length: number; limit: number }
   | { kind: 'cut_off'; limit: number }
+  /** One of the length reasons, known only from the stream after a resume. */
+  | { kind: 'over_limit'; limit: number; words: number | null }
   | { kind: 'too_slow'; timeoutMs: number }
   | { kind: 'too_many_words'; words: number; limit: number }
   | { kind: 'no_stance' }
@@ -22,6 +24,8 @@ export function retryNote(reason: RetryReason): string {
       return `${lead}it was ${reason.length} characters long and the limit is ${reason.limit}. Reply with a shorter turn.`;
     case 'cut_off':
       return `${lead}it was cut off before it finished. The limit is ${reason.limit} characters. Reply with a shorter, complete turn.`;
+    case 'over_limit':
+      return `${lead}it was too long. The limit is ${reason.limit} characters${reason.words === null ? '' : ` and ${reason.words} words`}. Reply with a shorter, complete turn.`;
     case 'too_slow':
       return `${lead}it was too slow (the time limit is ${reason.timeoutMs} ms). Reply more briefly.`;
     case 'too_many_words':
