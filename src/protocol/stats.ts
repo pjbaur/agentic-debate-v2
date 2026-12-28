@@ -5,6 +5,7 @@ import type {
   Kpis,
 } from '../events/types.js';
 import { deriveState, type UsageSummary } from '../replay/reconstruct.js';
+import { isFork } from '../format/lastWord.js';
 import type { SqliteStore, StoredEvent } from '../store/sqlite.js';
 
 /**
@@ -233,10 +234,15 @@ export function aggregate(items: DebateStats[]): Stats {
  * Read-only cross-debate rollup over a store: every debate row's stream →
  * `computeDebateStats` → `aggregate`. Never enters `transact`; reads only. The
  * stored streams are untouched and remain byte-identical.
+ *
+ * Forks are left out: they repeat their parent's speakers and opening, so counting
+ * them would let one debate vote several times.
  */
 export function rollup(store: SqliteStore): Stats {
   const items = store
     .listDebates()
-    .map((row) => computeDebateStats(store.readStream(row.id)));
+    .map((row) => store.readStream(row.id))
+    .filter((events) => !isFork(events))
+    .map(computeDebateStats);
   return aggregate(items);
 }

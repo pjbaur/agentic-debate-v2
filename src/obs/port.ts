@@ -78,6 +78,9 @@ export type TraceEvent =
       injected: boolean;
     }
   | { kind: 'round_completed'; debate_id: string; round: number }
+  | { kind: 'floor_prepared'; debate_id: string; options: number; usage: UsageTotals }
+  | { kind: 'challenge_answered'; debate_id: string; role_key: DebaterRoleKey; attempt: number; usage: UsageTotals }
+  | { kind: 'final_line_recorded'; debate_id: string; role_key: DebaterRoleKey; usage: UsageTotals }
   | { kind: 'debate_completed'; debate_id: string; usage_summary: UsageSummary }
   | { kind: 'debate_failed'; debate_id: string; reason: string }
   | { kind: 'debate_aborted'; debate_id: string; reason: string };

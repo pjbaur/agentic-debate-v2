@@ -210,6 +210,18 @@ only; a resolved item is deleted, not annotated).
   judge sees nothing new). It is the ONE wave-2 config-field add (so it satisfies the
   anti-theater config meta-test), and config + payload only: no new event/enum/
   `SCHEMA_DDL`/`user_version` change.
+- The `last_word_v1` format (SPEC §22) is an opt-in shape, not a config field: it
+  rides the OPTIONAL `debate_started.format` key, omitted for a classic debate, whose
+  prompts and payloads must stay byte-identical (`tests/format/classic-golden.json`,
+  recorded before the format existed; never regenerate it). Texts are versioned
+  constants in `src/format/lastWord.ts`, builders/parsers are pure in
+  `src/roles/lastWord.ts`, viewer output goes through `src/format/projection.ts` only.
+  A challenge is a FORK (`src/protocol/fork.ts`): the parent is never written, and
+  stats + persona memory ignore forks. Debaters and judge see the challenge and its
+  answer, never the stance marker, the floor, a sealed line or the epilogue. Every
+  engine append carries a `StreamCursor`, so a second driver of one debate stops with
+  `StreamMovedError`. A `SCHEMA_DDL` change now needs the old fingerprint added to
+  `LEGACY_SCHEMA_VERSIONS` (`src/store/migrate.ts`) when only CHECK lists grew.
 
 ## Scope (post-gate, NOT in the core)
 

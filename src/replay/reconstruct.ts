@@ -2,6 +2,8 @@ import type { DebateState, DebaterRoleKey, JudgeErrorKind } from '../events/enum
 import type {
   DebateCompletedPayload,
   DebateStartedPayload,
+  Epilogue,
+  FinalLineRecordedPayload,
   FinalResultRecordedPayload,
   JudgeEvaluationFailedPayload,
   JudgeResultFailedPayload,
@@ -25,7 +27,8 @@ export interface ReplayTurn {
 export type ReplayResult =
   // `attempt` (Phase A) is present only when the surfaced result came from a
   // re-judge (attempt ≥ 2); omitted for a normal single-pass debate.
-  | { kind: 'rfd'; rfd: Rfd; attempt?: number }
+  // `epilogue` is present only for a `last_word_v1` debate.
+  | { kind: 'rfd'; rfd: Rfd; epilogue?: Epilogue; attempt?: number }
   | { kind: 'judge_failed'; error_kind: JudgeErrorKind; error_message: string; attempt?: number }
   | { kind: 'none' };
 
@@ -67,6 +70,8 @@ export interface DebateReplay {
   /** Per-judge panel results in stream order; empty unless `judge_count > 1`. */
   panel: PanelJudge[];
   usage_summary: UsageSummary | null;
+  /** The sealed last lines (`last_word_v1`); absent when there are none. */
+  final_lines?: { name: string; text: string }[];
 }
 
 export class ReplayError extends Error {
@@ -119,8 +124,8 @@ const TERMINAL_EVENT_TYPES: ReadonlySet<string> = new Set([
 /**
  * Reconstruct a debate's transcript and result from its event stream. Pure and
  * read-only: it takes the ordered StoredEvent[] and returns a view. The
- * transcript comes from buildJudgeContext — the judge's accepted-turns-only
- * view — so a replay can never show more than the judge's record, and
+ * transcript comes from buildJudgeContext — the judge's view of what was said in
+ * the room — so a replay can never show more than the judge's record, and
  * acceptance #4's "identical transcript" is a shared-code fact rather than a
  * re-implementation that could drift. (Phase 8c widened the *debater* view to
  * also surface moderator curveballs via buildDebaterContext; replay
@@ -159,7 +164,7 @@ export function reconstruct(events: StoredEvent[]): DebateReplay {
   const judgeFailEvent = [...events].reverse().find((e) => e.event_type === 'judge_evaluation_failed');
   if (rfdEvent) {
     const p = rfdEvent.payload as FinalResultRecordedPayload;
-    result = { kind: 'rfd', rfd: p.rfd, ...(p.attempt !== undefined ? { attempt: p.attempt } : {}) };
+    result = { kind: 'rfd', rfd: p.rfd, ...(p.epilogue ? { epilogue: p.epilogue } : {}), ...(p.attempt !== undefined ? { attempt: p.attempt } : {}) };
   } else if (judgeFailEvent) {
     const p = judgeFailEvent.payload as JudgeEvaluationFailedPayload;
     result = { kind: 'judge_failed', error_kind: p.error_kind, error_message: p.error_message, ...(p.attempt !== undefined ? { attempt: p.attempt } : {}) };
@@ -188,6 +193,11 @@ export function reconstruct(events: StoredEvent[]): DebateReplay {
       return { judge_index: p.judge_index, kind: 'failed', error_kind: p.error_kind, error_message: p.error_message, ...(p.attempt !== undefined ? { attempt: p.attempt } : {}) };
     });
 
+  const final_lines = events
+    .filter((e) => e.event_type === 'final_line_recorded')
+    .map((e) => e.payload as FinalLineRecordedPayload)
+    .map((p) => ({ name: names[p.role_key], text: p.text }));
+
   return {
     debate_id: started.debate_id,
     topic: startPayload.topic,
@@ -198,5 +208,6 @@ export function reconstruct(events: StoredEvent[]): DebateReplay {
     result,
     panel,
     usage_summary,
+    ...(final_lines.length > 0 ? { final_lines } : {}),
   };
 }

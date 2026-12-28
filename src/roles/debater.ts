@@ -8,9 +8,12 @@ export type RetryReason =
   | { kind: 'empty' }
   | { kind: 'too_long'; length: number; limit: number }
   | { kind: 'cut_off'; limit: number }
-  | { kind: 'too_slow'; timeoutMs: number };
+  | { kind: 'too_slow'; timeoutMs: number }
+  | { kind: 'too_many_words'; words: number; limit: number }
+  | { kind: 'no_stance' }
+  | { kind: 'wrong_word_count'; words: number; wanted: number };
 
-function retryNote(reason: RetryReason): string {
+export function retryNote(reason: RetryReason): string {
   const lead = 'Your previous attempt was not accepted: ';
   switch (reason.kind) {
     case 'empty':
@@ -21,6 +24,12 @@ function retryNote(reason: RetryReason): string {
       return `${lead}it was cut off before it finished. The limit is ${reason.limit} characters. Reply with a shorter, complete turn.`;
     case 'too_slow':
       return `${lead}it was too slow (the time limit is ${reason.timeoutMs} ms). Reply more briefly.`;
+    case 'too_many_words':
+      return `${lead}it was ${reason.words} words long and the limit is ${reason.limit}. Reply with a shorter turn.`;
+    case 'no_stance':
+      return `${lead}its first line was not exactly one of the three words STAND, NARROW or WITHDRAW, followed by your reply on a new line.`;
+    case 'wrong_word_count':
+      return `${lead}it had ${reason.words} words. Write exactly ${reason.wanted} words and nothing else.`;
   }
 }
 

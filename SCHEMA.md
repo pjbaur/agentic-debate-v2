@@ -4,7 +4,7 @@
 > Do NOT edit by hand. Run `npm run gen:schema` to regenerate. A meta-test
 > (`tests/docs/schema.test.ts`) fails if this file drifts from the schemas.
 
-Storage schema version (fingerprint of the DDL): `1282112077`
+Storage schema version (fingerprint of the DDL): `1550007037`
 
 ## Enums
 
@@ -30,12 +30,18 @@ constraints, and the TypeScript types alike.
 - `debate_aborted`
 - `debate_resumed`
 - `debate_rejudged`
+- `floor_prepared`
+- `debate_forked`
+- `challenge_raised`
+- `challenge_answered`
+- `final_line_recorded`
 
 ### ACTOR_TYPES
 
 - `engine`
 - `debater`
 - `judge`
+- `audience`
 
 ### DEBATE_STATES
 
@@ -68,6 +74,7 @@ constraints, and the TypeScript types alike.
 - `empty_output`
 - `length_exceeded`
 - `timeout`
+- `unparseable_stance`
 
 ### JUDGE_ERROR_KINDS
 
@@ -91,8 +98,8 @@ CREATE TABLE IF NOT EXISTS debates (
 CREATE TABLE IF NOT EXISTS events (
   debate_id        TEXT NOT NULL REFERENCES debates(id),
   sequence_number  INTEGER NOT NULL,
-  event_type       TEXT NOT NULL CHECK (event_type IN ('debate_started','round_started','turn_accepted','turn_rejected','round_completed','stall_detected','curveball_injected','judge_result_recorded','judge_result_failed','final_result_recorded','judge_evaluation_failed','debate_completed','debate_failed','debate_aborted','debate_resumed','debate_rejudged')),
-  actor_type       TEXT NOT NULL CHECK (actor_type IN ('engine','debater','judge')),
+  event_type       TEXT NOT NULL CHECK (event_type IN ('debate_started','round_started','turn_accepted','turn_rejected','round_completed','stall_detected','curveball_injected','judge_result_recorded','judge_result_failed','final_result_recorded','judge_evaluation_failed','debate_completed','debate_failed','debate_aborted','debate_resumed','debate_rejudged','floor_prepared','debate_forked','challenge_raised','challenge_answered','final_line_recorded')),
+  actor_type       TEXT NOT NULL CHECK (actor_type IN ('engine','debater','judge','audience')),
   actor_id         TEXT,
   payload          TEXT NOT NULL,
   created_at       TEXT NOT NULL,
@@ -458,6 +465,89 @@ schema before it can be persisted.
           "type": "null"
         }
       ]
+    },
+    "format": {
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "id",
+        "sides",
+        "cards"
+      ],
+      "properties": {
+        "id": {
+          "const": "last_word_v1",
+          "type": "string"
+        },
+        "sides": {
+          "additionalProperties": false,
+          "type": "object",
+          "required": [
+            "debater_a",
+            "debater_b"
+          ],
+          "properties": {
+            "debater_a": {
+              "additionalProperties": false,
+              "type": "object",
+              "required": [
+                "label",
+                "stance"
+              ],
+              "properties": {
+                "label": {
+                  "minLength": 1,
+                  "maxLength": 80,
+                  "type": "string"
+                },
+                "stance": {
+                  "minLength": 1,
+                  "maxLength": 400,
+                  "type": "string"
+                }
+              }
+            },
+            "debater_b": {
+              "additionalProperties": false,
+              "type": "object",
+              "required": [
+                "label",
+                "stance"
+              ],
+              "properties": {
+                "label": {
+                  "minLength": 1,
+                  "maxLength": 80,
+                  "type": "string"
+                },
+                "stance": {
+                  "minLength": 1,
+                  "maxLength": 400,
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "cards": {
+          "additionalProperties": false,
+          "type": "object",
+          "required": [
+            "debater_a",
+            "debater_b"
+          ],
+          "properties": {
+            "debater_a": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "debater_b": {
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        }
+      }
     }
   }
 }
@@ -612,6 +702,10 @@ schema before it can be persisted.
         },
         {
           "const": "timeout",
+          "type": "string"
+        },
+        {
+          "const": "unparseable_stance",
           "type": "string"
         }
       ]
@@ -1047,6 +1141,120 @@ schema before it can be persisted.
         "rationale": {
           "minLength": 1,
           "type": "string"
+        }
+      }
+    },
+    "epilogue": {
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "crux",
+        "turning_point",
+        "best_line",
+        "to_the_loser",
+        "named_winner"
+      ],
+      "properties": {
+        "crux": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "maxLength": 600,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "turning_point": {
+          "anyOf": [
+            {
+              "additionalProperties": false,
+              "type": "object",
+              "required": [
+                "turn_seq",
+                "quote",
+                "effect"
+              ],
+              "properties": {
+                "turn_seq": {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "quote": {
+                  "minLength": 1,
+                  "maxLength": 300,
+                  "type": "string"
+                },
+                "effect": {
+                  "minLength": 1,
+                  "maxLength": 600,
+                  "type": "string"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "best_line": {
+          "anyOf": [
+            {
+              "additionalProperties": false,
+              "type": "object",
+              "required": [
+                "turn_seq",
+                "quote"
+              ],
+              "properties": {
+                "turn_seq": {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "quote": {
+                  "minLength": 1,
+                  "maxLength": 300,
+                  "type": "string"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "to_the_loser": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "maxLength": 600,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "named_winner": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "const": "debater_a",
+                  "type": "string"
+                },
+                {
+                  "const": "debater_b",
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       }
     },
@@ -1731,6 +1939,313 @@ schema before it can be persisted.
           "type": "string"
         }
       ]
+    }
+  }
+}
+```
+
+### `floor_prepared`
+
+```json
+{
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "options",
+    "usage"
+  ],
+  "properties": {
+    "options": {
+      "maxItems": 2,
+      "type": "array",
+      "items": {
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "role_key",
+          "turn_seq",
+          "quote",
+          "cases"
+        ],
+        "properties": {
+          "role_key": {
+            "anyOf": [
+              {
+                "const": "debater_a",
+                "type": "string"
+              },
+              {
+                "const": "debater_b",
+                "type": "string"
+              }
+            ]
+          },
+          "turn_seq": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "quote": {
+            "minLength": 1,
+            "maxLength": 300,
+            "type": "string"
+          },
+          "cases": {
+            "type": "array",
+            "items": [
+              {
+                "minLength": 1,
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "minLength": 1,
+                "maxLength": 200,
+                "type": "string"
+              }
+            ],
+            "additionalItems": false,
+            "minItems": 2,
+            "maxItems": 2
+          }
+        }
+      }
+    },
+    "usage": {
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "input_tokens",
+        "output_tokens",
+        "cost"
+      ],
+      "properties": {
+        "input_tokens": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "output_tokens": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cost": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    }
+  }
+}
+```
+
+### `debate_forked`
+
+```json
+{
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "parent_id",
+    "parent_seq"
+  ],
+  "properties": {
+    "parent_id": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "parent_seq": {
+      "minimum": 1,
+      "type": "integer"
+    }
+  }
+}
+```
+
+### `challenge_raised`
+
+```json
+{
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "role_key",
+    "turn_seq",
+    "quote",
+    "text"
+  ],
+  "properties": {
+    "role_key": {
+      "anyOf": [
+        {
+          "const": "debater_a",
+          "type": "string"
+        },
+        {
+          "const": "debater_b",
+          "type": "string"
+        }
+      ]
+    },
+    "turn_seq": {
+      "minimum": 1,
+      "type": "integer"
+    },
+    "quote": {
+      "minLength": 1,
+      "maxLength": 300,
+      "type": "string"
+    },
+    "text": {
+      "minLength": 1,
+      "maxLength": 200,
+      "type": "string"
+    }
+  }
+}
+```
+
+### `challenge_answered`
+
+```json
+{
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "role_key",
+    "stance",
+    "text",
+    "usage"
+  ],
+  "properties": {
+    "role_key": {
+      "anyOf": [
+        {
+          "const": "debater_a",
+          "type": "string"
+        },
+        {
+          "const": "debater_b",
+          "type": "string"
+        }
+      ]
+    },
+    "stance": {
+      "anyOf": [
+        {
+          "const": "stand",
+          "type": "string"
+        },
+        {
+          "const": "narrow",
+          "type": "string"
+        },
+        {
+          "const": "withdraw",
+          "type": "string"
+        }
+      ]
+    },
+    "text": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "usage": {
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "input_tokens",
+        "output_tokens",
+        "cost"
+      ],
+      "properties": {
+        "input_tokens": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "output_tokens": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cost": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    }
+  }
+}
+```
+
+### `final_line_recorded`
+
+```json
+{
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "role_key",
+    "text",
+    "usage"
+  ],
+  "properties": {
+    "role_key": {
+      "anyOf": [
+        {
+          "const": "debater_a",
+          "type": "string"
+        },
+        {
+          "const": "debater_b",
+          "type": "string"
+        }
+      ]
+    },
+    "text": {
+      "maxLength": 200,
+      "type": "string"
+    },
+    "usage": {
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "input_tokens",
+        "output_tokens",
+        "cost"
+      ],
+      "properties": {
+        "input_tokens": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "output_tokens": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cost": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
     }
   }
 }

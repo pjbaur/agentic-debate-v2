@@ -43,6 +43,17 @@ export interface DebateRow {
   updated_at: string | null;
 }
 
+/**
+ * Someone else appended to this debate since the caller last looked: a second
+ * process or call is driving it. Nothing was written.
+ */
+export class StreamMovedError extends Error {
+  constructor(debateId: string) {
+    super(`debate ${debateId} is being driven by someone else; nothing was written`);
+    this.name = 'StreamMovedError';
+  }
+}
+
 interface EventRow {
   debate_id: string;
   sequence_number: number;
@@ -79,7 +90,9 @@ export class SqliteStore {
         this.inTransaction = false;
       }
     });
-    return runner(fn);
+    // IMMEDIATE takes the write lock before the first read, so a second process
+    // waits its turn instead of reading a stream that is about to move.
+    return runner.immediate(fn);
   }
 
   private assertInTransaction(): void {
@@ -108,9 +121,12 @@ export class SqliteStore {
    * type alone is not enough, so the runtime registry is what makes "no
    * unvalidated event reaches the database" true rather than aspirational.
    *
+   * `after` is the last sequence number the caller has seen. When given, the
+   * append is refused (StreamMovedError) if the stream has moved past it.
+   *
    * @returns the assigned sequence number
    */
-  appendEvent(_tx: Tx, event: ValidatedEvent): number {
+  appendEvent(_tx: Tx, event: ValidatedEvent, after?: number): number {
     this.assertInTransaction();
     assertValidated(event);
     const row = this.db
@@ -118,6 +134,7 @@ export class SqliteStore {
         'SELECT COALESCE(MAX(sequence_number), 0) + 1 AS next FROM events WHERE debate_id = ?',
       )
       .get(event.debate_id) as { next: number };
+    if (after !== undefined && row.next !== after + 1) throw new StreamMovedError(event.debate_id);
 
     this.db
       .prepare(

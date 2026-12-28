@@ -1,0 +1,52 @@
+import { describe, it, expect } from 'vitest';
+import { readdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { BEATS, countWords, findVerbatim, FLOOR_GUIDE, HOUSE_RULES, oneLine, wordCap } from '@/format/lastWord.js';
+import { loadCard } from '@/personas/loader.js';
+import { parseHeldReply } from '@/roles/lastWord.js';
+
+const PERSONAS = fileURLToPath(new URL('../../personas', import.meta.url));
+
+describe('last_word_v1 helpers', () => {
+  it('has a card for every persona', () => {
+    const slugs = readdirSync(PERSONAS).filter((f) => f.endsWith('.md')).map((f) => f.slice(0, -3));
+    expect(slugs.length).toBeGreaterThan(3);
+    for (const slug of slugs) expect(loadCard(slug)).toContain('HOW YOU WIN');
+    expect(() => loadCard('nobody')).toThrow(/card not found/);
+  });
+
+  it('asks both openings for a rule and gives four rounds of beats', () => {
+    expect(BEATS).toHaveLength(4);
+    for (const card of Object.values(BEATS[0]!)) expect(card.task).toContain('You will be held to it.');
+    expect(FLOOR_GUIDE).toContain('at most 20 words');
+    expect(HOUSE_RULES).not.toMatch(/STAND|NARROW|WITHDRAW/);
+    expect([wordCap(60), wordCap(35)]).toEqual([90, 53]);
+  });
+
+  it('finds a quote whatever its quotation marks, and returns the original', () => {
+    const text = 'He said “don’t” — twice.';
+    expect(findVerbatim(text, `"don't"`)).toBe('“don’t”');
+    expect(findVerbatim(text, ' twice. ')).toBe('twice.');
+    expect(findVerbatim(text, 'He says')).toBeNull();
+    expect(findVerbatim(text, 'he said')).toBeNull();
+    expect(findVerbatim(text, '')).toBeNull();
+  });
+
+  it('counts words, not dashes, and flattens whitespace', () => {
+    expect(countWords('You yawned — he\nresigned, naïvely.')).toBe(5);
+    expect(countWords(' ')).toBe(0);
+    expect(oneLine(' a\n\n b\t c ')).toBe('a b c');
+  });
+
+  it.each([
+    ['STAND\nYes.', 'stand', 'Yes.'],
+    ['**NARROW**\r\n\r\nOnly so far.\nNo further.', 'narrow', 'Only so far.\nNo further.'],
+    ['\n"Withdraw."\nI was wrong.', 'withdraw', 'I was wrong.'],
+  ])('reads the marker of %j', (raw, stance, text) => {
+    expect(parseHeldReply(raw)).toEqual({ stance, text });
+  });
+
+  it.each(['STAND: Yes.', 'STAND Yes.\nMore.', 'I STAND\nYes.', 'STAND', 'STAND\n  ', 'NARROW or STAND\nYes.', 'toString\nYes.', ''])('reads no marker in %j', (raw) => {
+    expect(parseHeldReply(raw)).toBeNull();
+  });
+});

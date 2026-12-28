@@ -1,4 +1,5 @@
 import type Database from 'better-sqlite3';
+import { migrate, LEGACY_SCHEMA_VERSIONS } from './migrate.js';
 import { ACTOR_TYPES, DEBATE_STATES, EVENT_TYPES } from '../events/enums.js';
 
 /**
@@ -79,16 +80,16 @@ export const SCHEMA_VERSION: number = schemaFingerprint(SCHEMA_DDL);
  * the database was created against a different SCHEMA_DDL — most likely an
  * enum in events/enums.ts gained or lost a member since the database was
  * created — and its CHECK constraints no longer match what this build
- * expects. A full migration story is out of scope, so rather than run
- * against stale constraints and silently desync the DB from the types, this
- * fails loudly instead.
+ * expects. Versions listed in `LEGACY_SCHEMA_VERSIONS` are migrated instead
+ * (see migrate.ts); for any other, rather than run against stale constraints
+ * and silently desync the DB from the types, this fails loudly.
  */
 export class SchemaDriftError extends Error {
   constructor(expected: number, found: number) {
     super(
       `Schema drift detected: database was created against schema version ${found}, ` +
         `but this build expects ${expected}. The database was created against a ` +
-        `different schema and this core does not migrate.`,
+        `different schema that this build does not know how to migrate.`,
     );
     this.name = 'SchemaDriftError';
   }
@@ -102,14 +103,18 @@ export class SchemaDriftError extends Error {
  *
  * PRAGMA user_version is stamped with SCHEMA_VERSION, a fingerprint of
  * SCHEMA_DDL, so that a database created against a different (older or
- * newer) schema is detected and rejected rather than silently run against
- * stale CHECK constraints — see SchemaDriftError.
+ * newer) schema is migrated when it is known, and otherwise rejected rather
+ * than silently run against stale CHECK constraints — see SchemaDriftError.
  */
 export function applySchema(db: Database.Database): void {
   db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');
 
-  const found = db.pragma('user_version', { simple: true }) as number;
+  const version = (): number => db.pragma('user_version', { simple: true }) as number;
+  if (LEGACY_SCHEMA_VERSIONS.has(version())) {
+    migrate(db, version(), { ddl: SCHEMA_DDL, version: SCHEMA_VERSION });
+  }
+  const found = version();
 
   if (found !== 0 && found !== SCHEMA_VERSION) {
     throw new SchemaDriftError(SCHEMA_VERSION, found);

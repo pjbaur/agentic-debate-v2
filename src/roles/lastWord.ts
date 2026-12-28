@@ -1,0 +1,262 @@
+import { Value } from '@sinclair/typebox/value';
+import { DEBATER_ROLE_KEYS, STANCES, type DebaterRoleKey, type JudgeErrorKind, type Stance } from '../events/enums.js';
+import { CHALLENGE_TEXT_MAX, EPILOGUE_TEXT_MAX, KpisSchema, QUOTE_MAX } from '../events/schemas/common.js';
+import type { Epilogue, FloorPreparedPayload, FormatSnapshot, Kpis, Rfd } from '../events/types.js';
+import {
+  BEATS, FINAL_LINE_TASK, FLOOR_GUIDE, HELD_TASK, HELD_WORDS, HOUSE_RULES, LAST_WORD_ROUNDS,
+  findVerbatim, oneLine,
+} from '../format/lastWord.js';
+import type { CompletionRequest } from '../llm/port.js';
+import type { RoomLine } from '../visibility/contexts.js';
+import { composeSystem, retryNote, type RetryReason } from './debater.js';
+
+/**
+ * Request builders and reply parsers of the `last_word_v1` format. Pure, like the
+ * other roles. A builder can only show what is in `RoomLine[]`, which has no field
+ * for a stance, a floor option or a sealed line.
+ */
+
+type Names = Record<DebaterRoleKey, string>;
+
+export interface SpeakerParams {
+  format: FormatSnapshot;
+  roleKey: DebaterRoleKey;
+  topic: string;
+  names: Names;
+  lines: RoomLine[];
+  model: string;
+  /** The classic prompt extensions, in `composeSystem` order. */
+  extensions: Array<string | null | undefined>;
+  retryReason?: RetryReason | null;
+}
+
+const opponentOf = (roleKey: DebaterRoleKey): DebaterRoleKey => (roleKey === 'debater_a' ? 'debater_b' : 'debater_a');
+
+function labelOf(line: RoomLine, names: Names): string {
+  const name = names[line.role_key];
+  if (line.kind === 'challenge') return `A reader, to ${name}`;
+  return `${name} (${line.kind === 'answer' ? 'HELD TO IT' : BEATS[line.round - 1]![line.role_key].title})`;
+}
+
+function speakerRequest(p: SpeakerParams, task: string[]): CompletionRequest {
+  const { format, roleKey, names, lines } = p;
+  const opponent = opponentOf(roleKey);
+  const log = lines.map((line, i) => `[${i + 1}] ${labelOf(line, names)}: ${line.text}`);
+  return {
+    role: roleKey,
+    model: p.model,
+    system: composeSystem(`${format.cards[roleKey]}\n\n${HOUSE_RULES}`, p.extensions),
+    prompt: [
+      // The opponent's instruction stays private; the public label says which side it is.
+      `MOTION: ${p.topic}\nYOUR SIDE: ${format.sides[roleKey].stance}\nOPPONENT: ${names[opponent]}, whose side is "${format.sides[opponent].label}"`,
+      log.length > 0 ? `SO FAR:\n\n${log.join('\n\n')}` : 'You speak first.',
+      ...task,
+      ...(p.retryReason ? [retryNote(p.retryReason)] : []),
+    ].join('\n\n'),
+  };
+}
+
+const turnCard = (title: string, words: number, task: string): string =>
+  `YOUR TURN NOW: ${title}. Aim for ${words} words; never more than ${Math.round(words * 1.3)}.\n${task}`;
+
+/** Told to both speakers from the answer on, so that nobody argues past it. */
+function onTheRecord(lines: RoomLine[], names: Names): string[] {
+  const at = lines.findIndex((line) => line.kind === 'answer');
+  if (at === -1) return [];
+  return [`ON THE RECORD: in turn ${at + 1}, ${names[lines[at]!.role_key]} answered the reader's case. Anything given up there stays given up, and either of you may use it.`];
+}
+
+export function buildBeatRequest(p: SpeakerParams & { round: number }): CompletionRequest {
+  const card = BEATS[p.round - 1]![p.roleKey];
+  const turn = 2 * p.round - (p.roleKey === 'debater_a' ? 1 : 0);
+  const total = 2 * LAST_WORD_ROUNDS;
+  const title = p.round === 1 ? `turn ${turn} of ${total}, ${card.title}` : `${card.title} (${total - turn} turns remain after this one)`;
+  return speakerRequest(p, [turnCard(title, card.words, card.task), ...onTheRecord(p.lines, p.names)]);
+}
+
+/** The challenged speaker answers at once, instead of taking their next turn. */
+export function buildHeldRequest(p: SpeakerParams): CompletionRequest {
+  const challenge = p.lines.find((line) => line.kind === 'challenge');
+  if (!challenge) throw new Error('buildHeldRequest: no challenge was raised');
+  const task = `Earlier you said: "${challenge.quote}"\nA reader has stood up with this case: "${challenge.case}"\n${HELD_TASK}`;
+  return speakerRequest(p, [turnCard('HELD TO IT', HELD_WORDS, task)]);
+}
+
+export function buildFinalLineRequest(p: SpeakerParams): CompletionRequest {
+  return speakerRequest(p, [`YOUR TURN NOW: FIVE WORDS.\n${FINAL_LINE_TASK}`, ...onTheRecord(p.lines, p.names)]);
+}
+
+/**
+ * Split a challenge answer into its marker and the spoken part. Strict: the
+ * marker must be alone on the first line, so ordinary speech that happens to
+ * begin with "Stand" is never read as a stance. Null asks for a retry.
+ */
+export function parseHeldReply(text: string): { stance: Stance; text: string } | null {
+  const match = /^[\s*_#"'`]*([A-Za-z]+)[*_"'`.:]*[ \t]*\r?\n([\s\S]*)$/.exec(text);
+  const stance = STANCES.find((s) => s === match?.[1]?.toLowerCase());
+  const spoken = match?.[2]?.trim();
+  return stance && spoken ? { stance, text: spoken } : null;
+}
+
+export interface FloorParams {
+  topic: string;
+  names: Names;
+  lines: RoomLine[];
+  model: string;
+}
+
+export function buildFloorRequest({ topic, names, lines, model }: FloorParams): CompletionRequest {
+  return {
+    role: 'moderator',
+    model,
+    system: FLOOR_GUIDE,
+    prompt: [
+      `MOTION: ${topic}`,
+      ...lines.map((line) => `${names[line.role_key]}: ${line.text}`),
+      'For EACH speaker, copy the one sentence that commits them to the most: the rule they said they live by, if there is one. Copy it word for word, 4 to 22 words. Then write two awkward cases for that sentence, following your instructions exactly. The two cases must harm different people in different ways.',
+      `Return only JSON: {"a":{"quote":"...","cases":["...","..."]},"b":{"quote":"...","cases":["...","..."]}} where a is ${names.debater_a} and b is ${names.debater_b}.`,
+    ].join('\n\n'),
+  };
+}
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/** The JSON object in a reply, whatever prose or fence surrounds it. Throws when there is none. */
+function parseObject(text: string): Record<string, unknown> {
+  const parsed: unknown = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1));
+  if (!isObject(parsed)) throw new SyntaxError('reply is not a JSON object');
+  return parsed;
+}
+
+/** A model's string on one line, or null when it is missing, blank or too long. */
+function clean(value: unknown, max: number): string | null {
+  if (typeof value !== 'string') return null;
+  const text = oneLine(value);
+  return text.length > 0 && text.length <= max ? text : null;
+}
+
+/** `quote` as the speaker really said it in `line`, or null. */
+function quoteFrom(line: RoomLine | undefined, quote: unknown): string | null {
+  if (!line || line.kind === 'challenge' || typeof quote !== 'string') return null;
+  const found = findVerbatim(line.text, quote);
+  return found !== null && found.length <= QUOTE_MAX ? found : null;
+}
+
+/** One option per speaker; a speaker whose part is unusable has none. */
+export function parseFloorReply(text: string, lines: RoomLine[]): FloorPreparedPayload['options'] {
+  let reply: Record<string, unknown>;
+  try {
+    reply = parseObject(text);
+  } catch {
+    return [];
+  }
+  return DEBATER_ROLE_KEYS.flatMap((roleKey): FloorPreparedPayload['options'] => {
+    const part = reply[roleKey === 'debater_a' ? 'a' : 'b'];
+    if (!isObject(part) || !Array.isArray(part.cases)) return [];
+    const line = lines.find((l) => l.role_key === roleKey);
+    const quote = quoteFrom(line, part.quote);
+    const [first, second] = part.cases.map((c) => clean(c, CHALLENGE_TEXT_MAX));
+    if (!line || quote === null || !first || !second) return [];
+    return [{ role_key: roleKey, turn_seq: line.seq, quote, cases: [first, second] }];
+  });
+}
+
+export interface VerdictParams {
+  judgeSystem: string;
+  topic: string;
+  format: FormatSnapshot;
+  lines: RoomLine[];
+  model: string;
+  extensions: Array<string | null | undefined>;
+  /** Set when the first verdict named a winner its own scores contradict. */
+  contradiction?: Verdict | null;
+}
+
+const TAG: Names = { debater_a: 'ONE', debater_b: 'TWO' };
+
+export function buildVerdictRequest(p: VerdictParams): CompletionRequest {
+  const { sides } = p.format;
+  const said = p.lines.map((line, i) => `[${i + 1}] ${line.kind === 'challenge' ? `READER, to ${TAG[line.role_key]}` : TAG[line.role_key]}: ${line.text}`);
+  const c = p.contradiction;
+  return {
+    role: 'judge',
+    model: p.model,
+    system: composeSystem(p.judgeSystem, p.extensions),
+    prompt: [
+      `MOTION: ${p.topic}\nThe side of ONE is "${sides.debater_a.label}". The side of TWO is "${sides.debater_b.label}".`,
+      ...said,
+      'Return only JSON, in this order: {"crux":"the real disagreement by the end, one plain sentence","turning_point":{"turn":N,"quote":"4 to 15 words verbatim","effect":"what it changed"},"best_line":{"turn":N,"quote":"verbatim, under 25 words, one a reader would repeat to a friend"},"one":{"clash":1-5,"impact":1-5,"framework_integrity":1-5},"two":{"clash":1-5,"impact":1-5,"framework_integrity":1-5},"winner":"ONE|TWO","verdict":"at most 40 words, to the loser, on what would have won it"}',
+      ...(c
+        ? [`You already judged this once and contradicted yourself: you named ${TAG[c.epilogue.named_winner!]} the winner, but your scores add up to ${sum(c.rfd.debater_a)} for ONE and ${sum(c.rfd.debater_b)} for TWO. Decide which of the two you meant and return the whole JSON again, with scores and winner in agreement.`]
+        : []),
+    ].join('\n\n'),
+  };
+}
+
+export interface Verdict {
+  rfd: Rfd;
+  epilogue: Epilogue;
+  /** True when the named winner is not the one the scores give. */
+  contradicts: boolean;
+}
+
+const sum = (k: Kpis): number => k.clash + k.impact + k.framework_integrity;
+
+/** Read a verdict. Only the scores are essential; every other part may be null. */
+export function parseVerdictReply(
+  text: string,
+  lines: RoomLine[],
+  names: Names,
+): { ok: true; verdict: Verdict } | { ok: false; error_kind: JudgeErrorKind; error_message: string } {
+  let reply: Record<string, unknown>;
+  try {
+    reply = parseObject(text);
+  } catch (error) {
+    return { ok: false, error_kind: 'parse_error', error_message: (error as Error).message };
+  }
+
+  const kpis = (value: unknown): unknown =>
+    isObject(value) ? { clash: value.clash, impact: value.impact, framework_integrity: value.framework_integrity } : value;
+  const a = kpis(reply.one);
+  const b = kpis(reply.two);
+  if (!Value.Check(KpisSchema, a) || !Value.Check(KpisSchema, b)) {
+    return { ok: false, error_kind: 'validation_error', error_message: 'scores for ONE and TWO must be integers from 1 to 5' };
+  }
+
+  // The judge knew the speakers as ONE and TWO; the viewer knows their names.
+  const prose = (value: unknown): string | null =>
+    typeof value !== 'string'
+      ? null
+      : clean(value.replace(/\bONE\b/g, () => names.debater_a).replace(/\bTWO\b/g, () => names.debater_b).replace(/\bREADER\b/g, 'reader'), EPILOGUE_TEXT_MAX);
+  /** Judges miscount turns, so an honest quote is looked up wherever it was said. */
+  const locate = (value: unknown): { turn_seq: number; quote: string } | null => {
+    if (!isObject(value)) return null;
+    for (const line of [lines[Number(value.turn) - 1], ...lines]) {
+      const quote = quoteFrom(line, value.quote);
+      if (line && quote !== null) return { turn_seq: line.seq, quote };
+    }
+    return null;
+  };
+
+  const named = reply.winner === 'ONE' ? 'debater_a' : reply.winner === 'TWO' ? 'debater_b' : null;
+  const lead = sum(a) - sum(b);
+  const contradicts = named !== null && lead !== 0 && (lead > 0) !== (named === 'debater_a');
+  const crux = prose(reply.crux);
+  const turning = locate(reply.turning_point);
+  const effect = isObject(reply.turning_point) ? prose(reply.turning_point.effect) : null;
+  return {
+    ok: true,
+    verdict: {
+      rfd: { debater_a: a, debater_b: b, rationale: crux ?? 'The judge gave scores without a reason.' },
+      epilogue: {
+        crux,
+        turning_point: turning && effect ? { ...turning, effect } : null,
+        best_line: locate(reply.best_line),
+        // Written to the loser, so it needs one, and the right one.
+        to_the_loser: contradicts || (lead === 0 && named === null) ? null : prose(reply.verdict),
+        named_winner: named,
+      },
+      contradicts,
+    },
+  };
+}

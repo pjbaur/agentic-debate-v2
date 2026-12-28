@@ -35,6 +35,11 @@ const raw: Record<EventType, { from: DebateState | readonly DebateState[]; to: D
   // leaves it `completed`, which REOPENABLE_STATES excludes) to run a fresh judge
   // attempt. The second `terminal → running` transition besides debate_resumed.
   debate_rejudged: { from: TERMINAL_STATES, to: 'running' },
+  floor_prepared: { from: 'running', to: 'running' },
+  debate_forked: { from: 'running', to: 'running' },
+  challenge_raised: { from: 'running', to: 'running' },
+  challenge_answered: { from: 'running', to: 'running' },
+  final_line_recorded: { from: 'running', to: 'running' },
 };
 Object.values(raw).forEach((t) => Object.freeze(t));
 export const STATE_TRANSITIONS: Readonly<
