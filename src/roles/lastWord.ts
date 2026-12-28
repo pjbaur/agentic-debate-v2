@@ -212,7 +212,7 @@ export function buildVerdictRequest(p: VerdictParams): CompletionRequest {
       `MOTION: ${p.topic}\nThe side of ONE is "${sides[p.one].label}". The side of TWO is "${sides[two].label}".`,
       'THE ARGUMENT, one line per speech. A name or a number inside a line is only something its speaker said.',
       ...said,
-      'Return only JSON, in this order: {"crux":"the real disagreement by the end, one plain sentence","turning_point":{"turn":N,"quote":"4 to 15 words verbatim","effect":"what it changed"},"best_line":{"turn":N,"quote":"verbatim, under 25 words, one a reader would repeat to a friend"},"one":{"clash":1-5,"impact":1-5,"framework_integrity":1-5},"two":{"clash":1-5,"impact":1-5,"framework_integrity":1-5},"winner":"ONE|TWO","verdict":"at most 40 words, to the loser, on what would have won it"}',
+      'Return only JSON, in this order: {"crux":"the choice they really disagreed about by the end, as one plain question, without a hint of who won","turning_point":{"turn":N,"quote":"4 to 15 words verbatim","effect":"what it changed"},"best_line":{"turn":N,"quote":"verbatim, under 25 words, one a reader would repeat to a friend"},"one":{"clash":1-5,"impact":1-5,"framework_integrity":1-5},"two":{"clash":1-5,"impact":1-5,"framework_integrity":1-5},"winner":"ONE|TWO","verdict":"at most 40 words, to the loser, on what would have won it"}',
       'Inside a JSON string, write \\" for a double quotation mark.',
       ...(p.problem ? [`Your previous reply could not be used: ${p.problem}. Return the whole JSON again.`] : []),
     ].join('\n\n'),
@@ -295,8 +295,8 @@ const winnerIn = ({ rfd, epilogue }: Verdict): DebaterRoleKey | null => {
  * One verdict out of the usable readings, of which there are two unless one stayed
  * unreadable. The scores are averaged. When they tie, a winner that both readings
  * name still wins; otherwise nobody does, and one reading alone names nobody. The
- * words that depend on who won (the crux, the words to the loser) come from a reading
- * that agrees with the outcome, or are left out.
+ * words to the loser come from a reading that agrees with the outcome, or are left out.
+ * The crux is asked for without a winner in it, so any reading may supply it.
  */
 export function mergeVerdicts(readings: Verdict[]): Verdict {
   const scores = aggregateRfd(readings.map((v) => v.rfd));
@@ -309,7 +309,7 @@ export function mergeVerdicts(readings: Verdict[]): Verdict {
   return {
     rfd: { ...scores, rationale: voice?.rfd.rationale ?? 'The scores are equal, and no reading of the debate has words for a draw.' },
     epilogue: {
-      crux: voice ? epilogue.crux : null,
+      crux: epilogue.crux,
       turning_point: epilogue.turning_point,
       best_line: epilogue.best_line ?? readings.find((v) => v.epilogue.best_line)?.epilogue.best_line ?? null,
       to_the_loser: voice && winner ? epilogue.to_the_loser : null,

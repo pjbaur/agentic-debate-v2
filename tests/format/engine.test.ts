@@ -330,9 +330,9 @@ describe('last_word_v1 in the engine', () => {
       const { rfd, epilogue } = result();
       expect(winnerOf(rfd)).toBe('draw');
       // Each reading had a winner, so neither has words for a draw.
-      expect(epilogue).toMatchObject({ named_winner: null, to_the_loser: null, crux: null, best_line: { quote: 'A asks' } });
+      expect(epilogue).toMatchObject({ named_winner: null, to_the_loser: null, crux: expect.any(String), best_line: { quote: 'A asks' } });
       expect(rfd.rationale).not.toMatch(/owes the truth/);
-      expect(projectPublic(store.readStream('root')).verdict).toMatchObject({ winner: null, crux: null, toTheLoser: null });
+      expect(projectPublic(store.readStream('root')).verdict).toMatchObject({ winner: null, crux: expect.any(String), toTheLoser: null });
     });
 
     it('names a winner on equal scores only when both readings can be used and agree', async () => {

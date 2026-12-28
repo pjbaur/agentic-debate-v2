@@ -48,7 +48,7 @@ Recorded debates are event streams in `recordings/*.json`, validated on load, se
 
 ## Sealed five words (added after the loop 1 experiment)
 After round 4 and before the judge, each debater writes one line of exactly five words without seeing the other's. Event `final_line_recorded` `{ role_key, text, usage }`
-(debater, `running -> running`). A line that is not five words is retried once, then accepted as it is; it can never abort a debate. Neither the opponent nor the judge sees it.
+(debater, `running -> running`). A line that is not five words is asked for again, up to three times in all, and the nearest is kept; it can never abort a debate. Neither the opponent nor the judge sees it.
 
 ## Public projection (what the page reads)
 ```ts
