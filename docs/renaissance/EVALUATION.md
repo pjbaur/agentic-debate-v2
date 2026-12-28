@@ -165,3 +165,13 @@ A reviewer then noticed that every question in the novel and last-slice dilemmas
 won. Both were recorded twice more (20 timelines, 253 calls) and one recording of each was chosen, by reading, for its
 examples and for having both outcomes. Across the shipped library the thinkers now stand by the rule 16 times and give
 ground 16 times. In four of the nine dilemmas one side still wins every time (slice, matchmaker, parents, recline).
+
+## Loop 4: when things go wrong, and coming back
+
+| Scenario | How it was run | Result |
+|---|---|---|
+| Interrupted debate | `play --live` with glm-5.4, own question typed in the browser ("If a restaurant gets your order wrong, eat it."); server killed with SIGKILL while a turn was being written, started again after 14 s | "It stopped there", what was said is kept, one press of "Pick it up", then on to the verdict. 125 s in all at 8x page speed, the outage included |
+| Server gone while watching | Same run | The page said "This one won't start" in the middle of an argument. Fixed: "The line went dead." |
+| Returning visitor | Recorded library with six endings heard, one debate half finished; and everything heard | "Continue", the running record and the squares are right. Changed: a debate of your own comes first (it was at the very bottom), known ones go last, a branch nobody argued no longer counts as "a way this went" |
+
+One run each. This is the Director's own test, not user research.

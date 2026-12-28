@@ -18,6 +18,9 @@
 | 14 | Loop 3 works on the second half of a debate, stakes for the bet, and something to take home; no new screens around them | Both reviewers and both pair judges: strong start, repetitive middle | - |
 | 15 | The shipped library is curated: weak timelines are left out, and a dilemma is recorded again when one bet always wins | A visitor judges the app by its first debate. EVALUATION.md says how many were left out | It shows the engine at its best, not its average |
 | 16 | The page never shows a speech before it is given, and every summary is made from one place (`journey`) | Three reviewers found two stories on one screen | - |
+| 17 | The halfway vote is gone; the visitor's five words are written there and opened at the end | Reviewers counted eight small rituals. Nobody praised the halfway vote; the long second half still needs one move | It told a nice story ("went over halfway, and came back") |
+| 18 | Ruling an answer fair or a dodge is the way on, not a control beside it | One act instead of two, and its effect is stated | A visitor can no longer go on without ruling |
+| 19 | Bet and outcome share two phrases: "stand by it", "give ground" | Two reviewers: three terms for one idea | "Takes it back" was stronger; it is now the line below |
 
 Rejected ideas: tournaments, leaderboards, audience voting for one person, argument maps, automatic grudges, avatars,
 more judges, persona marketplace, accounts, side-by-side diff of timelines.

@@ -245,7 +245,7 @@ table { border-collapse: collapse; font-variant-numeric: tabular-nums; } th, td 
 .form { font-size: 1.0625rem; font-weight: 500; line-height: 1.35; display: flex; flex-wrap: wrap; gap: .3rem .8rem; align-items: center; margin-top: 1.4rem; } .form .sq i.f { background: var(--ink); }
 .peek { grid-column: 1 / -1; background: var(--ink); color: #fff; padding: .5rem var(--gut); display: flex; gap: .2rem 1.8rem; flex-wrap: wrap; align-items: center; } .peek button { min-height: 44px; font-weight: 500; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .25em; } .peek :focus-visible { outline-color: #fff; outline-offset: -3px; }
 .sofar { padding: 7vh var(--gut) 0; } .sofar h2 { font-size: 1.25rem; margin-bottom: .7rem; } .sofar p { font-size: clamp(1.4rem, 2.6vw, 2.4rem); font-weight: 600; letter-spacing: -.02em; line-height: 1.22; max-width: 32em; text-wrap: pretty; }
-.colophon { padding: 5vh var(--gut); }
+.sofar .plainly { font-size: 1.125rem; font-weight: 500; letter-spacing: 0; line-height: 1.4; } code { font: 600 .95em ui-monospace, Menlo, Consolas, monospace; } .colophon { padding: 5vh var(--gut); }
 .take { display: grid; grid-template-columns: minmax(0, 24rem) minmax(0, 1fr); gap: 2rem 5vw; align-items: center; } .take canvas { width: 100%; height: auto; border: 2px solid var(--ink); display: block; } .take > div { display: grid; gap: 1rem; justify-items: start; } .take > div > p { font-size: 1.25rem; }
 .verdict .trio { margin-top: 7vh; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); border-top: 2px solid var(--ink); } .trio .dil { grid-template-rows: subgrid; grid-row: span 2; border-top: 0; } .trio .dil + .dil { border-left: 2px solid var(--ink); } .trio .dil header { padding-inline: 1.6rem; } .trio .dil:first-child header { padding-left: var(--gut); } .trio .mid { font-size: clamp(1.4rem, 2vw, 1.9rem); } .trio .half { padding-inline: 1.6rem; } .trio .dil:first-child .half:first-of-type { padding-left: var(--gut); } .trio .half .say { --fs: clamp(1.4rem, 1.9vw, 1.8rem); }
 @media (min-width: 761px) {
@@ -323,7 +323,7 @@ function goodLog(x) { // keep what has the right shape, forget the rest
   for (const k of ['heard', 'ended', 'ruling', 'bet', 'vote', 'five']) if (obj(x[k])) L[k] = x[k];
   if (x.side === 'a' || x.side === 'b') L.side = x.side;
   if (Array.isArray(x.marks)) L.marks = x.marks.filter(m => obj(m) && typeof m.text === 'string' && (m.who === 'a' || m.who === 'b'));
-  L.at = goodAt(x.at); L.when = Number(x.when) || 0; return L;
+  if (x.mine === true) L.mine = true; L.at = goodAt(x.at); L.when = Number(x.when) || 0; return L;
 }
 try { const o = JSON.parse(localStorage.getItem(KEY) || '{}'); if (obj(o)) S = { at: goodAt(o.at), whole: typeof o.whole === 'boolean' ? o.whole : null, slow: o.slow === true, log: obj(o.log) ? Object.fromEntries(Object.entries(o.log).map(([k, v]) => [k, goodLog(v)])) : {} }; } catch { /* unreadable: start fresh */ }
 if (S.whole === null) S.whole = CALM; // nobody who asked for less motion should meet a page that turns itself
@@ -468,14 +468,16 @@ async function lookBack() { // the library does not say when a run that branched
 }
 
 /* ---------- 1. front page ---------- */
+const mine = i => S.log[i.id]?.mine ? log(i.id).when || 1 : 0;
+const allHeard = i => i.timelines.every(t => log(i.id).ended[t.id]);
 const endedCount = i => i.timelines.filter(t => log(i.id).ended[t.id]).length;
 const unfinished = () => lib.filter(i => halted.has(i.id) || (log(i.id).at && (live || !broke(i)))).sort((x, y) => log(y.id).when - log(x.id).when);
 const halves = (motion, cast, on, big) => ['a', 'b'].map(w => h('button', { class: `half ${w}`, 'aria-label': curl(`${motion} ${cast[w].name}: ${cast[w].label} I’m with ${short(cast[w])}`), onclick: () => on(w) },
   big && h('span', { class: `who ${face(cast[w])}` }, cast[w].name), h('span', { class: `say ${face(cast[w])}` }, cast[w].label), h('span', { class: 'go' }, `I’m with ${short(cast[w])}`)));
 const NUM = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
 function tallyOf(i) { // one square for each way it can go, filled when you have heard it
-  const n = endedCount(i), all = i.timelines.length; if (!n) return null;
-  return h('p', { class: 'small heard' }, h('span', { class: 'sq', 'aria-hidden': 'true' }, i.timelines.map(t => h('i', { class: log(i.id).ended[t.id] ? 'f' : null }))), n === all ? 'You have heard every way this went.' : `You have heard ${NUM[n] || n} of the ${NUM[all] || all} ways this went.`);
+  const told = i.timelines.filter(t => t.judged !== false || log(i.id).ended[t.id]), n = endedCount(i), all = told.length; if (!n) return null; // one that was never argued to the end is not a way it went
+  return h('p', { class: 'small heard' }, h('span', { class: 'sq', 'aria-hidden': 'true' }, told.map(t => h('i', { class: log(i.id).ended[t.id] ? 'f' : null }))), n === all ? `You have heard ${all === 1 ? 'the one way' : 'every way'} this went${live ? ' so far' : ''}.` : `You have heard ${NUM[n] || n} of the ${NUM[all] || all} ways this went.`);
 }
 function dilemma(i, tag = 'h3') {
   const d = halted.get(i.id), side = log(i.id).side;
@@ -505,7 +507,7 @@ function front() {
   title('');
   const open = lib.filter(i => live ? !broke(i) || S.log[i.id]?.side : i.status === 'completed'); // somebody else's broken run is nobody's business
   if (!open.length && !live) return put(h('div', { class: 'plain' }, h('div', {}), h('div', {}, heading({ class: 'big' }, 'No arguments yet.'), h('p', {}, 'The library is empty.'))));
-  const on = unfinished().filter(i => open.includes(i))[0], sound = open.filter(i => !halted.has(i.id) && !broke(i)), rest = sound.filter(i => i !== on), first = rest.find(i => !endedCount(i) && !log(i.id).at) || rest[0] || sound[0], more = open.filter(i => i !== first);
+  const on = unfinished().filter(i => open.includes(i))[0], sound = open.filter(i => !halted.has(i.id) && !broke(i)), rest = sound.filter(i => i !== on), first = rest.find(i => !endedCount(i) && !log(i.id).at) || rest[0] || sound[0], more = open.filter(i => i !== first).sort((x, y) => mine(y) - mine(x) || allHeard(x) - allHeard(y)); // what you wrote yourself comes first, what you know by heart last
   const cut = on && halted.get(on.id), to = id => document.getElementById(id).scrollIntoView({ behavior: CALM ? 'auto' : 'smooth' });
   put(h('div', {},
     !first && h('div', { class: 'bar', style: 'padding-inline:var(--gut)' }, heading({ class: 'brand' }, 'Last Word')),
@@ -515,10 +517,10 @@ function front() {
         heading({ class: 'big' }, first.motion),
         h('div', {}, h('p', {}, 'Take a side. Each gives you a rule to live by. Then you try to break one.'), h('p', { class: 'small', style: 'margin-top:.5rem' }, 'Simulated voices. Not real quotations.'), tallyOf(first))),
       halves(first.motion, first.cast, w => start(first.id, w), true),
-      more.length > 1 && h('nav', { class: 'peek', 'aria-label': 'Other dilemmas' }, h('b', {}, 'Or:'), [...more].sort((x, y) => x.motion.length - y.motion.length).slice(0, 2).map(i => h('button', { class: 'one', onclick: () => to(`d-${i.id}`) }, i.motion)), h('button', { onclick: () => to('others') }, `See ${more.length === 2 ? 'both' : `all ${NUM[more.length] || more.length}`} others`))),
+      more.length > 1 && h('nav', { class: 'peek', 'aria-label': 'Other dilemmas' }, h('b', {}, 'Or:'), [...more].sort((x, y) => allHeard(x) - allHeard(y) || x.motion.length - y.motion.length).slice(0, 2).map(i => h('button', { class: 'one', onclick: () => to(`d-${i.id}`) }, i.motion)), h('button', { onclick: () => to('others') }, `See ${more.length === 2 ? 'both' : `all ${NUM[more.length] || more.length}`} others`))),
     soFar(),
     more.length > 0 && h('div', { class: 'more', id: 'others' }, h('h2', { class: 'mid' }, 'Other things to fall out over'), more.map(i => dilemma(i))),
-    live && make(), h('p', { class: 'small colophon' }, credit(open.map(i => i.cast)))));
+    live ? make() : h('section', { class: 'sofar' }, h('h2', {}, 'A question of your own?'), h('p', { class: 'plainly' }, 'These were recorded. To have a new one argued, start Last Word again with ', h('code', {}, 'play --live'), '. That one needs a key and costs money.')), h('p', { class: 'small colophon' }, credit(open.map(i => i.cast)))));
 }
 function make() { // only when something can be written
   let sent = {}; const pick = { a: 'socrates', b: 'curie' }, el = {}, note = h('p', { role: 'alert', style: 'font-weight:600' });
@@ -530,7 +532,7 @@ function make() { // only when something can be written
     if (bad) { note.textContent = bad[1]; bad[0].focus(); return; }
     note.textContent = 'Asking them both in.'; const btns = [el.a.btn, el.b.btn]; btns.forEach(b => b.disabled = true);
     const same = JSON.stringify(v); if (sent.same !== same) sent = { same, requestId: crypto.randomUUID() }; // asked twice, started once
-    try { const r = await api.create({ ...v, requestId: sent.requestId }); await library(true).catch(() => {}); start(r.id, side); } catch (e) { note.textContent = e.plain || 'That couldn’t be started. What you wrote is still here, so you can try again.'; btns.forEach(b => b.disabled = false); }
+    try { const r = await api.create({ ...v, requestId: sent.requestId }); await library(true).catch(() => {}); log(r.id).mine = true; start(r.id, side); } catch (e) { note.textContent = e.plain || 'That couldn’t be started. What you wrote is still here, so you can try again.'; btns.forEach(b => b.disabled = false); }
   }
   const half = (w, ex) => {
     const who = h('select', { onchange: e => { const was = pick[w]; pick[w] = e.target.value; if (pick[w] === pick[other(w)]) pick[other(w)] = was; dress(); } }, Object.entries(PEOPLE).map(([k, n]) => h('option', { value: k }, n)));
