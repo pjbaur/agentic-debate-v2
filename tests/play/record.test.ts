@@ -25,7 +25,7 @@ const record = (port: LlmPort, over: Partial<Parameters<typeof recordDilemmas>[0
 describe('debate record', () => {
   it('reads the shipped dilemmas', () => {
     const file = fileURLToPath(new URL('../../docs/renaissance/content/dilemmas.json', import.meta.url));
-    expect(loadDilemmas(file).map((d) => d.id)).toEqual(['phone', 'novel', 'matchmaker', 'memory', 'parents', 'slice', 'mammoth']);
+    expect(loadDilemmas(file).map((d) => d.id)).toEqual(['novel', 'phone', 'slice', 'matchmaker', 'parents', 'memory', 'mammoth']);
     const bad = join(root, 'bad.json');
     writeFileSync(bad, JSON.stringify({ dilemmas: [{ ...NOVEL, id: '../up' }] }));
     expect(() => loadDilemmas(bad)).toThrow(/dilemmas\/0\/id/);

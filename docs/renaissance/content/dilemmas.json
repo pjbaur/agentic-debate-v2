@@ -1,6 +1,21 @@
 {
  "dilemmas": [
   {
+   "id": "novel",
+   "motion": "If your friend's novel is bad, tell them.",
+   "a": {
+    "slug": "socrates",
+    "label": "Tell them",
+    "stance": "Argue FOR telling your friend the novel is bad, and commit in your opening to this plain rule: never praise anything you do not think is good."
+   },
+   "b": {
+    "slug": "nietzsche",
+    "label": "Let them dream",
+    "stance": "Argue AGAINST telling your friend the novel is bad, and commit in your opening to this plain rule: never kill a hope you cannot replace."
+   },
+   "why": "The most annoying honest man in history meets a writer whose own books barely sold; everyone has smiled at something terrible and still wonders whether that was kind."
+  },
+  {
    "id": "phone",
    "motion": "If you think your partner is cheating, check their phone.",
    "a": {
@@ -16,19 +31,19 @@
    "why": "The man who praises hard truths and bruises easily meets the great investigator, whose own private letters were once stolen and printed; half the room has looked and the other half is wondering who."
   },
   {
-   "id": "novel",
-   "motion": "If your friend's novel is bad, tell them.",
+   "id": "slice",
+   "motion": "If nobody will ever find out, eat the last slice.",
    "a": {
-    "slug": "socrates",
-    "label": "Tell them",
-    "stance": "Argue FOR telling your friend the novel is bad, and commit in your opening to this plain rule: never praise anything you do not think is good."
+    "slug": "darwin",
+    "label": "Eat it",
+    "stance": "Argue FOR eating the last slice, and commit in your opening to this plain rule: if nobody is hurt, you have done nothing wrong."
    },
    "b": {
-    "slug": "nietzsche",
-    "label": "Let them dream",
-    "stance": "Argue AGAINST telling your friend the novel is bad, and commit in your opening to this plain rule: never kill a hope you cannot replace."
+    "slug": "socrates",
+    "label": "Leave it",
+    "stance": "Argue AGAINST eating the last slice, and commit in your opening to this plain rule: never do anything you would have to hide."
    },
-   "why": "The most annoying honest man in history meets a writer whose own books barely sold; everyone has smiled at something terrible and still wonders whether that was kind."
+   "why": "The mildest man in England defends the theft and a barefoot man who owned almost nothing guards the cake; everyone claims to be a leaver and somebody in the room is an eater."
   },
   {
    "id": "matchmaker",
@@ -46,21 +61,6 @@
    "why": "The sides are swapped: the philosopher, who always said to ask the expert, trusts the machine, and the scientist does not; it splits people who met by accident from people tired of looking."
   },
   {
-   "id": "memory",
-   "motion": "If you could erase your worst memory, you should.",
-   "a": {
-    "slug": "nietzsche",
-    "label": "Erase it",
-    "stance": "Argue FOR erasing the memory, and commit in your opening to this plain rule: if a memory hurts you, get rid of it."
-   },
-   "b": {
-    "slug": "socrates",
-    "label": "Keep it",
-    "stance": "Argue AGAINST erasing the memory, and commit in your opening to this plain rule: never choose to know less about your own life."
-   },
-   "why": "The champion of suffering argues for relief, because he also believed forgetting is a strength, against the man who would not stop examining himself; people split by what their own worst memory is."
-  },
-  {
    "id": "parents",
    "motion": "Children owe their parents nothing.",
    "a": {
@@ -76,19 +76,19 @@
    "why": "A doting father lets the children off, and the great breaker of duties insists that the strong repay; carers, estranged children and new parents will each hear a different question."
   },
   {
-   "id": "slice",
-   "motion": "If nobody will ever find out, eat the last slice.",
+   "id": "memory",
+   "motion": "If you could erase your worst memory, you should.",
    "a": {
-    "slug": "darwin",
-    "label": "Eat it",
-    "stance": "Argue FOR eating the last slice, and commit in your opening to this plain rule: if nobody is hurt, you have done nothing wrong."
+    "slug": "nietzsche",
+    "label": "Erase it",
+    "stance": "Argue FOR erasing the memory, and commit in your opening to this plain rule: if a memory hurts you, get rid of it."
    },
    "b": {
     "slug": "socrates",
-    "label": "Leave it",
-    "stance": "Argue AGAINST eating the last slice, and commit in your opening to this plain rule: never do anything you would have to hide."
+    "label": "Keep it",
+    "stance": "Argue AGAINST erasing the memory, and commit in your opening to this plain rule: never choose to know less about your own life."
    },
-   "why": "The mildest man in England defends the theft and a barefoot man who owned almost nothing guards the cake; everyone claims to be a leaver and somebody in the room is an eater."
+   "why": "The champion of suffering argues for relief, because he also believed forgetting is a strength, against the man who would not stop examining himself; people split by what their own worst memory is."
   },
   {
    "id": "mammoth",

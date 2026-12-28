@@ -298,7 +298,7 @@ const PEOPLE = { socrates: 'Socrates', nietzsche: 'Friedrich Nietzsche', darwin:
 const face = c => `p ${PEOPLE[c.slug] ? c.slug : ''}`;
 const sentences = t => t.split(/(?<=[.!?]|[.!?]["”’])\s+(?=["“‘'A-Z0-9])/);
 const words = t => t.trim().split(/\s+/).filter(Boolean);
-const named = (d, t) => t.replace(/\bONE\b/g, short(d.cast.a)).replace(/\bTWO\b/g, short(d.cast.b)); // the judge knows them only as ONE and TWO
+const named = (d, t) => [d.cast.a, d.cast.b].reduce((s, c) => s.replaceAll(c.name, short(c)), t); // the judge repeats full names
 const DID = { stand: 'stands by it', narrow: 'narrows it', withdraw: 'takes it back' };
 const PAST = { stand: 'stood by it', narrow: 'narrowed it', withdraw: 'took it back' };
 const BET = { stand: ['Stand by it', 'Keeps the rule, even here.'], give: ['Give ground', 'Cuts an exception, or gives the rule up.'] };
