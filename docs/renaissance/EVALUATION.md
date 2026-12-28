@@ -73,3 +73,6 @@ Transcript: `content/live-test/engine-novel.txt`.
   by saying so. Weak cases still get through; recorded topics are read before they ship.
 
 This is the Director reading AI output. It is not user research.
+
+Cancellation was also tried against the real provider, two calls to glm-5.4. An abort at 2.5 s ended a normal call at
+2.51 s; an abort at 6.0 s ended a streamed call at 6.04 s; the process then exited at once with nothing left open.

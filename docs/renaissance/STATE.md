@@ -28,7 +28,7 @@ Defect batch 1 merged (665 tests). Working copy of the page: `$S/proto/index.htm
 
 ## Loop 2: running
 Objective: the flagship in the real engine and one connected journey from `debate play`.
-1. Engine: merged (bf98603, 59750b0). Follow-up running in its thread: new case prompts, floor retry, cancellation. Merge `t3/loop-2-engine-last_word_v1` again when it reports.
+1. Engine: merged at 64fca95 (case and answer prompts, floor retry, cancellation; abort proven against the real provider). The engine played all five "novel" timelines live, see EVALUATION.md. Codex (gpt-6.3-astra) adversarial review of 9b2a771..64fca95 running in thread "Loop 2 - adversarial review of the last_word_v1 engine". `rejudgeDebate` has no `signal`. Full suite on this branch not rerun since the merge (engine branch: 802 passed).
 2. Page (thread B, `$S/proto/index.html`): 14 loop 1 fixes done; follow-up running (two-way bet, five timelines, font fallbacks). Final copy goes to `src/server/play.html`.
 3. Dilemmas: done, `content/dilemmas.json`.
 4. Server, library, `play`, `record`: running in its own worktree thread "Loop 2 - server, library and play command".
