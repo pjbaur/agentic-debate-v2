@@ -35,7 +35,7 @@ it.
   channel: traces never persist as debate events and never reach debater/judge
   contexts.
 - **CLI** (`src/cli.ts`) — `run` (real; `--trace` / `--trace-file`), `resume
-  <id>`, `replay <id>`, `export <id>`, `list`, `stats` (`--json`).
+  <id>`, `replay <id>`, `export <id>`, `list`, `stats` (`--json`), `play` and `record` (§23).
 
 ## 3. Personas and genre
 
@@ -189,3 +189,10 @@ An opt-in shape for a debate, snapshotted into the OPTIONAL `debate_started.form
 - **Challenge:** `forkWithChallenge` copies the start and round 1 (accepted turns only) into a new stream and appends `debate_forked` and `challenge_raised` (actor `audience`) in one transaction; the parent is never written. The fork first runs `challenge_answered`: an ordinary turn whose first line must be a stance marker (`stand` | `narrow` | `withdraw`). A fork counts only its own usage; stats and persona memory ignore forks.
 - **Verdict:** `final_result_recorded.epilogue` holds the judge's words; a quote that is not verbatim is null, never a failed verdict. The §9 winner rule stands; the named winner only breaks a tie. A named winner that contradicts the scores is asked about once, then the scores decide and `to_the_loser` is null.
 - **Visibility:** no debater or judge sees a stance marker, the floor, a sealed line or an epilogue; an opponent's instruction and card stay private; the judge knows the speakers as ONE and TWO. `projectPublic` / `projectLibrary` (`src/format/projection.ts`) are the only viewer output.
+
+## 23. `debate play` and `debate record`
+
+- **Server** (`src/server/play-server.ts`): one page and a JSON API (CONTRACT.md, "Viewer API") on 127.0.0.1 over `recordings/*.json` and the database, through §22's projection only. It checks Host on every request and Origin, content type and size (4 KB) on every POST.
+- **Spending:** without `--live` no port object and no database file is created, and a POST that needs a model is 403. With it, a debate stops at the floor, a challenge to a recorded debate first imports that debate, a case that already has a timeline returns it, and a GET never starts a run. An unfinished debate nobody drives is shown as `failed` until a `pass` or the same challenge continues it.
+- **Calls** (`src/play/limiter.ts`): at most two in flight per process, the rest in order. The limiter's deadline (120 s) starts with the call; the snapshotted `turn_timeout_ms` (15 min) also covers the wait. Shutdown aborts the runs (§6 `signal`).
+- **Recordings:** one file per debate, `{streams}` with the uninterrupted one first; each event is validated on load, and a broken or unfinished file is reported and skipped. `record` works from its own database, so a rerun continues what is unfinished and asks for nothing twice.

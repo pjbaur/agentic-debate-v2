@@ -222,6 +222,12 @@ only; a resolved item is deleted, not annotated).
   engine append carries a `StreamCursor`, so a second driver of one debate stops with
   `StreamMovedError`. A `SCHEMA_DDL` change now needs the old fingerprint added to
   `LEGACY_SCHEMA_VERSIONS` (`src/store/migrate.ts`) when only CHECK lists grew.
+- `debate play` / `debate record` (SPEC §23): the server can spend money, so keep its
+  guards (Host, Origin, JSON, 4 KB, hashed CSP) and the rule that nothing constructs a
+  port without `--live`. A GET never starts a run. All calls go through `LimitedLlm`
+  (two in flight; its deadline starts with the call, so `turn_timeout_ms` covers the
+  queue too). Viewer output goes through `src/format/projection.ts` only;
+  `src/server/play.html` is one file and may load nothing.
 
 ## Scope (post-gate, NOT in the core)
 
