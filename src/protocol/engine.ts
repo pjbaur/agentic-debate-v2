@@ -2,6 +2,7 @@ import { DEBATER_ROLE_KEYS, type DebateState, type DebaterRoleKey } from '../eve
 import type { ConfigSnapshot, DebateStartedPayload, JudgeResultFailedPayload, JudgeResultRecordedPayload, PersonaSnapshot, UsageTotals } from '../events/types.js';
 import { collectStream, type CompletionRequest, type CompletionResult, type LlmPort } from '../llm/port.js';
 import { NOOP_FEED, type FeedPort } from '../obs/feed.js';
+import { isolateFeed, isolateObs } from '../obs/isolate.js';
 import { NOOP_OBS, type ObsPort } from '../obs/port.js';
 import type { SqliteStore } from '../store/sqlite.js';
 import { buildDebaterContext, buildJudgeContext } from '../visibility/contexts.js';
@@ -76,8 +77,8 @@ export interface DebateOutcome {
  * LLM call before opening a (synchronous) transaction.
  */
 export async function runDebate(params: RunDebateParams): Promise<DebateOutcome> {
-  const obs = params.obs ?? NOOP_OBS;
-  const feed = params.feed ?? NOOP_FEED;
+  const obs = isolateObs(params.obs ?? NOOP_OBS);
+  const feed = isolateFeed(params.feed ?? NOOP_FEED);
   const state = persistStart(params.store, {
     debate_id: params.debateId,
     event_type: 'debate_started',
@@ -125,8 +126,8 @@ export class ResumeError extends Error {
  * run. Refuses a completed debate or an unknown id.
  */
 export async function resumeDebate({ store, port, debateId, obs: injectedObs, feed: injectedFeed }: ResumeDebateParams): Promise<DebateOutcome> {
-  const obs = injectedObs ?? NOOP_OBS;
-  const feed = injectedFeed ?? NOOP_FEED;
+  const obs = isolateObs(injectedObs ?? NOOP_OBS);
+  const feed = isolateFeed(injectedFeed ?? NOOP_FEED);
   const events = store.readStream(debateId);
   const started = events.find((e) => e.event_type === 'debate_started');
   const current = store.readState(debateId);
@@ -202,8 +203,8 @@ export class RejudgeError extends Error {
  * terminal summary covers the whole debate.
  */
 export async function rejudgeDebate({ store, port, debateId, obs: injectedObs, feed: injectedFeed }: RejudgeDebateParams): Promise<DebateOutcome> {
-  const obs = injectedObs ?? NOOP_OBS;
-  const feed = injectedFeed ?? NOOP_FEED;
+  const obs = isolateObs(injectedObs ?? NOOP_OBS);
+  const feed = isolateFeed(injectedFeed ?? NOOP_FEED);
   const events = store.readStream(debateId);
   const started = events.find((e) => e.event_type === 'debate_started');
   const current = store.readState(debateId);

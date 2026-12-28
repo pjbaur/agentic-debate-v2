@@ -138,7 +138,7 @@ multi-judge panel (`judge_count`, §18) aggregates N judges (mean-rolled KPIs, r
 
 A structured trace seam. An `ObsPort` is injected through `RunDebateParams` /
 `ResumeDebateParams` like the `LlmPort` — a runtime dependency, **not** config,
-never snapshotted. `NoopObs` (default) is off; `JsonlObs` emits one JSON line per transition (CLI `--trace` / `--trace-file`); traces are **metadata only**, **never persisted**, **never visible** to debaters/judge.
+never snapshotted. `NoopObs` (default) is off; `JsonlObs` emits one JSON line per transition (CLI `--trace` / `--trace-file`); traces are **metadata only**, **never persisted**, **never visible** to debaters/judge. A throwing obs or feed sink is caught and warned about once; it never affects the debate.
 
 ## 12. Out of scope (post-gate, separate decisions)
 
