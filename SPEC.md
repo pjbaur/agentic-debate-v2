@@ -35,7 +35,7 @@ it.
   channel: traces never persist as debate events and never reach debater/judge
   contexts.
 - **CLI** (`src/cli.ts`) — `run` (real; `--trace` / `--trace-file`), `resume
-  <id>`, `replay <id>`, `export <id>`, `stats` (`--json`).
+  <id>`, `replay <id>`, `export <id>`, `list`, `stats` (`--json`).
 
 ## 3. Personas and genre
 

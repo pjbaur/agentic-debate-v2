@@ -75,6 +75,7 @@ dormant knobs).
 ### Operator commands
 
 ```bash
+mise exec -- npm run debate -- list --db ./debates.db      # one line per stored debate (read-only)
 mise exec -- npm run debate -- stats --db ./debates.db     # cross-debate rollup (read-only)
 mise exec -- npm run debate -- prune --db ./debates.db --max-age-ms <n>   # retention: delete aged-out whole streams
 ```
