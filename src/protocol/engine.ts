@@ -95,7 +95,9 @@ export async function runDebate(params: RunDebateParams): Promise<DebateOutcome>
   });
   const started = { kind: 'debate_started' as const, debate_id: params.debateId, topic: params.topic, genre: params.genre };
   if (obs.enabled) obs.trace(started);
-  if (feed.enabled) feed.emit(started);
+  // The feed (not the trace) also names the speakers, for a client to show.
+  const speakers = { debater_a: params.personas.debater_a.name, debater_b: params.personas.debater_b.name };
+  if (feed.enabled) feed.emit({ ...started, speakers });
   return runToTerminal(params, obs, feed, new UsageTracker(), state);
 }
 
