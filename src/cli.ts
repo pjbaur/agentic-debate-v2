@@ -613,6 +613,12 @@ export async function rejudgeDebateCommand(
   }
 }
 
+/** The static client page `live` serves at `/`. Resolved from this module, so it
+ *  does not depend on the working directory. */
+export function loadFeedPage(): string {
+  return readFileSync(fileURLToPath(new URL('./server/feed.html', import.meta.url)), 'utf-8');
+}
+
 /**
  * Run a real debate and stream it live over a local SSE server (Phase 10c).
  * Spends money (real `PiLlm`, like `run`). The server serves a static HTML client
@@ -631,7 +637,7 @@ export async function runLiveCommand(
   const eff = resolveRun(opts, preset);
   const genre = eff.genre;
   const judgeBody = readFileSync(fileURLToPath(new URL(`../prompts/${genre}/judge.md`, import.meta.url)), 'utf-8');
-  const html = readFileSync(fileURLToPath(new URL('../server/feed.html', import.meta.url)), 'utf-8');
+  const html = loadFeedPage();
   const port = Number(opts.port ?? '8787');
   const server = await serveFeed({
     port,
