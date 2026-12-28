@@ -5,7 +5,7 @@ import { NOOP_FEED, type FeedPort } from '../obs/feed.js';
 import { NOOP_OBS, type ObsPort } from '../obs/port.js';
 import type { SqliteStore } from '../store/sqlite.js';
 import { buildDebaterContext, buildJudgeContext } from '../visibility/contexts.js';
-import { buildDebaterRequest, resolvePromptFlags } from '../roles/debater.js';
+import { buildDebaterRequest, resolvePromptFlags, type RetryReason } from '../roles/debater.js';
 import { aggregateRfd, buildJudgeRequest, parseJudgeResponse } from '../roles/judge.js';
 import {
   buildCurveballRequest,
@@ -399,6 +399,8 @@ async function runTurn(
   // (resolved once at CLI start). Absent (flag off) → null, byte-identical.
   const rolePersonaMemory = params.personaMemory?.[roleKey] ?? null;
   let state = startState;
+  // Told to the next attempt, so a retry is not an identical request.
+  let retryReason: RetryReason | null = null;
 
   for (let attempt = 1; attempt <= config.max_retries_per_turn; attempt++) {
     const turnStarted = { kind: 'turn_started' as const, debate_id: debateId, round, role_key: roleKey, attempt };
@@ -415,6 +417,7 @@ async function runTurn(
       strictCoreText: flags.strictCoreText,
       modernContext: flags.modernContext,
       personaMemory: rolePersonaMemory,
+      retryReason,
     });
 
     let text: string;
@@ -459,6 +462,7 @@ async function runTurn(
         const rejected = { kind: 'turn_rejected' as const, debate_id: debateId, round, role_key: roleKey, attempt, rejection_reason_code: 'timeout' as const };
         if (obs.enabled) obs.trace(rejected);
         if (feed.enabled) feed.emit(rejected);
+        retryReason = { kind: 'too_slow', timeoutMs: config.turn_timeout_ms };
         continue;
       }
       throw error;
@@ -510,6 +514,9 @@ async function runTurn(
     }
 
     // Rejected (empty / length): buffered deltas are discarded — never emitted.
+    if (truncated) retryReason = { kind: 'cut_off', limit: config.max_turn_length };
+    else if (verdict.code === 'empty_output') retryReason = { kind: 'empty' };
+    else retryReason = { kind: 'too_long', length: text.length, limit: config.max_turn_length };
     state = persistEvent(store, state, {
       debate_id: debateId,
       event_type: 'turn_rejected',
