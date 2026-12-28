@@ -1093,10 +1093,10 @@ async function runVerdict(
   const flags = resolvePromptFlags(config);
   const events = store.readStream(debateId);
   const lines = roomLines(events);
-  const ask = async (contradiction: Verdict | null): Promise<ReturnType<typeof parseVerdictReply>> => {
+  const ask = async (contradiction: Verdict | null, problem: string | null = null): Promise<ReturnType<typeof parseVerdictReply>> => {
     const request = buildVerdictRequest({
       judgeSystem: params.judgePrompt.body, topic, format: params.format!, lines, model: config.model.judge,
-      extensions: [params.genreHints, flags.strictCoreText, flags.modernContext], contradiction,
+      extensions: [params.genreHints, flags.strictCoreText, flags.modernContext], contradiction, problem,
     });
     const result = await completeWithDeadline(params, request);
     usage.record('judge', usageOf(result));
@@ -1108,6 +1108,8 @@ async function runVerdict(
   if (obs.enabled) obs.trace({ kind: 'judge_started', debate_id: debateId });
   if (feed.enabled) feed.emit({ kind: 'judge_started', debate_id: debateId });
   let reply = await ask(null);
+  // A long argument should not end without a verdict over one stray quotation mark.
+  if (!reply.ok && reply.error_kind !== 'timeout') reply = await ask(null, reply.error_message);
   if (reply.ok && reply.verdict.contradicts) {
     const second = await ask(reply.verdict);
     if (second.ok) reply = second;

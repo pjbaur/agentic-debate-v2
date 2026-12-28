@@ -326,6 +326,16 @@ describe('last_word_v1 in the engine', () => {
       expect(result().epilogue!.to_the_loser).toBeNull();
     });
 
+    it('asks once more, saying what was wrong, when a reply cannot be used', async () => {
+      // Seen live in 2 of 18 debates: a quotation mark inside a string.
+      const port = new StepLlm({ judge: ['{"crux":"he said "no" twice"}', verdict({})] });
+      await runDebate(params(store, port));
+      expect(port.steps.filter((s) => s === 'judge')).toHaveLength(2);
+      expect(port.calls.at(-1)!.prompt).toContain('Your previous reply could not be used: ');
+      expect(result().epilogue).toMatchObject({ named_winner: 'debater_a' });
+      expect(store.readStream('root').some((e) => e.event_type === 'judge_evaluation_failed')).toBe(false);
+    });
+
     it('does not ask again on a tie or without a named winner', async () => {
       for (const over of [{ two: VERDICT.one, winner: 'TWO' }, { winner: 'both' }]) {
         const s = openStore(':memory:');
@@ -340,6 +350,7 @@ describe('last_word_v1 in the engine', () => {
       'records a failure for %s, completes, and can be rejudged', async (_name, reply, kind) => {
         expect((await runDebate(params(store, new StepLlm({ judge: reply })))).state).toBe('completed');
         expect(payloadOf(store, 'root', 'judge_evaluation_failed')).toMatchObject({ error_kind: kind });
+        expect(store.readStream('root').filter((e) => e.event_type === 'judge_evaluation_failed')).toHaveLength(1);
         const port = new StepLlm();
         await rejudgeDebate({ store, port, debateId: 'root' });
         expect(port.steps).toEqual(['judge']);
