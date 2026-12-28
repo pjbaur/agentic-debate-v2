@@ -114,7 +114,7 @@ describe('the commands', () => {
     expect(existsSync(db)).toBe(false);
   });
 
-  it('record and the other paying commands stop at a database somebody else is paying in', async () => {
+  it('record, resume and rejudge stop at a database somebody else is paying in', async () => {
     const db = join(dir, 'busy.db');
     writeFileSync(`${db}.lock`, String(process.pid));
     // None of these could reach a model even without the lock: they name nothing that exists.
