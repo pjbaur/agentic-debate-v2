@@ -422,10 +422,10 @@ async function show() {
 const stopped = d => d.failure?.replace(/ It can be picked up where it stopped\.$/, '') || (FINAL.includes(d.status) ? 'This argument broke off before it finished.' : 'This one was never finished, and nothing new can be written here.');
 function broken(e, again = show) {
   token++; hush(); keys = wake = null; if (!e.plain) console.warn('Last Word:', e.message);
-  const at = S.at, can = live && e.ended && broke(e.d), times = can && tries.get(e.d.id), held = at?.step === 'held' || at?.step === 'bet' || (can && e.d.floor.length > 0), head = times ? 'It stopped again.' : e.ended ? 'It stopped there.' : held ? 'The answer didn’t arrive.' : 'This one won’t start.';
+  const at = S.at, can = live && e.ended && broke(e.d), times = can && tries.get(e.d.id), held = at?.step === 'held' || at?.step === 'bet' || (can && e.d.floor.length > 0), head = times ? 'It stopped again.' : e.ended ? 'It stopped there.' : held ? 'The answer didn’t arrive.' : at && at.step !== 'open' ? 'The line went dead.' : 'This one won’t start.';
   title(head.replace(/\.$/, ''));
   put(h('div', { class: 'plain', role: 'alert' }, at ? bar() : h('div', {}), h('div', {}, heading({ class: 'big' }, head),
-    h('p', {}, e.plain || (lib ? 'The argument couldn’t be loaded. Your place is saved.' : 'The arguments couldn’t be loaded. Check that Last Word is still running, then try again.')),
+    h('p', {}, e.plain || (lib ? 'The argument couldn’t be loaded. Your place is saved. Check that Last Word is still running, then try again.' : 'The arguments couldn’t be loaded. Check that Last Word is still running, then try again.')),
     can && h('p', {}, `What was said is kept. ${ahead(e.d)}${times ? ' Your place is saved, so you can also come back later.' : ''}`),
     e.note && h('p', { style: 'font-weight:600' }, e.note),
     h('div', { class: 'after' }, !e.ended && h('button', { class: 'btn', onclick: again }, 'Try again'),
