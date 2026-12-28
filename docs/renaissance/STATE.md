@@ -1,6 +1,6 @@
 # STATE - recovery checkpoint
 
-**Loop 3 of 5 (hard maximum, project-wide).** Never reset by compaction, restarts, model or worktree changes. UI hill climbing happens inside these five loops.
+**Loop 4 of 5 (hard maximum, project-wide).** Never reset by compaction, restarts, model or worktree changes. UI hill climbing happens inside these five loops.
 
 - Branch `renaissance/product-experiment` (from `main` 9b2a771), main checkout. No pushes, no merge to `main`, no paid application calls (`run`, `live`, `resume`, `rejudge`, `smoke`) without the owner's approval.
 - Scratch root `$S`: /private/tmp/claude-501/-Users-paulbaur-projects-agentic-debate-v2/844d6e01-2000-48f9-89e3-ddca686e5447/scratchpad
@@ -30,12 +30,14 @@ Defect batch 1 merged (665 tests). Working copy of the page: `$S/proto/index.htm
 Application: engine `last_word_v1`, `debate play` / `record`, page `src/server/play.html`, nine recorded dilemmas (41 timelines). Median 7.70 (scorecard). Codex review: 12 findings, all fixed. Suite 945 passed at 8b376a3, tsc clean.
 Live path played in a browser with glm-5.4: own topic, own case, verdict, no errors. Judge fairness: EVALUATION.md.
 
-## Loop 3: running
-Objective: make the second half as good as the first, and give a reason to come back.
-1. The room changes shape between beats; the rule is marked when it is spoken; one move for the visitor before the last words.
-2. Form: how often each thinker has stood by a rule, on the bet screen; the visitor's own record.
-3. A poster of the evening (PNG) to keep.
-4. First screen: the other dilemmas in sight, no model name. End: several next dilemmas.
-5. Pace that can be slower and stays so.
-6. Content: less repetition, then record again if it is better.
-Then: council of three (Claude, GLM, GPT) in fresh threads, pairs, scorecard, report.
+## Loop 3: closed (tag `renaissance-loop-3`)
+Second half, form, poster, dilemma wall, pace, content, nine dilemmas (41 timelines). Median 7.79 (GPT 7.79, Claude 7.48, GLM 8.14) for version bf86e17, before the fixes. All three prefer it to loop 2.
+Suite 945 passed at b85e6b1, tsc clean, schema unchanged, page checks passed.
+
+## Loop 4: running
+Objective: fewer and clearer steps, no visible rough edges, and proof that it holds when things go wrong.
+1. Simplify: count the rituals, drop or fold the ones that add least; one vocabulary for bet and outcome; shorter verdict on a phone.
+2. Polish: the defects GLM found at the close of loop 3 (scorecard, loop 3 table).
+3. Scenarios still missing: a failed or interrupted debate, a returning visitor, a live debate in the browser with the current prompts.
+4. Independent adversarial and regression testing by fresh threads.
+Then: council of two (Claude, GLM) in fresh threads, pairs, scorecard, report. No `curl` or `wget` in any command (project deny rule); say so in every brief.

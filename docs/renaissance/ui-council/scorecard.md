@@ -13,7 +13,7 @@ Weighted overall computed by the Director from the category scores and the weigh
 | Loop 2 application | glm-5.4 (zai) | yes | 7.79 | Played four debates, also at 200% zoom |
 | Loop 3 application | claude-opus-5-6 (claudeAgent) | yes | 7.48 | Two debates to the end, two in part; keyboard, touch, 320 px, sideways |
 | Loop 3 application | gpt-6.3-astra (codex) | yes | 7.79 | Three debates to the end, mouse and keyboard |
-| Loop 3 application | glm-5.4 (zai) | GLM_PENDING |
+| Loop 3 application | glm-5.4 (zai) | yes | 8.14 | Four debates to the end at 12x speed; mouse, keyboard, touch, 320 to 1920 px |
 
 Baseline median: 3.46.
 
@@ -103,7 +103,8 @@ Twelve findings, all reproduced by the reviewer: five high, five medium, two low
 
 ## Loop 3: a second half, stakes and a keepsake (reviewed at bf86e17)
 
-GLM_MEDIAN Reviewers did not see earlier scores. The first Claude reviewer could not start the app: this project
+Median 7.79: up 0.09 on loop 2 and 4.33 on the baseline. The three scores span 0.66, so a change this small says
+nothing by itself. Reviewers did not see earlier scores. The first Claude reviewer could not start the app: this project
 refuses any command that contains `curl`, and the server start was in the same command. Its findings are kept, its
 score (7.60) is not counted, and a fresh thread repeated the review with a server that says when it is ready.
 
@@ -114,7 +115,7 @@ score (7.60) is not counted, and a fresh thread repeated the review with a serve
 | First screen against The Pudding | The Pudding, slight | The Pudding, slight ("understand" went to ours) | The Pudding, slight ("understand" went to ours) |
 
 Reading: for the first time every judge would rather use the new version than the one before. The scores do not show it:
-the new parts brought new defects, and polish is the lowest score of both reviewers (6.2 and 6.8). The fixes below came
+the new parts brought new defects, and polish is among the lowest scores of all three reviewers (6.2, 6.8 and 7). The fixes below came
 after the scores, so what they are worth is for loop 4 to say.
 
 | Finding | Raised by | Class | Decision |
@@ -134,6 +135,13 @@ after the scores, so what they are worth is for loop 4 to say.
 | Too many small rituals: side, rule, case, bet, ruling, halfway, five words, vote | both Claude reviews | open | Loop 4: see what can go |
 | Model name means nothing to the audience | Claude, a pair judge | kept on purpose | It stays at the foot, now "written by an AI (GLM-5.4)": honesty about the source |
 | Earlier sentences vanish, lower half of the room is empty | Claude | taste | Kept: one line has the floor. "Whole turns" is one press away |
+| The narrowed rule wraps again while its walls come in, and pushes the page 121 px | GLM | defect | Loop 4 |
+| The longest ruling does not fit the window at 1440x900 and 390x844 | GLM | defect | Loop 4 |
+| The "Or:" strip of dilemmas scrolls sideways with no sign of it | GLM | defect | Loop 4 |
+| Bet says "Give ground", the outcome says "narrows it" or "takes it back" | GLM, Claude | consensus | Loop 4: one vocabulary |
+| Nothing says that the speech starts by itself | GLM | accepted | Loop 4 |
+| Tab title and heading differ at the halfway vote; the turn total changes after a question | GLM | defect, small | Loop 4 |
+| One laptop picture in the packet showed the wrong page | GLM | fault in our packet, not the app | Corrected for the second Claude review only; GLM and GPT also used the live app |
 | Aphorisms | all | open, content | Prompt limits them; see EVALUATION.md |
 
 Preserve: a typeface per thinker, yellow as the visitor, the split room, "That landed" coming back at the vote, five
