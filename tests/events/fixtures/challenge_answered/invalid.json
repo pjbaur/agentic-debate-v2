@@ -1,0 +1,49 @@
+[
+  {},
+  {
+    "role_key": "debater_b",
+    "stance": "STAND",
+    "text": "I would stop him at the bank.",
+    "usage": {
+      "input_tokens": 9,
+      "output_tokens": 4,
+      "cost": null
+    }
+  },
+  {
+    "role_key": "debater_b",
+    "stance": "dodge",
+    "text": "I would stop him at the bank.",
+    "usage": {
+      "input_tokens": 9,
+      "output_tokens": 4,
+      "cost": null
+    }
+  },
+  {
+    "role_key": "debater_b",
+    "stance": "narrow",
+    "text": "",
+    "usage": {
+      "input_tokens": 9,
+      "output_tokens": 4,
+      "cost": null
+    }
+  },
+  {
+    "role_key": "debater_b",
+    "stance": "narrow",
+    "text": "I would stop him at the bank."
+  },
+  {
+    "role_key": "debater_b",
+    "stance": "narrow",
+    "text": "I would stop him at the bank.",
+    "usage": {
+      "input_tokens": 9,
+      "output_tokens": 4,
+      "cost": null
+    },
+    "extra": 1
+  }
+]

@@ -1,0 +1,122 @@
+[
+  {},
+  {
+    "options": []
+  },
+  {
+    "options": [
+      {
+        "role_key": "debater_a",
+        "turn_seq": 3,
+        "quote": "Never praise what is not good.",
+        "cases": [
+          "She is dying and asks. Do you say it?",
+          "He sings it at your wedding. Do you frown?"
+        ]
+      },
+      {
+        "role_key": "debater_a",
+        "turn_seq": 3,
+        "quote": "Never praise what is not good.",
+        "cases": [
+          "She is dying and asks. Do you say it?",
+          "He sings it at your wedding. Do you frown?"
+        ]
+      },
+      {
+        "role_key": "debater_a",
+        "turn_seq": 3,
+        "quote": "Never praise what is not good.",
+        "cases": [
+          "She is dying and asks. Do you say it?",
+          "He sings it at your wedding. Do you frown?"
+        ]
+      }
+    ],
+    "usage": {
+      "input_tokens": 9,
+      "output_tokens": 4,
+      "cost": null
+    }
+  },
+  {
+    "options": [
+      {
+        "role_key": "debater_a",
+        "turn_seq": 3,
+        "quote": "Never praise what is not good.",
+        "cases": [
+          "only one"
+        ]
+      }
+    ],
+    "usage": {
+      "input_tokens": 9,
+      "output_tokens": 4,
+      "cost": null
+    }
+  },
+  {
+    "options": [
+      {
+        "role_key": "debater_a",
+        "turn_seq": 3,
+        "quote": "Never praise what is not good.",
+        "cases": [
+          "ok",
+          "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        ]
+      }
+    ],
+    "usage": {
+      "input_tokens": 9,
+      "output_tokens": 4,
+      "cost": null
+    }
+  },
+  {
+    "options": [
+      {
+        "role_key": "debater_a",
+        "turn_seq": 3,
+        "quote": "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq",
+        "cases": [
+          "She is dying and asks. Do you say it?",
+          "He sings it at your wedding. Do you frown?"
+        ]
+      }
+    ],
+    "usage": {
+      "input_tokens": 9,
+      "output_tokens": 4,
+      "cost": null
+    }
+  },
+  {
+    "options": [
+      {
+        "role_key": "judge",
+        "turn_seq": 3,
+        "quote": "Never praise what is not good.",
+        "cases": [
+          "She is dying and asks. Do you say it?",
+          "He sings it at your wedding. Do you frown?"
+        ]
+      }
+    ],
+    "usage": {
+      "input_tokens": 9,
+      "output_tokens": 4,
+      "cost": null
+    }
+  },
+  {
+    "options": [],
+    "usage": {
+      "input_tokens": 9,
+      "output_tokens": 4,
+      "cost": null
+    },
+    "extra": 1
+  }
+]

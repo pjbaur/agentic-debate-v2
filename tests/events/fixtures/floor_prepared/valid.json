@@ -1,0 +1,37 @@
+[
+  {
+    "options": [
+      {
+        "role_key": "debater_a",
+        "turn_seq": 3,
+        "quote": "Never praise what is not good.",
+        "cases": [
+          "She is dying and asks. Do you say it?",
+          "He sings it at your wedding. Do you frown?"
+        ]
+      },
+      {
+        "role_key": "debater_b",
+        "turn_seq": 4,
+        "quote": "Never praise what is not good.",
+        "cases": [
+          "She is dying and asks. Do you say it?",
+          "He sings it at your wedding. Do you frown?"
+        ]
+      }
+    ],
+    "usage": {
+      "input_tokens": 9,
+      "output_tokens": 4,
+      "cost": null
+    }
+  },
+  {
+    "options": [],
+    "usage": {
+      "input_tokens": 9,
+      "output_tokens": 4,
+      "cost": null
+    }
+  }
+]

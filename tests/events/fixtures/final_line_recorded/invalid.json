@@ -1,0 +1,35 @@
+[
+  {},
+  {
+    "role_key": "debater_a",
+    "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "usage": {
+      "input_tokens": 9,
+      "output_tokens": 4,
+      "cost": null
+    }
+  },
+  {
+    "role_key": "judge",
+    "text": "You yawned. He resigned anyway.",
+    "usage": {
+      "input_tokens": 9,
+      "output_tokens": 4,
+      "cost": null
+    }
+  },
+  {
+    "role_key": "debater_a",
+    "text": "You yawned. He resigned anyway."
+  },
+  {
+    "role_key": "debater_a",
+    "text": "You yawned. He resigned anyway.",
+    "usage": {
+      "input_tokens": 9,
+      "output_tokens": 4,
+      "cost": null
+    },
+    "extra": 1
+  }
+]

@@ -1,0 +1,40 @@
+[
+  {},
+  {
+    "role_key": "debater_b",
+    "turn_seq": 4,
+    "quote": "Never kill a hope.",
+    "text": ""
+  },
+  {
+    "role_key": "debater_b",
+    "turn_seq": 4,
+    "quote": "Never kill a hope.",
+    "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  },
+  {
+    "role_key": "debater_b",
+    "turn_seq": 4,
+    "quote": "",
+    "text": "He is selling his house to print it. Do you stay quiet?"
+  },
+  {
+    "role_key": "debater_b",
+    "turn_seq": 0,
+    "quote": "Never kill a hope.",
+    "text": "He is selling his house to print it. Do you stay quiet?"
+  },
+  {
+    "role_key": "moderator",
+    "turn_seq": 4,
+    "quote": "Never kill a hope.",
+    "text": "He is selling his house to print it. Do you stay quiet?"
+  },
+  {
+    "role_key": "debater_b",
+    "turn_seq": 4,
+    "quote": "Never kill a hope.",
+    "text": "He is selling his house to print it. Do you stay quiet?",
+    "extra": 1
+  }
+]

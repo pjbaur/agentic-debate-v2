@@ -1,14 +1,20 @@
 import { Type, type TSchema } from '@sinclair/typebox';
 import type { EventType } from '../enums.js';
 import {
+  ChallengeTextSchema,
   ConfigSnapshotSchema,
   DebaterRoleKeySchema,
+  EPILOGUE_TEXT_MAX,
+  FINAL_LINE_MAX,
+  FormatSnapshotSchema,
   JudgeErrorKindSchema,
   PersonaSnapshotSchema,
+  QuoteSchema,
   RejectionReasonCodeSchema,
   RejudgeableStateSchema,
   ReopenableStateSchema,
   RfdSchema,
+  StanceSchema,
   UsageSchema,
 } from './common.js';
 
@@ -107,6 +113,9 @@ export const DebateStartedSchema = Type.Object(
      *  `persona_memory_enabled`; `null` when off (byte-identical default). See
      *  `PersonaMemorySchema`. */
     persona_memory: PersonaMemorySchema,
+    /** Present only for a formatted debate; the key is omitted otherwise, so a
+     *  classic debate's payload is byte-identical to before the format existed. */
+    format: Type.Optional(FormatSnapshotSchema),
   },
   closed,
 );
@@ -229,8 +238,70 @@ export const JudgeResultFailedSchema = Type.Object(
   closed,
 );
 
+const nullable = <T extends TSchema>(schema: T) => Type.Union([schema, Type.Null()]);
+const EpilogueText = Type.String({ minLength: 1, maxLength: EPILOGUE_TEXT_MAX });
+const TurnSeq = Type.Integer({ minimum: 1 });
+
+/** The judge's words beside the scores (`last_word_v1` only). Any part that was
+ *  missing, too long or not a verbatim quote is null. `named_winner` breaks a tie
+ *  and nothing else: unequal sums decide on their own. */
+const EpilogueSchema = Type.Object(
+  {
+    crux: nullable(EpilogueText),
+    turning_point: nullable(Type.Object({ turn_seq: TurnSeq, quote: QuoteSchema, effect: EpilogueText }, closed)),
+    best_line: nullable(Type.Object({ turn_seq: TurnSeq, quote: QuoteSchema }, closed)),
+    to_the_loser: nullable(EpilogueText),
+    named_winner: nullable(DebaterRoleKeySchema),
+  },
+  closed,
+);
+
 export const FinalResultRecordedSchema = Type.Object(
-  { rfd: RfdSchema, attempt: AttemptField },
+  { rfd: RfdSchema, epilogue: Type.Optional(EpilogueSchema), attempt: AttemptField },
+  closed,
+);
+
+/** Two awkward cases for one sentence of each speaker. A confused reply leaves
+ *  `options` empty; the event still marks the floor as reached. */
+export const FloorPreparedSchema = Type.Object(
+  {
+    options: Type.Array(
+      Type.Object(
+        {
+          role_key: DebaterRoleKeySchema,
+          turn_seq: TurnSeq,
+          quote: QuoteSchema,
+          cases: Type.Tuple([ChallengeTextSchema, ChallengeTextSchema]),
+        },
+        closed,
+      ),
+      { maxItems: 2 },
+    ),
+    usage: UsageSchema,
+  },
+  closed,
+);
+
+/** Everything before this event was copied from `parent_id`, up to `parent_seq`. */
+export const DebateForkedSchema = Type.Object(
+  { parent_id: Type.String({ minLength: 1 }), parent_seq: TurnSeq },
+  closed,
+);
+
+/** `turn_seq` is a sequence number in THIS stream, not the parent's. */
+export const ChallengeRaisedSchema = Type.Object(
+  { role_key: DebaterRoleKeySchema, turn_seq: TurnSeq, quote: QuoteSchema, text: ChallengeTextSchema },
+  closed,
+);
+
+export const ChallengeAnsweredSchema = Type.Object(
+  { role_key: DebaterRoleKeySchema, stance: StanceSchema, text: Type.String({ minLength: 1 }), usage: UsageSchema },
+  closed,
+);
+
+/** A sealed last line. Empty when the speaker never produced one: it cannot stop a debate. */
+export const FinalLineRecordedSchema = Type.Object(
+  { role_key: DebaterRoleKeySchema, text: Type.String({ maxLength: FINAL_LINE_MAX }), usage: UsageSchema },
   closed,
 );
 
@@ -321,4 +392,9 @@ export const EVENT_PAYLOAD_SCHEMAS: Record<EventType, TSchema> = {
   debate_aborted: DebateAbortedSchema,
   debate_resumed: DebateResumedSchema,
   debate_rejudged: DebateRejudgedSchema,
+  floor_prepared: FloorPreparedSchema,
+  debate_forked: DebateForkedSchema,
+  challenge_raised: ChallengeRaisedSchema,
+  challenge_answered: ChallengeAnsweredSchema,
+  final_line_recorded: FinalLineRecordedSchema,
 };

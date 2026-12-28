@@ -7,6 +7,7 @@ import {
   REJECTION_REASON_CODES,
   REOPENABLE_STATES,
   ROLE_KEYS,
+  STANCES,
   TERMINAL_STATES,
 } from '../enums.js';
 
@@ -32,6 +33,7 @@ export const DebateStateSchema = literalUnion(DEBATE_STATES);
 export const RoleKeySchema = literalUnion(ROLE_KEYS);
 export const DebaterRoleKeySchema = literalUnion(DEBATER_ROLE_KEYS);
 export const RejectionReasonCodeSchema = literalUnion(REJECTION_REASON_CODES);
+export const StanceSchema = literalUnion(STANCES);
 export const JudgeErrorKindSchema = literalUnion(JUDGE_ERROR_KINDS);
 export const ReopenableStateSchema = literalUnion(REOPENABLE_STATES);
 /**
@@ -132,6 +134,40 @@ export const ConfigSnapshotSchema = Type.Object(
         judge: Type.String({ minLength: 1 }),
         moderator: Type.String({ minLength: 1 }),
       },
+      { additionalProperties: false },
+    ),
+  },
+  { additionalProperties: false },
+);
+
+/** Length caps for `last_word_v1` text that comes from a model reply or a visitor. */
+export const QUOTE_MAX = 300;
+export const CHALLENGE_TEXT_MAX = 200;
+export const FINAL_LINE_MAX = 200;
+export const EPILOGUE_TEXT_MAX = 600;
+
+/** A verbatim piece of an accepted turn; the engine checks the "verbatim" part. */
+export const QuoteSchema = Type.String({ minLength: 1, maxLength: QUOTE_MAX });
+export const ChallengeTextSchema = Type.String({ minLength: 1, maxLength: CHALLENGE_TEXT_MAX });
+
+const SideSchema = Type.Object(
+  {
+    /** The short line a viewer reads ("Tell them."). */
+    label: Type.String({ minLength: 1, maxLength: 80 }),
+    /** The instruction the debater gets ("Argue FOR telling them ..."). */
+    stance: Type.String({ minLength: 1, maxLength: 400 }),
+  },
+  { additionalProperties: false },
+);
+
+/** `debate_started.format`: everything the format needs that is not a constant of
+ *  its version. `cards` are the short persona bodies, snapshotted like `genre_hints`. */
+export const FormatSnapshotSchema = Type.Object(
+  {
+    id: Type.Literal('last_word_v1'),
+    sides: Type.Object({ debater_a: SideSchema, debater_b: SideSchema }, { additionalProperties: false }),
+    cards: Type.Object(
+      { debater_a: Type.String({ minLength: 1 }), debater_b: Type.String({ minLength: 1 }) },
       { additionalProperties: false },
     ),
   },

@@ -37,10 +37,18 @@ export const EVENT_TYPES = [
   // Distinct from `debate_resumed` (crash recovery, failed|aborted only): a
   // successfully-adjudicated debate is never re-judged.
   'debate_rejudged',
+  // `last_word_v1` format events, all running→running. `floor_prepared` is viewer
+  // material only; `debate_forked` marks a stream copied from a parent's prefix;
+  // `challenge_raised` is the one event an audience member authors.
+  'floor_prepared',
+  'debate_forked',
+  'challenge_raised',
+  'challenge_answered',
+  'final_line_recorded',
 ] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 
-export const ACTOR_TYPES = ['engine', 'debater', 'judge'] as const;
+export const ACTOR_TYPES = ['engine', 'debater', 'judge', 'audience'] as const;
 export type ActorType = (typeof ACTOR_TYPES)[number];
 
 export const DEBATE_STATES = [
@@ -56,6 +64,9 @@ export const REJECTION_REASON_CODES = [
   'empty_output',
   'length_exceeded',
   'timeout',
+  // Only a challenge answer (`last_word_v1`) can earn this: its marker line was
+  // missing, so the engine cannot say which stance was taken. Payload-only.
+  'unparseable_stance',
 ] as const;
 export type RejectionReasonCode = (typeof REJECTION_REASON_CODES)[number];
 
@@ -82,3 +93,7 @@ export type ReopenableState = (typeof REOPENABLE_STATES)[number];
 // Payload-only: this set feeds no SQL CHECK constraint.
 export const JUDGE_ERROR_KINDS = ['parse_error', 'validation_error', 'timeout'] as const;
 export type JudgeErrorKind = (typeof JUDGE_ERROR_KINDS)[number];
+
+/** What a challenged speaker does with their own sentence (`last_word_v1`). Payload-only. */
+export const STANCES = ['stand', 'narrow', 'withdraw'] as const;
+export type Stance = (typeof STANCES)[number];

@@ -79,7 +79,9 @@ export class SqliteStore {
         this.inTransaction = false;
       }
     });
-    return runner(fn);
+    // IMMEDIATE takes the write lock before the first read, so a second process
+    // waits its turn instead of reading a stream that is about to move.
+    return runner.immediate(fn);
   }
 
   private assertInTransaction(): void {
