@@ -69,4 +69,5 @@ interface PublicDebate {
 interface LibraryItem { id: string; motion: string; recorded: boolean; status: PublicDebate['status']; createdAt: string;
   cast: PublicDebate['cast']; timelines: { id: string; challenge: PublicDebate['challenge'] }[] }   // first = no interruption
 ```
-Winner: higher KPI sum; on a tie the judge's named winner; otherwise null.
+Winner: higher KPI sum; on a tie the judge's named winner; otherwise null. A judge whose named winner contradicts its own scores (seen in loop 1) is asked once more with the
+contradiction stated; if it repeats, the scores decide and `to_the_loser` is dropped, because it would be addressed to the winner.
