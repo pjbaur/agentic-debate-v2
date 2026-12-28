@@ -19,13 +19,11 @@ See PRODUCT.md and DECISIONS.md. Name: Last Word. Flagship: Hold Them to It.
 ## Loop 1 status
 Done: research and challenge round, relay experiment (EVALUATION.md), contract (CONTRACT.md), defect batch 1 merged (27f6edc, 665 tests),
 all three baseline reviews (ui-council/scorecard.md; verbatim text in `$S/council/saved/`).
-Open: Director's inspection of the prototype.
-Prototype: delivered by thread B at `$S/proto/index.html`, not yet inspected by the Director or the council. B reports the full journey, keyboard-only
-run, reload and failure screens working; "takes it back" tested only with altered data, one challengeable speaker, no screen reader or phone.
-BLOCKED: the owner's permission prompt declined the Director's command that read `index.html` and requested http://127.0.0.1:8790/. Asked the owner; do not
-reach either by another route until answered.
-Then: capture three viewports, fresh anonymous packet (pin Node 22 path in its start script; ask reviewers to save the review to a file),
-blind Claude + GLM review with A/B against baseline on the same `slice` debate, synthesis, loop report.
+Prototype: `$S/proto/index.html` (run `node serve.mjs 8790` from that folder). Owner approved inspection. Director read the source, captured 36 screens
+(`$S/council/loop1/`), and a scripted click-through passes from start to verdict with no sideways overflow at three sizes.
+Running: blind loop 1 reviews, threads "Design review m3 (r1)" (Claude Opus 5.6) and "Design review q8 (r2)" (GLM-5.4). Packets under `$S/pk/`.
+DIRECTOR ONLY key: m3-r1 pair A=new, B=original; pair2 C=The Pudding, D=new. q8-r2 pair A=original, B=new; pair2 C=new, D=The Pudding.
+Then: synthesis, loop 1 report.
 
 ## Loop 2 plan
 Order: migration and new events, then format/fork/floor/answer/final lines/epilogue in the engine, then server and library, then UI. See CONTRACT.md.
