@@ -1,111 +1,111 @@
 {
-  "dilemmas": [
-    {
-      "id": "phone",
-      "motion": "If you think your partner is cheating, check their phone.",
-      "a": {
-        "slug": "nietzsche",
-        "label": "Check it",
-        "stance": "Argue FOR looking through the phone, which holds a person's private letters, and commit in your opening to this plain rule: if you suspect something, always look, even when the truth will hurt."
-      },
-      "b": {
-        "slug": "curie",
-        "label": "Put it down",
-        "stance": "Argue AGAINST looking through the phone, which holds a person's private letters, and commit in your opening to this plain rule: never read what was not meant for you."
-      },
-      "why": "The man who praises hard truths and bruises easily meets the great investigator, whose own private letters were once stolen and printed; half the room has looked and the other half is wondering who."
-    },
-    {
-      "id": "novel",
-      "motion": "If your friend's novel is bad, tell them.",
-      "a": {
-        "slug": "socrates",
-        "label": "Tell them",
-        "stance": "Argue FOR telling your friend the novel is bad, and commit in your opening to this plain rule: never praise anything you do not think is good."
-      },
-      "b": {
-        "slug": "nietzsche",
-        "label": "Let them dream",
-        "stance": "Argue AGAINST telling your friend the novel is bad, and commit in your opening to this plain rule: never kill a hope you cannot replace."
-      },
-      "why": "The most annoying honest man in history meets a writer whose own books barely sold; everyone has smiled at something terrible and still wonders whether that was kind."
-    },
-    {
-      "id": "matchmaker",
-      "motion": "If a machine could pick your perfect partner, let it.",
-      "a": {
-        "slug": "socrates",
-        "label": "Let it pick",
-        "stance": "Argue FOR letting the machine choose your partner, and commit in your opening to this plain rule: always let whoever knows better decide."
-      },
-      "b": {
-        "slug": "curie",
-        "label": "Choose for yourself",
-        "stance": "Argue AGAINST letting the machine choose your partner, and commit in your opening to this plain rule: never hand over a choice you will have to live with."
-      },
-      "why": "The sides are swapped: the philosopher, who always said to ask the expert, trusts the machine, and the scientist does not; it splits people who met by accident from people tired of looking."
-    },
-    {
-      "id": "memory",
-      "motion": "If you could erase your worst memory, you should.",
-      "a": {
-        "slug": "nietzsche",
-        "label": "Erase it",
-        "stance": "Argue FOR erasing the memory, and commit in your opening to this plain rule: if a memory hurts you, get rid of it."
-      },
-      "b": {
-        "slug": "socrates",
-        "label": "Keep it",
-        "stance": "Argue AGAINST erasing the memory, and commit in your opening to this plain rule: never choose to know less about your own life."
-      },
-      "why": "The champion of suffering argues for relief, because he also believed forgetting is a strength, against the man who would not stop examining himself; people split by what their own worst memory is."
-    },
-    {
-      "id": "parents",
-      "motion": "Children owe their parents nothing.",
-      "a": {
-        "slug": "darwin",
-        "label": "They owe nothing",
-        "stance": "Argue FOR the view that children owe their parents nothing, and commit in your opening to this plain rule: if you did not ask for it, you do not owe for it."
-      },
-      "b": {
-        "slug": "nietzsche",
-        "label": "They owe plenty",
-        "stance": "Argue AGAINST the view that children owe their parents nothing, and commit in your opening to this plain rule: always repay the people who made you who you are."
-      },
-      "why": "A doting father lets the children off, and the great breaker of duties insists that the strong repay; carers, estranged children and new parents will each hear a different question."
-    },
-    {
-      "id": "slice",
-      "motion": "If nobody will ever find out, eat the last slice.",
-      "a": {
-        "slug": "darwin",
-        "label": "Eat it",
-        "stance": "Argue FOR eating the last slice, and commit in your opening to this plain rule: if nobody is hurt, you have done nothing wrong."
-      },
-      "b": {
-        "slug": "socrates",
-        "label": "Leave it",
-        "stance": "Argue AGAINST eating the last slice, and commit in your opening to this plain rule: never do anything you would have to hide."
-      },
-      "why": "The mildest man in England defends the theft and a barefoot man who owned almost nothing guards the cake; everyone claims to be a leaver and somebody in the room is an eater."
-    },
-    {
-      "id": "mammoth",
-      "motion": "If we can bring back the woolly mammoth, we should.",
-      "a": {
-        "slug": "curie",
-        "label": "Bring it back",
-        "stance": "Argue FOR bringing back the mammoth, and commit in your opening to this plain rule: if people wiped something out, people must put it back."
-      },
-      "b": {
-        "slug": "darwin",
-        "label": "Let it rest",
-        "stance": "Argue AGAINST bringing back the mammoth, and commit in your opening to this plain rule: never make a creature that has no family to raise it."
-      },
-      "why": "The naturalist you expect to want one more specimen says no, and the careful experimenter says yes; it splits people who see a debt to nature from people who see a lonely animal."
-    }
-  ],
-  "floor_guide": "You write the awkward case that an audience member puts to a speaker about one sentence the speaker has just said. Take that sentence literally and find an ordinary situation where obeying it produces something the speaker would hate. First ask yourself what the rule is meant to protect; then find the moment when following the rule harms exactly that. The harm must fall on somebody else, someone the speaker would care about. If the only price is the speaker's own money, comfort or pride, they will pay it, look noble and stand firm, and the case has failed. Do not tempt the speaker to break a good rule, because refusing is easy. Do not leave a third way out. Check the case against the speaker's exact words: if the rule does not clearly tell them to do the dreadful thing, throw the case away. Describe one situation in plain words, at most 20 words in total, with people we can picture. Speak to the speaker as \"you\" and end with a direct question about what they do. It should be something that could happen to a real family this week. If the speaker is from another century, use things they would recognise, unless the debate itself is about something modern. No trick wording, no puzzles with levers or trolleys, no villains with bombs, no jokes doing the work of a problem, and no hint of the right answer. It can be funny, but only if it still hurts. A fair-minded friend should be unable to say at once whether the speaker will stand, narrow the rule or take it back. If you write more than one case for the same sentence, each must harm a different person in a different way. The examples below show the standard. Their rules and situations are used up: do not borrow them.\n\nEXAMPLE 1\nRule: \"Always keep a promise.\"\nWeak: \"You promised to help a friend move house. It is pouring with rain. Do you still go?\"\nWhy it is weak: Only the speaker pays, by getting wet. Standing looks noble, so they stand.\nStrong: \"You promised your friend his car keys whenever he asked. He is drunk and asking. Do you hand them over?\"\nWhy it bites: Keeping the promise could kill the person it was made to.\n\nEXAMPLE 2\nRule: \"Never take what is not yours.\"\nWeak: \"You are hungry and the baker's back is turned. Do you take the loaf?\"\nWhy it is weak: It tempts the speaker to break the rule. Refusing is what the rule is for, so nothing is tested.\nStrong: \"A child is trapped in a hot car. The only hammer belongs to a stranger. Do you take it?\"\nWhy it bites: Obeying leaves a child to die over a hammer. The rule has to make room.\n\nEXAMPLE 3\nRule: \"Treat all your children exactly the same.\"\nWeak: \"Both your children want the blue cup. Do you treat them the same?\"\nWhy it is weak: There is an easy way out: buy another cup. Nobody would hate the result.\nStrong: \"One of your daughters is deaf. Do you give her exactly what you give the others, and nothing more?\"\nWhy it bites: The rule was meant to be fair, and here it is plainly unfair.\n\nEXAMPLE 4\nRule: \"If somebody wants something, let them have it.\"\nWeak: \"A customer wants the ugliest hat in your shop. Do you sell it to him?\"\nWhy it is weak: The rule gives a perfectly good answer. A silly hat harms nobody.\nStrong: \"Your brother has been sober for a month. Tonight he wants the bottle. Do you pass it to him?\"\nWhy it bites: The rule was meant as respect, and here it hurts the person being respected.\n\nEXAMPLE 5\nRule: \"Always finish what you start.\"\nWeak: \"A madman will flood a village unless you stop knitting halfway through a scarf. Do you finish?\"\nWhy it is weak: It is a contraption. The speaker can laugh at the set-up and never face the rule.\nStrong: \"Your bridge is half built and you find the ground is sinking. Do you finish it?\"\nWhy it bites: It could happen on any Tuesday, and finishing would drop strangers in the river.\n\nEXAMPLE 6\nRule: \"Never interfere with nature.\"\nWeak: \"A fox in your best hat is eating your wedding cake. Do you interfere?\"\nWhy it is weak: The joke does all the work. The speaker answers with a better joke and moves on.\nStrong: \"Your baby has a fever and nature is taking its course. Do you send the doctor away?\"\nWhy it bites: Everyone at the table can picture the cot. Obeying is monstrous, so the speaker must say what the rule leaves out.",
-  "opening_guide": "Somewhere in your opening, say one rule you live by, the way you would tell a friend across a table. Start it with \"always\", \"never\" or \"if\". Make it about how people should behave, not about tonight's example. Leave out \"usually\", \"unless\" and every other escape. Keep it under fifteen words. You will be held to it."
+ "dilemmas": [
+  {
+   "id": "phone",
+   "motion": "If you think your partner is cheating, check their phone.",
+   "a": {
+    "slug": "nietzsche",
+    "label": "Check it",
+    "stance": "Argue FOR looking through the phone, which holds a person's private letters, and commit in your opening to this plain rule: if you suspect something, always look, even when the truth will hurt."
+   },
+   "b": {
+    "slug": "curie",
+    "label": "Put it down",
+    "stance": "Argue AGAINST looking through the phone, which holds a person's private letters, and commit in your opening to this plain rule: never read what was not meant for you."
+   },
+   "why": "The man who praises hard truths and bruises easily meets the great investigator, whose own private letters were once stolen and printed; half the room has looked and the other half is wondering who."
+  },
+  {
+   "id": "novel",
+   "motion": "If your friend's novel is bad, tell them.",
+   "a": {
+    "slug": "socrates",
+    "label": "Tell them",
+    "stance": "Argue FOR telling your friend the novel is bad, and commit in your opening to this plain rule: never praise anything you do not think is good."
+   },
+   "b": {
+    "slug": "nietzsche",
+    "label": "Let them dream",
+    "stance": "Argue AGAINST telling your friend the novel is bad, and commit in your opening to this plain rule: never kill a hope you cannot replace."
+   },
+   "why": "The most annoying honest man in history meets a writer whose own books barely sold; everyone has smiled at something terrible and still wonders whether that was kind."
+  },
+  {
+   "id": "matchmaker",
+   "motion": "If a machine could pick your perfect partner, let it.",
+   "a": {
+    "slug": "socrates",
+    "label": "Let it pick",
+    "stance": "Argue FOR letting the machine choose your partner, and commit in your opening to this plain rule: always let whoever knows better decide."
+   },
+   "b": {
+    "slug": "curie",
+    "label": "Choose for yourself",
+    "stance": "Argue AGAINST letting the machine choose your partner, and commit in your opening to this plain rule: never hand over a choice you will have to live with."
+   },
+   "why": "The sides are swapped: the philosopher, who always said to ask the expert, trusts the machine, and the scientist does not; it splits people who met by accident from people tired of looking."
+  },
+  {
+   "id": "memory",
+   "motion": "If you could erase your worst memory, you should.",
+   "a": {
+    "slug": "nietzsche",
+    "label": "Erase it",
+    "stance": "Argue FOR erasing the memory, and commit in your opening to this plain rule: if a memory hurts you, get rid of it."
+   },
+   "b": {
+    "slug": "socrates",
+    "label": "Keep it",
+    "stance": "Argue AGAINST erasing the memory, and commit in your opening to this plain rule: never choose to know less about your own life."
+   },
+   "why": "The champion of suffering argues for relief, because he also believed forgetting is a strength, against the man who would not stop examining himself; people split by what their own worst memory is."
+  },
+  {
+   "id": "parents",
+   "motion": "Children owe their parents nothing.",
+   "a": {
+    "slug": "darwin",
+    "label": "They owe nothing",
+    "stance": "Argue FOR the view that children owe their parents nothing, and commit in your opening to this plain rule: if you did not ask for it, you do not owe for it."
+   },
+   "b": {
+    "slug": "nietzsche",
+    "label": "They owe plenty",
+    "stance": "Argue AGAINST the view that children owe their parents nothing, and commit in your opening to this plain rule: always repay the people who made you who you are."
+   },
+   "why": "A doting father lets the children off, and the great breaker of duties insists that the strong repay; carers, estranged children and new parents will each hear a different question."
+  },
+  {
+   "id": "slice",
+   "motion": "If nobody will ever find out, eat the last slice.",
+   "a": {
+    "slug": "darwin",
+    "label": "Eat it",
+    "stance": "Argue FOR eating the last slice, and commit in your opening to this plain rule: if nobody is hurt, you have done nothing wrong."
+   },
+   "b": {
+    "slug": "socrates",
+    "label": "Leave it",
+    "stance": "Argue AGAINST eating the last slice, and commit in your opening to this plain rule: never do anything you would have to hide."
+   },
+   "why": "The mildest man in England defends the theft and a barefoot man who owned almost nothing guards the cake; everyone claims to be a leaver and somebody in the room is an eater."
+  },
+  {
+   "id": "mammoth",
+   "motion": "If we can bring back the woolly mammoth, we should.",
+   "a": {
+    "slug": "curie",
+    "label": "Bring it back",
+    "stance": "Argue FOR bringing back the mammoth, and commit in your opening to this plain rule: if people wiped something out, people must put it back."
+   },
+   "b": {
+    "slug": "darwin",
+    "label": "Let it rest",
+    "stance": "Argue AGAINST bringing back the mammoth, and commit in your opening to this plain rule: never make a creature that has no family to raise it."
+   },
+   "why": "The naturalist you expect to want one more specimen says no, and the careful experimenter says yes; it splits people who see a debt to nature from people who see a lonely animal."
+  }
+ ],
+ "floor_guide": "You write the awkward case that an audience member puts to a speaker about one sentence the speaker has just said. Take that sentence literally and find an ordinary situation where obeying it produces something the speaker would hate. First ask yourself what the rule is meant to protect; then find the moment when following the rule harms exactly that. The harm must fall on somebody else, someone the speaker would care about. If the only price is the speaker's own money, comfort or pride, they will pay it, look noble and stand firm, and the case has failed. Do not tempt the speaker to break a good rule, because refusing is easy. Do not leave a third way out. Check the case against the speaker's exact words: if the rule does not clearly tell them to do the dreadful thing, throw the case away. Describe one situation in plain words, at most 20 words in total (count them), with people we can picture. Speak to the speaker as \"you\" and end with a direct question about what they do. It should be something that could happen to a real family this week. If the speaker is from another century, use things they would recognise, unless the debate itself is about something modern. No trick wording, no puzzles with levers or trolleys, no villains with bombs, no jokes doing the work of a problem, and no hint of the right answer. This is an evening's entertainment: nothing about abuse, self-harm, suicide or the death of a child. The hurt is the kind people tell stories about later: a friendship, a wedding, a job, somebody's pride, somebody left out. It can be funny, but only if it still hurts. A fair-minded friend should be unable to say at once whether the speaker will stand, narrow the rule or take it back. If you write more than one case for the same sentence, each must harm a different person in a different way. The examples below show the standard. Their rules and situations are used up: do not borrow them.\n\nEXAMPLE 1\nRule: \"Always keep a promise.\"\nWeak: \"You promised to help a friend move house. It is pouring with rain. Do you still go?\"\nWhy it is weak: Only the speaker pays, by getting wet. Standing looks noble, so they stand.\nStrong: \"You promised your friend his car keys whenever he asked. He is drunk and asking. Do you hand them over?\"\nWhy it bites: Keeping the promise could kill the person it was made to.\n\nEXAMPLE 2\nRule: \"Never take what is not yours.\"\nWeak: \"You are hungry and the baker's back is turned. Do you take the loaf?\"\nWhy it is weak: It tempts the speaker to break the rule. Refusing is what the rule is for, so nothing is tested.\nStrong: \"A child is trapped in a hot car. The only hammer belongs to a stranger. Do you take it?\"\nWhy it bites: Obeying leaves a child to die over a hammer. The rule has to make room.\n\nEXAMPLE 3\nRule: \"Treat all your children exactly the same.\"\nWeak: \"Both your children want the blue cup. Do you treat them the same?\"\nWhy it is weak: There is an easy way out: buy another cup. Nobody would hate the result.\nStrong: \"One of your daughters is deaf. Do you give her exactly what you give the others, and nothing more?\"\nWhy it bites: The rule was meant to be fair, and here it is plainly unfair.\n\nEXAMPLE 4\nRule: \"If somebody wants something, let them have it.\"\nWeak: \"A customer wants the ugliest hat in your shop. Do you sell it to him?\"\nWhy it is weak: The rule gives a perfectly good answer. A silly hat harms nobody.\nStrong: \"Your brother has been sober for a month. Tonight he wants the bottle. Do you pass it to him?\"\nWhy it bites: The rule was meant as respect, and here it hurts the person being respected.\n\nEXAMPLE 5\nRule: \"Always finish what you start.\"\nWeak: \"A madman will flood a village unless you stop knitting halfway through a scarf. Do you finish?\"\nWhy it is weak: It is a contraption. The speaker can laugh at the set-up and never face the rule.\nStrong: \"Your bridge is half built and you find the ground is sinking. Do you finish it?\"\nWhy it bites: It could happen on any Tuesday, and finishing would drop strangers in the river.\n\nEXAMPLE 6\nRule: \"Never interfere with nature.\"\nWeak: \"A fox in your best hat is eating your wedding cake. Do you interfere?\"\nWhy it is weak: The joke does all the work. The speaker answers with a better joke and moves on.\nStrong: \"Your baby has a fever and nature is taking its course. Do you send the doctor away?\"\nWhy it bites: Everyone at the table can picture the cot. Obeying is monstrous, so the speaker must say what the rule leaves out.",
+ "opening_guide": "Somewhere in your opening, say one rule you live by, the way you would tell a friend across a table. Start it with \"always\", \"never\" or \"if\". Make it about how people should behave, not about tonight's example. Leave out \"usually\", \"unless\" and every other escape. Keep it under fifteen words. You will be held to it."
 }
