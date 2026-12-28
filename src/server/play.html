@@ -264,7 +264,7 @@ const api = (() => {
     },
     challenge: (id, { who, turnSeq, text }) => call(at(id, 'challenge'), { who, turnSeq, text }),
     pass: id => call(at(id, 'pass'), {}),
-    create: ({ motion, a, b }) => call('/api/debates', { motion, a, b }),
+    create: ({ motion, a, b, requestId }) => call('/api/debates', { motion, a, b, requestId }),
   };
 })();
 const FINAL = ['completed', 'failed', 'aborted'], cache = new Map();
@@ -279,11 +279,20 @@ function debate(id) { // finished debates never change; anything else is asked f
 /* ---------- what we remember ---------- */
 const KEY = 'last-word.v2', CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
 let S = { at: null, log: {}, whole: null };
-try { const o = JSON.parse(localStorage.getItem(KEY) || '{}'); if (o && typeof o.log === 'object') S = { ...S, ...o }; } catch { /* unreadable: start fresh */ }
+const obj = x => !!x && typeof x === 'object' && !Array.isArray(x), blankLog = () => ({ side: null, heard: {}, ended: {}, ruling: {}, bet: {}, vote: {}, five: {}, marks: [], at: null, when: 0 });
+const goodAt = x => obj(x) && ['base', 'id', 'step'].every(k => typeof x[k] === 'string') ? x : null;
+function goodLog(x) { // keep what has the right shape, forget the rest
+  const L = blankLog(); if (!obj(x)) return L;
+  for (const k of ['heard', 'ended', 'ruling', 'bet', 'vote', 'five']) if (obj(x[k])) L[k] = x[k];
+  if (x.side === 'a' || x.side === 'b') L.side = x.side;
+  if (Array.isArray(x.marks)) L.marks = x.marks.filter(m => obj(m) && typeof m.text === 'string' && (m.who === 'a' || m.who === 'b'));
+  L.at = goodAt(x.at); L.when = Number(x.when) || 0; return L;
+}
+try { const o = JSON.parse(localStorage.getItem(KEY) || '{}'); if (obj(o)) S = { at: goodAt(o.at), whole: typeof o.whole === 'boolean' ? o.whole : null, log: obj(o.log) ? Object.fromEntries(Object.entries(o.log).map(([k, v]) => [k, goodLog(v)])) : {} }; } catch { /* unreadable: start fresh */ }
 if (S.whole === null) S.whole = CALM; // nobody who asked for less motion should meet a page that turns itself
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* private mode: play on, unsaved */ } };
 // heard: replies you have read. ended: runs you have seen judged. at: where you left off.
-const log = base => S.log[base] ??= { side: null, heard: {}, ended: {}, ruling: {}, bet: {}, vote: {}, five: {}, marks: [], at: null, when: 0 };
+const log = base => S.log[base] ??= blankLog();
 
 /* ---------- small helpers ---------- */
 const app = document.getElementById('app'), say = document.getElementById('say');
@@ -359,7 +368,7 @@ async function show() {
   const mine = ++token, now = () => mine === token; hush(); keys = wake = null;
   const slow = setTimeout(() => now() && waiting(!S.at ? 'Opening the doors.' : S.at.step === 'held' ? 'Your question is on its way.' : 'Taking their places.', S.at?.step === 'held'), 350);
   try {
-    await library(live && !S.at); const at = S.at; // on the way home, look again: things may have finished
+    await library(live && (!S.at || S.at.step === 'verdict')); const at = S.at; // on the way home, look again: things may have finished
     if (!at) { await lookBack(); if (now()) front(); return; }
     let item = lib.find(i => i.id === at.base);
     if (!item && live) item = (await library(true)).find(i => i.id === at.base);
@@ -459,7 +468,7 @@ function front() {
     live && make()));
 }
 function make() { // only when something can be written
-  const pick = { a: 'socrates', b: 'curie' }, el = {}, note = h('p', { role: 'alert', style: 'font-weight:600' });
+  let sent = {}; const pick = { a: 'socrates', b: 'curie' }, el = {}, note = h('p', { role: 'alert', style: 'font-weight:600' });
   const motion = h('input', { type: 'text', id: 'motion', maxlength: 200, autocomplete: 'off', placeholder: 'You should always tell the truth.' });
   const dress = () => ['a', 'b'].forEach(w => { el[w].who.value = pick[w]; el[w].who.className = `p ${pick[w]}`; el[w].btn.replaceChildren(curl(`I’m with ${PEOPLE[pick[w]].split(' ').at(-1)}`)); });
   async function send(side) {
@@ -467,7 +476,8 @@ function make() { // only when something can be written
     const bad = !v.motion ? [motion, 'Give them something to argue about.'] : !v.a.label ? [el.a.label, `What does ${PEOPLE[pick.a]} say, in a few words?`] : !v.b.label ? [el.b.label, `What does ${PEOPLE[pick.b]} say, in a few words?`] : null;
     if (bad) { note.textContent = bad[1]; bad[0].focus(); return; }
     note.textContent = 'Asking them both in.'; const btns = [el.a.btn, el.b.btn]; btns.forEach(b => b.disabled = true);
-    try { const r = await api.create(v); await library(true); start(r.id, side); } catch (e) { note.textContent = e.plain || 'That couldn’t be started. What you wrote is still here, so you can try again.'; btns.forEach(b => b.disabled = false); }
+    const same = JSON.stringify(v); if (sent.same !== same) sent = { same, requestId: crypto.randomUUID() }; // asked twice, started once
+    try { const r = await api.create({ ...v, requestId: sent.requestId }); await library(true).catch(() => {}); start(r.id, side); } catch (e) { note.textContent = e.plain || 'That couldn’t be started. What you wrote is still here, so you can try again.'; btns.forEach(b => b.disabled = false); }
   }
   const half = (w, ex) => {
     const who = h('select', { onchange: e => { const was = pick[w]; pick[w] = e.target.value; if (pick[w] === pick[other(w)]) pick[other(w)] = was; dress(); } }, Object.entries(PEOPLE).map(([k, n]) => h('option', { value: k }, n)));
@@ -482,11 +492,11 @@ function make() { // only when something can be written
 const part = (d, step) => d.turns.filter(t => step === 'open' ? t.beat === 'opening' : step === 'held' ? t.beat === 'held' : t.beat !== 'opening' && t.beat !== 'held');
 const whole = (d, step) => d.status === 'completed' || part(d, step).length >= (step === 'open' ? 2 : step === 'held' ? 1 : 6);
 const upNext = (d, step) => step === 'held' ? d.challenge?.who || 'a' : part(d, step).length % 2 ? 'b' : 'a';
-const marked = (L, text) => L.marks.some(m => m.text === text);
-function mark(L, who, text) { marked(L, text) ? L.marks = L.marks.filter(m => m.text !== text) : L.marks.push({ who, text }); save(); }
+const marked = (L, who, text) => L.marks.some(m => m.text === text && m.who === who);
+function mark(L, who, text) { marked(L, who, text) ? L.marks = L.marks.filter(m => m.text !== text || m.who !== who) : L.marks.push({ who, text }); save(); }
 function tapLine(L, who, text, after, focusable) {
-  const s = h('span', { class: 'line' + (marked(L, text) ? ' on' : ''), ...(focusable ? { role: 'button', tabindex: 0, 'aria-pressed': String(marked(L, text)) } : {}) }, text);
-  const hit = e => { e.stopPropagation(); mark(L, who, text); s.classList.toggle('on', marked(L, text)); if (focusable) s.setAttribute('aria-pressed', marked(L, text)); after?.(); };
+  const s = h('span', { class: 'line' + (marked(L, who, text) ? ' on' : ''), ...(focusable ? { role: 'button', tabindex: 0, 'aria-pressed': String(marked(L, who, text)) } : {}) }, text);
+  const hit = e => { e.stopPropagation(); mark(L, who, text); s.classList.toggle('on', marked(L, who, text)); if (focusable) s.setAttribute('aria-pressed', marked(L, who, text)); after?.(); };
   s.onclick = hit; if (focusable) s.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); hit(e); } };
   return s;
 }
@@ -538,12 +548,12 @@ function room(d, at, L, item) {
         now.replaceChildren(one(b)); now.className = `${face(p)} ${b.text.length <= 24 ? 'short' : b.text.length > 170 ? 'vast' : b.text.length > 105 ? 'long' : ''} ${fresh ? 'in' : ''}`;
       }
       if (fresh) { S.at.pos = pos; S.at.line = b.text; keep(); }
-      land.setAttribute('aria-pressed', marked(L, b.text));
+      land.setAttribute('aria-pressed', marked(L, b.who, b.text));
     }
     const idle = wait || blank; land.disabled = idle; if (idle) land.setAttribute('aria-pressed', 'false');
     land.hidden = pause.hidden = S.whole; pause.hidden ||= wait; nextB.hidden = wait; hint.hidden = !S.whole;
     mode.textContent = S.whole ? 'Line by line' : 'Whole turns'; back.disabled = !beats.length || (!wait && (S.whole ? turnStart(pos) : pos) === 0);
-    const n = w => d.turns.filter(t => t.who === w).flatMap(t => sentences(t.text)).filter(t => marked(L, t)).length;
+    const n = w => d.turns.filter(t => t.who === w).flatMap(t => sentences(t.text)).filter(t => marked(L, w, t)).length;
     if (!n('a') && !n('b')) return tally.replaceChildren(h('p', {}, S.whole ? 'Lines you mark come back when you vote.' : 'Mark a line that lands on you. It comes back when you vote.'), h('p', { class: 'keys' }, 'Keys: M marks, space pauses, arrows move.'));
     tally.replaceChildren(h('p', {}, 'Lines that landed on you'), h('div', {}, ['a', 'b'].map(w => h('span', {}, `${short(d.cast[w])} ${n(w)}`, Array.from({ length: Math.min(n(w), 9) }, () => h('i', { class: 'tick' }))))));
   }
@@ -591,8 +601,12 @@ async function silence(at) {
   try { const d = await debate(at.base); if (live && d.status === 'awaiting_move') { await api.pass(at.base); cache.delete(at.base); } if (mine === token) go({ id: at.base, step: 'rest', pos: 0 }); } catch (e) { if (mine === token) broken(e, () => silence(at)); }
 }
 const ruleOf = (d, o, tag = 'h2') => h('div', { class: 'rule' }, h(tag, { class: face(d.cast[o.who]) }, d.cast[o.who].name), h('blockquote', { class: face(d.cast[o.who]) }, ruleText(o.quote)));
+function noCase(d, at) { // going on costs money, so it waits for a button
+  title('No case tonight');
+  put(h('div', { class: 'plain you' }, bar(h('p', {}, 'Your move')), h('div', {}, heading({ class: 'big' }, 'They slipped the hook.'), h('p', {}, 'Neither of them said a rule plain enough to hold them to. They can still finish the argument.'), h('button', { class: 'btn', onclick: () => silence(at) }, 'Let them go on'))));
+}
 function floor(d, at, L, item) {
-  const opts = options(d, item); if (!opts.length) return silence(at);
+  const opts = options(d, item); if (!opts.length) return live && d.status === 'awaiting_move' ? noCase(d, at) : silence(at);
   const two = opts.length > 1; let shown = Math.max(0, opts.findIndex(o => o.who === at.who));
   title('Your move');
   const own = o => {
@@ -687,7 +701,7 @@ function reveal(d, at, L) {
 }
 
 /* ---------- 7. ballot and verdict ---------- */
-const kept = (d, L, w) => d.turns.filter(t => t.who === w).flatMap(t => sentences(t.text)).filter(t => marked(L, t));
+const kept = (d, L, w) => d.turns.filter(t => t.who === w).flatMap(t => sentences(t.text)).filter(t => marked(L, w, t));
 function ballot(d, at, L) {
   title('Who won?');
   const any = kept(d, L, 'a').length + kept(d, L, 'b').length;
@@ -699,10 +713,10 @@ function ballot(d, at, L) {
 // Facts, side by side. Only runs you have heard to the end give up their winner.
 function ways(d, at, L, item) {
   const col = t => {
-    const c = t.challenge, cur = t.id === d.id, stance = cur ? d.turns.find(x => x.beat === 'held')?.stance : t.stance, win = cur ? d.verdict?.winner : t.winner;
+    const c = t.challenge, cur = t.id === d.id, stance = cur ? d.turns.find(x => x.beat === 'held')?.stance : t.stance, win = cur ? d.verdict?.winner : t.winner, judged = cur ? !!d.verdict : t.judged !== false;
     const q = h('p', { class: 'q' }, h('i', {}, c ? `${L.heard[t.id] || cur ? 'You asked' : 'Ask'} ${short(d.cast[c.who])}` : cur || L.ended[t.id] ? 'You let them talk' : 'Let them talk'), c ? c.text : L.ended[t.id] ? 'You said nothing.' : 'Say nothing.');
     const r = !c ? h('p', { class: 'r none' }, 'No question, so no answer.') : h('p', { class: `r ${c.who} ${face(d.cast[c.who])}` }, `${short(d.cast[c.who])} ${PAST[stance] || 'answered'}.`);
-    if (L.ended[t.id]) return h('div', { class: 'way' }, q, r, h('p', { class: `w ${win || 'ink'}` }, h('b', { class: win ? face(d.cast[win]) : 'p' }, win ? short(d.cast[win]) : 'A draw'), ' ', h('small', {}, win ? cur ? 'won tonight.' : 'won.' : cur ? 'tonight.' : 'that time.')));
+    if (L.ended[t.id]) return h('div', { class: 'way' }, q, r, h('p', { class: `w ${win || 'ink'}` }, h('b', { class: win ? face(d.cast[win]) : 'p' }, win ? short(d.cast[win]) : judged ? 'A draw' : 'No verdict'), ' ', h('small', {}, win ? cur ? 'won tonight.' : 'won.' : cur ? 'tonight.' : 'that time.')));
     const some = L.heard[t.id]; // heard the reply, never the ending
     return h('button', { class: some ? 'way' : 'way open', onclick: () => some ? go({ id: t.id, step: 'rest', pos: 0 }) : c ? go({ id: at.base, step: 'bet', who: c.who, text: c.text }) : silence(at) }, q, some ? r : h('span', { class: 'r' }), h('span', { class: 'w' }, h('span', { class: 'go' }, some ? 'Hear who won' : c ? 'Ask it and see' : 'Hear it and see')));
   };
@@ -718,7 +732,7 @@ function verdict(d, at, L, item) {
   L.ended[d.id] = 1; if (d.challenge) L.heard[d.id] ||= 'given'; L.at = null; save(); title('The verdict');
   const v = d.verdict || {}, vote = L.vote[d.id], n = w => short(d.cast[w]), tag = w => h('span', { class: `tag ${w}` }, n(w)), lines = ['a', 'b'].flatMap(w => kept(d, L, w).map(text => ({ w, text })));
   const speaker = q => d.turns.find(t => t.seq === q.turnSeq)?.who, best = v.bestLine && speaker(v.bestLine);
-  const head = !v.winner ? ['The judge couldn’t split them. You say ', tag(vote), '.'] : ['The judge says ', tag(v.winner), '. ', v.winner === vote ? 'So do you.' : ['You say ', tag(vote), '.']].flat();
+  const head = !d.verdict ? ['The judge never gave a verdict. You say ', tag(vote), '.'] : !v.winner ? ['The judge couldn’t split them. You say ', tag(vote), '.'] : ['The judge says ', tag(v.winner), '. ', v.winner === vote ? 'So do you.' : ['You say ', tag(vote), '.']].flat();
   const copy = h('button', { class: 'link', style: 'margin-top:.6rem', onclick: async () => { try { await navigator.clipboard.writeText(`${d.motion}\n\n${lines.map(l => `“${l.text}” (${d.cast[l.w].name}, simulated)`).join('\n')}\n\n${credit([d.cast])}`); copy.textContent = 'Copied'; } catch { copy.textContent = 'Couldn’t copy. Select the lines instead.'; } } }, 'Copy your lines');
   const K = [['clash', 'Clash'], ['impact', 'Impact'], ['integrity', 'Integrity']], next = lib.filter(i => i.id !== item.id && i.status === 'completed').sort((x, y) => endedCount(x) - endedCount(y))[0];
   put(h('div', { class: 'verdict' },

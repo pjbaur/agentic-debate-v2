@@ -50,7 +50,7 @@ export interface LibraryItem {
   createdAt: string;
   cast: PublicDebate['cast'];
   /** The first is the debate without an interruption; then one per challenge. */
-  timelines: { id: string; challenge: PublicDebate['challenge']; stance: Stance | null; winner: Who | null }[];
+  timelines: { id: string; challenge: PublicDebate['challenge']; stance: Stance | null; winner: Who | null; /** false when no judge's verdict was stored; a null winner is then not a draw */ judged: boolean }[];
 }
 
 export class ProjectionError extends Error {
@@ -153,6 +153,7 @@ export function projectLibrary(streams: StoredEvent[][], recorded = false): Libr
     challenge,
     stance: turns.find((t) => t.beat === 'held')?.stance ?? null,
     winner: verdict?.winner ?? null,
+    judged: verdict !== null,
   });
   return debates
     .filter(({ view }) => view.parentId === null)

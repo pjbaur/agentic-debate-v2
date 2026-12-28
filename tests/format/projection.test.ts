@@ -106,9 +106,9 @@ describe('forks on the read side', () => {
     expect(items).toHaveLength(1);
     expect(items[0]).toMatchObject({ id: 'root', recorded: true, status: 'completed', createdAt: expect.stringMatching(/^\d{4}-/) });
     const [first, ...others] = items[0]!.timelines;
-    expect(first).toEqual({ id: 'root', challenge: null, stance: null, winner: 'a' });
+    expect(first).toEqual({ id: 'root', challenge: null, stance: null, winner: 'a', judged: true });
     expect(others.find((t) => t.id === 'fork')).toMatchObject({ stance: 'narrow', winner: 'b', challenge: { text: CASE } });
-    expect(others.find((t) => t.id === 'fresh')).toMatchObject({ stance: null, winner: null, challenge: { who: 'a' } });
+    expect(others.find((t) => t.id === 'fresh')).toMatchObject({ stance: null, winner: null, judged: false, challenge: { who: 'a' } });
   });
 
   it('counts a debate once in stats and in persona memory', () => {
