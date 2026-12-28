@@ -1,6 +1,6 @@
 # STATE - recovery checkpoint
 
-**Loop 4 of 5 (hard maximum, project-wide).** Never reset by compaction, restarts, model or worktree changes. UI hill climbing happens inside these five loops.
+**Loop 5 of 5 (hard maximum, project-wide).** Never reset by compaction, restarts, model or worktree changes. UI hill climbing happens inside these five loops.
 
 - Branch `renaissance/product-experiment` (from `main` 9b2a771), main checkout. No pushes, no merge to `main`, no paid application calls (`run`, `live`, `resume`, `rejudge`, `smoke`) without the owner's approval.
 - Scratch root `$S`: /private/tmp/claude-501/-Users-paulbaur-projects-agentic-debate-v2/844d6e01-2000-48f9-89e3-ddca686e5447/scratchpad
@@ -34,13 +34,9 @@ Live path played in a browser with glm-5.4: own topic, own case, verdict, no err
 Second half, form, poster, dilemma wall, pace, content, nine dilemmas (41 timelines). Median 7.79 (GPT 7.79, Claude 7.48, GLM 8.14) for version bf86e17, before the fixes. All three prefer it to loop 2.
 Suite 945 passed at b85e6b1, tsc clean, schema unchanged, page checks passed.
 
-## Loop 4: running
-Objective: fewer and clearer steps, no visible rough edges, and proof that it holds when things go wrong.
-1. Simplify: count the rituals, drop or fold the ones that add least; one vocabulary for bet and outcome; shorter verdict on a phone.
-2. Polish: the defects GLM found at the close of loop 3 (scorecard, loop 3 table).
-3. Scenarios still missing: a failed or interrupted debate, a returning visitor, a live debate in the browser with the current prompts.
-4. Independent adversarial and regression testing by fresh threads.
-Then: council of two (Claude, GLM) in fresh threads, pairs, scorecard, report. No `curl` or `wget` in any command (project deny rule); say so in every brief.
+## Loop 4: closed (tag `renaissance-loop-4`)
+Fewer steps, one vocabulary, answers that fit, eleven page faults, old read-only databases, returning visitor, live crash test. Median 7.64 (Claude 7.78, GLM 7.50) for 31ecdeb, before the last fixes.
 
-Progress: 1 to 4 done (31ecdeb). Regression thread: two low findings, both fixed (2d2f993). Page tester: eleven findings, all fixed with page checks (56d3db5). Suite 946, page checks 72, tsc clean.
-Council running on 31ecdeb: reviews r2 (Claude), j7 (GLM); pairs p5 (Claude), t2 (GLM). Key: `$S/council/key-loop4.json`. Packets: `$S/packets4.sh`. Save answers with `$S/save.py`.
+## Loop 5: running. The last one. FEATURE FREEZE
+No new features. 1. Final code review (GPT, fresh thread) of 9b2a771..HEAD; fix what it proves. 2. Whole suite, tsc, gen:schema, page checks, one live journey. 3. Council of three (Claude, GLM, GPT) on the final version, pairs. Fix defects only.
+4. README, SPEC, ISSUES, BACKLOG; FINAL-REPORT.md (section 16 of the assignment), ui-council/retrospective.md and the visual comparison. 5. Remove worktrees made for this project. No push, no merge to `main`.

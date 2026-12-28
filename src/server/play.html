@@ -260,6 +260,7 @@ table { border-collapse: collapse; font-variant-numeric: tabular-nums; } th, td 
   .peek .one, .peek b { display: none; } .take { grid-template-columns: minmax(0, 1fr); } .trio .dil + .dil { border-left: 0; border-top: 2px solid var(--ink); } .trio .dil header, .trio .dil .half, .trio .dil:first-child header, .trio .dil:first-child .half:first-of-type { padding-inline: var(--gut); }
   #room.solo:not(.close) .bar .motion { display: block; font-size: .875rem; line-height: 1.25; } #room.solo .floorplan { grid-template-rows: 1fr; } .close .stage { text-align: left; justify-items: start; } .close .stage h1 { justify-content: start; } .form { margin-top: .5rem; font-size: 1rem; } .foot .moves button { font-size: .9375rem; }
 }
+@media (max-width: 370px) and (max-height: 620px) { .foot .tally { display: none; } .foot .mark { grid-column: 1 / -1; } }
 @media (max-width: 370px) { .foot .moves { gap: 0 .7rem; justify-content: space-between; } .foot .moves button { font-size: .8125rem; min-width: 0; padding-inline: 0; } }
 /* A phone on its side: one line has the floor, everything around it steps back */
 @media (min-width: 600px) and (max-height: 480px) {
@@ -591,10 +592,11 @@ function room(d, at, L, item) {
   const hint = h('p', {}, 'Tap any line that lands.'), tally = h('div', { class: 'tally' });
   const back = h('button', { onclick: () => prev() }, 'Back'), pause = h('button', { onclick: () => { paused = !paused; arm(); } }), nextB = h('button', { onclick: () => next() }, 'Next');
   const past = skip(() => nextB), cue = h('i', { class: 'cue', 'aria-hidden': 'true' }), slower = h('button', { onclick: () => { S.slow = !S.slow; save(); paused = false; arm(); } }); let run = null;
+  const known = step === 'open' && whole(d, step) && Object.keys(L.heard).length + Object.keys(L.ended).length > 0 && h('button', { onclick: done }, 'To your move');
   const mode = h('button', { onclick: () => { S.whole = !S.whole; save(); paused = false; paint(true); arm(); } });
   const root = h('div', { id: 'room' }, bar(turn, h('p', { class: 'motion' }, d.motion)),
     h('div', { class: 'floorplan' }, side, h('div', { class: 'stage' }, name, before, past, now)),
-    h('footer', { class: 'foot', onclick: e => { if (e.detail) document.activeElement?.closest('.foot') && document.activeElement.blur(); } }, cue, tally, h('div', { class: 'mark' }, land, hint), h('div', { class: 'moves' }, back, pause, nextB, slower, mode)));
+    h('footer', { class: 'foot', onclick: e => { if (e.detail) document.activeElement?.closest('.foot') && document.activeElement.blur(); } }, cue, tally, h('div', { class: 'mark' }, land, hint), h('div', { class: 'moves' }, back, pause, nextB, known || slower, mode)));
   root.onclick = e => { if (!e.target.closest('button, .line, .foot, .exhibit') && !String(getSelection())) next(); };
 
   const turnStart = p => beats.findIndex(b => b.ti === beats[p].ti);
@@ -649,7 +651,7 @@ function room(d, at, L, item) {
   function next() {
     if (wait) return; if (blank) return to(pos);
     const end = S.whole ? beats.findLastIndex(b => b.ti === beats[pos].ti) : pos;
-    if (step === 'rest' && beats[end].ti === 3 && L.five[d.id] === undefined) { S.at.pos = end; return go({ step: 'five' }); }
+    if (step === 'rest' && beats[end].ti === 3 && beats[end].last && L.five[d.id] === undefined) { S.at.pos = end; return go({ step: 'five' }); }
     if (end < beats.length - 1) return to(end + 1);
     if (whole(d, step)) return done();
     if (FINAL.includes(d.status) || !live) { S.at.pos = pos = beats.length - 1; keep(); return broken({ plain: stopped(d), ended: true, d, read: true }); }
@@ -834,7 +836,7 @@ function poster(d, L, vote) {
   const n = w => short(d.cast[w]), win = d.verdict?.winner, foot = `${journey(d, L, vote).map(x => x.textContent ?? x).join('').replace('You came', 'I came').replace('You are leaving', 'I left').replace('you stayed', 'I stayed')} ${win ? `The judge said ${n(win)}.` : d.verdict ? 'The judge couldn’t split them.' : 'The judge never gave a verdict.'}`;
   write(foot, `600 $px ${house}`, X, H - 178, IN, 90, 36, 1.2, false); write('Simulated voices, not real quotations.', `500 $px ${house}`, X, H - 66, IN, 30, 24, 1, false);
   c.setAttribute('aria-label', curl(`Poster. ${d.motion} ${n('a')}: ${d.finals.a} ${n('b')}: ${d.finals.b} ${mine ? `You: ${mine}. ` : ''}${foot}`));
-  const save = h('button', { class: 'btn', onclick: () => c.toBlob(b => { const u = URL.createObjectURL(b), a = h('a', { href: u, download: `last-word-${d.motion.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50)}.png` }); a.click(); setTimeout(() => URL.revokeObjectURL(u), 5000); }) }, 'Save the poster');
+  const save = h('button', { class: 'btn', onclick: () => c.toBlob(b => { const u = URL.createObjectURL(b), a = h('a', { href: u, download: `last-word-${d.motion.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50)}.png` }); a.click(); setTimeout(() => URL.revokeObjectURL(u), 5000); save.textContent = 'Saved with your downloads'; }) }, 'Save the poster');
   return [c, save];
 }
 function verdict(d, at, L, item) {

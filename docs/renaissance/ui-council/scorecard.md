@@ -14,6 +14,8 @@ Weighted overall computed by the Director from the category scores and the weigh
 | Loop 3 application | claude-opus-5-6 (claudeAgent) | yes | 7.48 | Two debates to the end, two in part; keyboard, touch, 320 px, sideways |
 | Loop 3 application | gpt-6.3-astra (codex) | yes | 7.79 | Three debates to the end, mouse and keyboard |
 | Loop 3 application | glm-5.4 (zai) | yes | 8.14 | Four debates to the end at 12x speed; mouse, keyboard, touch, 320 to 1920 px |
+| Loop 4 application | claude-opus-5-6 (claudeAgent) | yes | 7.78 | Four debates to the end; mouse, touch, keyboard; real pace checked |
+| Loop 4 application | glm-5.4 (zai) | yes | 7.50 | Four debates to the end at 6x speed. One "critical" fault was made by its own test script, see loop 4 |
 
 Baseline median: 3.46.
 
@@ -146,3 +148,48 @@ after the scores, so what they are worth is for loop 4 to say.
 
 Preserve: a typeface per thinker, yellow as the visitor, the split room, "That landed" coming back at the vote, five
 sealed words before the vote.
+
+## Loop 4: fewer steps, and proof against accidents (reviewed at 31ecdeb)
+
+Median 7.64 of two reviewers: 0.15 below loop 3 (three reviewers), 4.18 above the baseline. Claude went up (7.48 to 7.78),
+GLM went down (8.14 to 7.50). So the scores do not show progress.
+
+GLM's drop rests in part on a critical fault that is not in the application: "an arrow key freezes every later speech"
+(accessibility 5). Reproduced with its driver, then traced: the driver sends `nativeVirtualKeyCode: 39`, after which headless
+Chrome on this Mac reports the page as hidden, and a hidden page waits on purpose. The same key hides a blank page with none of
+our code; without that field nothing happens. The score stands as given. It is not corrected and not repeated.
+
+| Pair | Claude | GLM |
+|---|---|---|
+| Loop 4 against original | loop 4, overwhelming | loop 4, overwhelming |
+| Loop 4 against loop 3 | loop 4, slight (all three questions) | loop 3, slight ("understand" went to loop 4) |
+| First screen against The Pudding | The Pudding, slight ("understand" went to ours) | The Pudding, slight ("understand" went to ours) |
+
+Limit found now, true of every loop: the Claude pair judge reported that its session had loaded this project's CLAUDE.md, which
+describes a debate product. Threads started in this project are not fully blind. The file says nothing of scores or loops, but it
+gives away which side of "loop N against the original" is a debate product under development.
+
+Reading: the version is simpler and easier to understand, both pair judges and Claude say so, but it lost some of its personal
+ending on the way. That came back after the review.
+
+| Finding | Raised by | Class | Decision |
+|---|---|---|---|
+| The fourth argument breaks off after its first line for the visitor's five words | GLM | critical defect, in the app since loop 3 | Fixed, with a page check. Everybody else missed it, two testers and the Director included |
+| The visitor's marked lines and record are missing at the end | both pair judges | consensus, regression from this loop | Back beside the poster, 8f334fc |
+| Nothing says who the four thinkers are | Claude | high value | One line each on the front page and in the opening, 0bad9f8 |
+| A first mark changes nothing in the footer | Claude | defect | "Landed. Undo", and the count at once |
+| `play --live`, "GLM-5.4", "Clash, Impact, Integrity" in the reading path | both | consensus | Behind "Who writes this"; the scores have plain names |
+| Heavy marking pushes the vote off a phone | Claude | defect | Two or three lines and "And 10 more", with a page check |
+| "Continue" quotes "You say yes." | Claude | defect | Stage and speaker when the line is short |
+| "Save the poster" confirms nothing | GLM | accepted | It says so now |
+| 46 to 54 s of openings before the first decision | GLM | accepted in part | "To your move" for whoever knows the openings. The pace stays: Claude calls it comfortable |
+| Cases need decoding; judge notes in shorthand | Claude | open, content | Backlog: needs new recordings |
+| Portraits, sound, one colour per person | Claude | taste | Kept: the typeface is the person, the colour is the seat |
+| "Continue" is a thin strip | GLM | taste | Kept |
+
+Preserve: the rule in heavy bars and its closing walls, the three sealed lines, "You called it.", the yellow "your side".
+
+## Loop 4 testers
+
+- Regression (claude-sonnet-5-6): eight classic scenarios against 9b2a771 identical apart from intended changes; two low findings, fixed or documented.
+- Page (claude-opus-5-6): eleven faults, two of them major ("Mr." ended a sentence; a double click bet or voted on the next screen). All fixed in 56d3db5, each with a page check where one was possible.
