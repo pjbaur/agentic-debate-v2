@@ -258,7 +258,7 @@ table { border-collapse: collapse; font-variant-numeric: tabular-nums; } th, td 
   .rally .exhibit > div, .rally .exhibit > div:first-child { align-content: center; } .rally .exhibit .said { --fs: 1.25rem; } .rally .exhibit h2 > :first-child { display: block; font-weight: 400; font-size: calc(1.2rem * var(--k)); }
   .trio .dil + .dil { display: none; } .verdict > section { margin-top: 5vh; } .verdict .two { margin-top: 3vh; gap: 1.2rem; } .take > div > p { display: none; } .take > div { gap: .6rem; } .take { gap: 1rem; } .best p { --fs: 1.6rem; }
   .peek .one, .peek b { display: none; } .take { grid-template-columns: minmax(0, 1fr); } .trio .dil + .dil { border-left: 0; border-top: 2px solid var(--ink); } .trio .dil header, .trio .dil .half, .trio .dil:first-child header, .trio .dil:first-child .half:first-of-type { padding-inline: var(--gut); }
-  #room.solo .bar .motion { display: block; font-size: .875rem; line-height: 1.25; } #room.solo .floorplan { grid-template-rows: 1fr; } .close .stage { text-align: left; justify-items: start; } .close .stage h1 { justify-content: start; } .form { margin-top: .5rem; font-size: 1rem; } .foot .moves button { font-size: .9375rem; }
+  #room.solo:not(.close) .bar .motion { display: block; font-size: .875rem; line-height: 1.25; } #room.solo .floorplan { grid-template-rows: 1fr; } .close .stage { text-align: left; justify-items: start; } .close .stage h1 { justify-content: start; } .form { margin-top: .5rem; font-size: 1rem; } .foot .moves button { font-size: .9375rem; }
 }
 @media (max-width: 370px) { .foot .moves { gap: 0 .7rem; justify-content: space-between; } .foot .moves button { font-size: .8125rem; min-width: 0; padding-inline: 0; } }
 /* A phone on its side: one line has the floor, everything around it steps back */
@@ -602,7 +602,7 @@ function room(d, at, L, item) {
     const p = d.cast[who], c = d.challenge, i = seq === undefined ? d.turns.length : d.turns.findIndex(t => t.seq === seq), foe = d.cast[other(who)];
     const nth = (list, of) => `${Math.min(list.findIndex(t => t.seq === seq) + 1 || list.length + 1, of)} of ${of}`, rest = part(d, 'rest'), where = step === 'held' ? 'Your question' : step === 'open' ? `Opening ${nth(part(d, 'open'), 2)}` : beat === 'last_word' ? `Last words ${nth(rest.slice(4), 2)}` : `Argument ${nth(rest.slice(0, 4), 4)}`;
     const said = step === 'held' ? null : d.turns.slice(0, i).findLast(t => t.who !== who);
-    name.replaceChildren(h('span', { class: face(p) }, p.name), yours(L, who) || '', beat === 'last_word' ? h('span', { class: 'pill plain-pill' }, 'last word') : ''); before.className = face(p);
+    name.replaceChildren(h('span', { class: face(p) }, p.name), yours(L, who) || ''); before.className = face(p);
     turn.textContent = where; say.textContent = `${where}. ${p.name}.`; title(`${short(p)}, ${where.toLowerCase()}: ${d.motion}`);
     side.replaceChildren(...(step === 'held' && c ? [h('div', { class: `${who} rule` }, h('h2', {}, `${short(p)}’s rule`), h('p', { class: `said ${face(p)}` }, ruleText(c.quote))), h('div', { class: 'you' }, h('h2', {}, 'You asked'), h('p', { class: 'said' }, c.text))]
       : said ? [h('div', { class: other(who) }, h('h2', {}, h('span', { class: face(foe) }, foe.name), h('span', {}, `${short(p)} is answering this`)), h('p', { class: `said ${face(foe)}` }, lastLine(said.text)))]
