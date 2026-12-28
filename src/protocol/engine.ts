@@ -418,6 +418,7 @@ async function runTurn(
     });
 
     let text: string;
+    let truncated = false;
     let turnUsage: UsageTotals;
     // Phase 10b: when a live feed is attached, stream the turn (`port.stream` +
     // `collectStream`) so the feed can surface accepted-turn text deltas; the
@@ -435,6 +436,7 @@ async function runTurn(
         config.turn_timeout_ms,
       );
       text = result.text;
+      truncated = result.truncated === true;
       // Single normalization site: a port that omits cost (CannedLlm, or any
       // unpriced model) becomes an explicit null at the event boundary.
       turnUsage = {
@@ -463,7 +465,11 @@ async function runTurn(
     }
 
     usage.record(roleKey, turnUsage);
-    const verdict = classifyTurn(text, config.max_turn_length);
+    // A reply the provider cut off at its output limit is not a finished turn,
+    // whatever its length: reject it under the length code and retry.
+    const verdict = truncated
+      ? ({ accepted: false, code: 'length_exceeded' } as const)
+      : classifyTurn(text, config.max_turn_length);
     if (verdict.accepted) {
       // Emit the accepted-turn deltas (the provider's chunking) BEFORE the
       // turn_accepted marker — the text streams out, then the turn is marked

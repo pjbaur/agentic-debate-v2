@@ -82,7 +82,7 @@ State machine: `pending → running → { completed | failed | aborted }`. Termi
 states are terminal. Per round: `round_started`, then each debater turn, then
 `round_completed`. A turn retries up to `max_retries_per_turn`; each failed
 attempt is a `turn_rejected` with a typed `rejection_reason_code`
-(`empty_output` | `length_exceeded` | `timeout`). If a turn exhausts its
+(`empty_output` | `length_exceeded` | `timeout`); a reply the provider cut off at its output limit counts as `length_exceeded`, and a provider `error`/`aborted` stop is thrown, never read as speech. If a turn exhausts its
 attempts, the debate emits `debate_aborted` and stops. After the rounds, if
 `judge_enabled`, the judge phase runs (one judge, or a panel — §18); a parseable
 valid RFD is `final_result_recorded`, an unparseable/invalid one is

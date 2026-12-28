@@ -23,6 +23,9 @@ export interface CompletionRequest {
 export interface CompletionResult {
   text: string;
   usage: { input_tokens: number; output_tokens: number; cost?: number | null };
+  /** Set only when the provider cut the reply off at its output limit, so
+   *  `text` is not a finished reply. */
+  truncated?: true;
 }
 
 /**
