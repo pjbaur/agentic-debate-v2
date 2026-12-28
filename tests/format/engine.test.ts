@@ -245,13 +245,13 @@ describe('last_word_v1 in the engine', () => {
       const port = new StepLlm({ 'a:THE QUESTION': words(80) });
       expect((await runDebate(params(store, port))).state).toBe('completed');
       expect(payloadOf<TurnRejectedPayload>(store, 'root', 'turn_rejected')).toEqual({ role_key: 'debater_a', round: 2, attempt: 1, rejection_reason_code: 'length_exceeded' });
-      expect(port.calls.filter((c) => stepOf(c) === 'a:THE QUESTION')[1]!.prompt).toContain('it was 80 words long and the limit is 53.');
+      expect(port.calls.filter((c) => stepOf(c) === 'a:THE QUESTION')[1]!.prompt).toContain('it was 80 words long and the limit is 38.');
       expect(JSON.stringify(store.readStream('root'))).toContain(words(80));
     });
 
     it('counts the spoken part of an answer, up to the cap', async () => {
       await forkAtFloor(store);
-      await resumeDebate({ store, port: new StepLlm({ 'b:HELD TO IT': `STAND\n${words(98)}`, 'a:THE QUESTION': words(53) }), debateId: 'fork' });
+      await resumeDebate({ store, port: new StepLlm({ 'b:HELD TO IT': `STAND\n${words(98)}`, 'a:THE QUESTION': words(38) }), debateId: 'fork' });
       expect(typesOf(store, 'fork')).not.toContain('turn_rejected');
     });
 
@@ -264,11 +264,11 @@ describe('last_word_v1 in the engine', () => {
   describe('the sealed lines', () => {
     const lines = () => store.readStream('root').filter((e) => e.event_type === 'final_line_recorded').map((e) => e.payload as FinalLineRecordedPayload);
 
-    it('asks once more for five words, then takes what it gets', async () => {
+    it('asks for five words up to three times, then takes the nearest', async () => {
       const port = new StepLlm({ 'a:FIVE WORDS': ['Far too many words are here', 'You\nyawned. He — resigned anyway.'], 'b:FIVE WORDS': 'Never five' });
       expect((await runDebate(params(store, port))).state).toBe('completed');
       expect(lines().map((l) => l.text)).toEqual(['You yawned. He — resigned anyway.', 'Never five']);
-      expect(port.steps.filter((s) => s === 'b:FIVE WORDS')).toHaveLength(2);
+      expect(port.steps.filter((s) => s === 'b:FIVE WORDS')).toHaveLength(3);
       expect(lines()[0]!.usage).toEqual({ input_tokens: 20, output_tokens: 2, cost: 2 });
       expect(port.calls.find((c) => c.prompt.includes('it had 6 words'))).toBeDefined();
     });

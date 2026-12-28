@@ -1048,8 +1048,9 @@ async function prepareFloor(
 
 /**
  * `last_word_v1`: one speaker's sealed line. A line that is not five words is
- * asked for once more and then taken as it is, so it can never abort a debate.
- * The event carries the usage of both tries, and their number.
+ * asked for again, up to three times, and then the nearest is taken, so it can never
+ * abort a debate.
+ * The event carries the usage of all tries, and their number.
  */
 async function runFinalLine(
   params: Run,
@@ -1073,8 +1074,9 @@ async function runFinalLine(
     usage.record(roleKey, callUsage);
     addUsage(spent, callUsage);
     const text = oneLine(result?.text ?? '').slice(0, FINAL_LINE_MAX);
-    if (text.length > 0) line = text;
     const words = countWords(text);
+    // The nearest to five so far: a later try can be worse than an earlier one.
+    if (text.length > 0 && (line === '' || Math.abs(words - FINAL_LINE_WORDS) < Math.abs(countWords(line) - FINAL_LINE_WORDS))) line = text;
     if (words === FINAL_LINE_WORDS) break;
     retryReason = { kind: 'wrong_word_count', words, wanted: FINAL_LINE_WORDS };
   }
