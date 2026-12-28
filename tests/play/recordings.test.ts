@@ -64,7 +64,7 @@ describe('recordings', () => {
 
   it('still takes every recording that is shipped', () => {
     const warnings: string[] = [];
-    expect(loadRecordings(undefined, (m) => warnings.push(m))).toHaveLength(30);
+    expect(loadRecordings(undefined, (m) => warnings.push(m))).toHaveLength(40);
     expect(warnings).toEqual([]);
   });
 

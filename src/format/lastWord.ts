@@ -27,7 +27,7 @@ interface BeatCard {
 }
 
 /** The rule each opening must commit to, so that the floor has something to hold. */
-const OPENING_GUIDE = `Somewhere in your opening, say one rule you live by, the way you would tell a friend across a table. Start it with "always", "never" or "if". Make it about how people should behave, not about tonight's example. Leave out "usually", "unless" and every other escape. Keep it under fifteen words. You will be held to it.`;
+const OPENING_GUIDE = `Somewhere in your opening, say one rule you live by, in words a child could repeat. Start it with "always", "never" or "if". Make it about how people should behave, not about tonight's example. Leave out "usually", "unless" and every other escape. Keep it under fifteen words. You will be held to it.`;
 
 /** One card per round and speaker, in speaking order. */
 export const BEATS: readonly Readonly<Record<DebaterRoleKey, BeatCard>>[] = [

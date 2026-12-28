@@ -143,3 +143,21 @@ speakers may no longer do that. Timelines were then left out by hand: one on tha
 weakest of their set. A reviewer then heard Marie Curie call themself a man in the phone debate; that timeline is out too.
 30 timelines remain of the 35 recorded. So the library shows the engine at its best, not its
 average: about one timeline in seven was not good enough to ship.
+
+## Loop 3: five topics nobody had tuned for
+
+Recorded with the shipped prompts and glm-5.4, 25 timelines, 315 calls, no failure. Read by the Director (all of
+recline and publish, two timelines each of the others), so this is one AI reader's judgement.
+
+| Scenario | Topic | Won by | Judgement |
+|---|---|---|---|
+| Serious philosophy | A good life matters more than a happy one | Socrates 2, Darwin 3 | Good; both sides said "a friend across a table", copied from the prompt (now removed) |
+| Scientific controversy | If a discovery could become a weapon, publish it anyway | Curie 2, Socrates 3 | Strong; ships |
+| Humour | On a plane, you may always recline your seat | Darwin 5 | The funniest so far ("The lever is bolted to my hip"); ships |
+| Across disciplines | A beautiful theory is more likely to be true | Curie 5 | Good; one side cannot win it. Nietzsche speaks of the 1919 eclipse, after their death |
+| Hard disagreement | Nobody should own more than they could ever spend | Nietzsche 2, Socrates 3 | Good; concrete people, no slogans |
+
+Open: some motions are lopsided, so asking a different question changes the argument but not the winner. That is a
+property of the motion, and the page says only what happened. Knowledge of later events still slips through at times,
+and speakers invent details of their own lives; the page says that these are not real quotations.
+
