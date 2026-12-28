@@ -4,7 +4,10 @@ import type { LlmPort } from '@/llm/port.js';
 import { loadPlayPage } from '@/play/play.js';
 import { servePlay, type PlayServer } from '@/server/play-server.js';
 import { openStore, type SqliteStore, type StoredEvent } from '@/store/sqlite.js';
-import { CASE, FLOOR, forkAtFloor, RULE_B, StepLlm, storeWith } from '../format/_helpers.js';
+import type { DebateStartedPayload } from '@/events/types.js';
+import { lastWordConfig } from '@/play/start.js';
+import { runDebate } from '@/protocol/engine.js';
+import { CASE, FLOOR, forkAtFloor, params, RULE_B, StepLlm, storeWith } from '../format/_helpers.js';
 import { recording, send, until } from '../play/_helpers.js';
 
 const HTML = '<style>p{}</style><p style="color:red">hi</p><script>\nlet x = 1;\n</script>';
@@ -190,6 +193,67 @@ describe('the play server, live', () => {
     const { items } = (await get('/api/library')).json;
     expect(items.map((i: { id: string; timelines: { id: string }[] }) => [i.id, i.timelines.map((t) => t.id)])).toEqual([['rec', ['rec', 'rec-b1', id]]]);
     expect(store!.listDebates().map((d) => d.id).sort()).toEqual(['rec', id].sort());
+  });
+
+  it('runs a challenge to a recording with its own models and limits, and says who wrote what', async () => {
+    const strange = structuredClone(recorded);
+    for (const s of strange) {
+      const { config } = s[0]!.payload as DebateStartedPayload;
+      Object.assign(config, { max_retries_per_turn: 9, turn_timeout_ms: 1, max_turn_length: 99_999 });
+      config.model = { debater_a: 'dear/x', debater_b: 'dear/x', judge: 'dear/x', moderator: 'dear/x' };
+    }
+    const port = new StepLlm();
+    await start(port, { recordings: strange });
+    const { id } = (await post('/api/debates/rec/challenge', { who: 'b', turnSeq: 4, text: OTHER })).json;
+    const done = await reaches(id, 'completed');
+    expect(new Set(port.calls.map((c) => c.model))).toEqual(new Set(['zai/m']));
+    const own = store!.readStream(id)[0]!.payload as DebateStartedPayload;
+    expect(own.config).toEqual(lastWordConfig('zai/m'));
+    expect(done.cast.b.writtenBy).toBe('x and m');
+    expect(store!.readStream('rec').map((e) => e.payload)).toEqual(strange[0]!.map((e) => e.payload));
+    expect((await debate('rec')).cast.b.writtenBy).toBe('dear/x');
+  });
+
+  it('runs a pass with its own models and limits too', async () => {
+    const own = openStore(':memory:');
+    await runDebate(params(own, new StepLlm(), { stopAtFloor: true }));
+    const before = own.readStream('root');
+    const port = new StepLlm();
+    await start(port, { store: own });
+    await post('/api/debates/root/pass');
+    const done = await reaches('root', 'completed');
+    expect(new Set(port.calls.map((c) => c.model))).toEqual(new Set(['zai/m']));
+    expect(own.readStream('root').slice(0, before.length)).toEqual(before);
+    expect(done.cast.a.writtenBy).toBe('glm-5.4 and m');
+  });
+
+  it('starts one debate for one requestId, however often it is sent', async () => {
+    const port = new StepLlm();
+    await start(port);
+    const requestId = 'a1b2c3d4-0000';
+    const [first, second] = await Promise.all([post('/api/debates', { ...NEW, requestId }), post('/api/debates', { ...NEW, requestId })]);
+    expect(first.json.id).toEqual(expect.any(String));
+    expect(second.json).toEqual(first.json);
+    await reaches(first.json.id, 'awaiting_move');
+    expect((await post('/api/debates', { ...NEW, requestId })).json).toEqual(first.json);
+    expect(port.calls).toHaveLength(3);
+    expect(store!.listDebates()).toHaveLength(1);
+    expect((await post('/api/debates', { ...NEW, requestId: 'another-one' })).json.id).not.toBe(first.json.id);
+    expect((await post('/api/debates', NEW)).json.id).not.toBe(first.json.id);
+  });
+
+  it.each(['short', 'x'.repeat(65), 'has space', 'under_score', 7, null])('refuses the requestId %j', async (requestId) => {
+    const port = new StepLlm();
+    await start(port);
+    expect((await post('/api/debates', { ...NEW, requestId })).status).toBe(400);
+    expect(port.calls).toEqual([]);
+  });
+
+  it('takes a case that differs only in capitals and spacing for the one already answered', async () => {
+    const port = new StepLlm();
+    await start(port);
+    expect((await post('/api/debates/rec/challenge', { who: 'b', turnSeq: 4, text: CASE.toUpperCase() })).json).toEqual({ id: 'rec-b1' });
+    expect(port.calls).toEqual([]);
   });
 
   it('makes no call for a case that has its answer', async () => {

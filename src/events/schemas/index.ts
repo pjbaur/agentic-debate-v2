@@ -85,6 +85,10 @@ const PersonaMemorySchema = Type.Union([
 const AttemptField = Type.Optional(Type.Integer({ minimum: 2 }));
 /** How many calls `usage` adds up; omitted when it is one. */
 const CallsField = Type.Optional(Type.Integer({ minimum: 2 }));
+/** Who wrote a speech, when it is not the model in `debate_started.config`: one copied
+ *  into a fork that runs with another model, or one written after a `resume` that was
+ *  given another config. Omitted otherwise. */
+const ModelField = Type.Optional(Type.String({ minLength: 1 }));
 
 export const DebateStartedSchema = Type.Object(
   {
@@ -140,6 +144,7 @@ export const TurnAcceptedSchema = Type.Object(
     round: Type.Integer({ minimum: 1 }),
     text: Type.String({ minLength: 1 }),
     usage: UsageSchema,
+    model: ModelField,
   },
   closed,
 );
@@ -258,8 +263,10 @@ const EpilogueSchema = Type.Object(
   closed,
 );
 
+/** `usage` and `calls` here and in `judge_evaluation_failed`: what the judge of a
+ *  `last_word_v1` debate used, so that a resume can count it. Omitted for a classic one. */
 export const FinalResultRecordedSchema = Type.Object(
-  { rfd: RfdSchema, epilogue: Type.Optional(EpilogueSchema), attempt: AttemptField },
+  { rfd: RfdSchema, epilogue: Type.Optional(EpilogueSchema), usage: Type.Optional(UsageSchema), calls: CallsField, attempt: AttemptField },
   closed,
 );
 
@@ -298,13 +305,13 @@ export const ChallengeRaisedSchema = Type.Object(
 );
 
 export const ChallengeAnsweredSchema = Type.Object(
-  { role_key: DebaterRoleKeySchema, stance: StanceSchema, text: Type.String({ minLength: 1 }), usage: UsageSchema },
+  { role_key: DebaterRoleKeySchema, stance: StanceSchema, text: Type.String({ minLength: 1 }), usage: UsageSchema, model: ModelField },
   closed,
 );
 
 /** A sealed last line. Empty when the speaker never produced one: it cannot stop a debate. */
 export const FinalLineRecordedSchema = Type.Object(
-  { role_key: DebaterRoleKeySchema, text: Type.String({ maxLength: FINAL_LINE_MAX }), usage: UsageSchema, calls: CallsField },
+  { role_key: DebaterRoleKeySchema, text: Type.String({ maxLength: FINAL_LINE_MAX }), usage: UsageSchema, calls: CallsField, model: ModelField },
   closed,
 );
 
@@ -312,6 +319,8 @@ export const JudgeEvaluationFailedSchema = Type.Object(
   {
     error_kind: JudgeErrorKindSchema,
     error_message: Type.String({ minLength: 1 }),
+    usage: Type.Optional(UsageSchema),
+    calls: CallsField,
     attempt: AttemptField,
   },
   closed,

@@ -600,7 +600,7 @@ export async function runDebateCommand(
   const preset = opts.config ? loadDebatePresetFile(opts.config) : undefined;
   const eff = resolveRun(opts, preset);
   const judgeBody = readFileSync(fileURLToPath(new URL(`../prompts/${eff.genre}/judge.md`, import.meta.url)), 'utf-8');
-  const store = openStore(dbPath);
+  const store = openStore(dbPath, { exclusive: true });
   try {
     const personaA = loadPersona(eff.personaA);
     const personaB = loadPersona(eff.personaB);
@@ -635,7 +635,7 @@ export async function resumeDebateCommand(
   opts: { id: string; db?: string; trace?: boolean; traceFile?: string; redactFile?: string; feed?: boolean; feedFile?: string },
 ): Promise<{ debate_id: string; state: string }> {
   const dbPath = opts.db ?? DEFAULT_DB;
-  const store = openStore(dbPath);
+  const store = openStore(dbPath, { exclusive: true });
   try {
     return await resumeDebate({ store, port: new PiLlm(), obs: buildObs(opts), feed: buildFeed(opts), debateId: opts.id });
   } finally {
@@ -654,7 +654,7 @@ export async function rejudgeDebateCommand(
   opts: { id: string; db?: string; trace?: boolean; traceFile?: string; redactFile?: string; feed?: boolean; feedFile?: string },
 ): Promise<{ debate_id: string; state: string; attempt: number }> {
   const dbPath = opts.db ?? DEFAULT_DB;
-  const store = openStore(dbPath);
+  const store = openStore(dbPath, { exclusive: true });
   try {
     const outcome = await rejudgeDebate({ store, port: new PiLlm(), obs: buildObs(opts), feed: buildFeed(opts), debateId: opts.id });
     return { ...outcome, attempt: currentAttempt(store.readStream(opts.id)) };
@@ -693,7 +693,7 @@ export async function runLiveCommand(
     port,
     html,
     run: async (feed) => {
-      const store = openStore(dbPath);
+      const store = openStore(dbPath, { exclusive: true });
       try {
         const personaA = loadPersona(eff.personaA);
         const personaB = loadPersona(eff.personaB);
@@ -970,8 +970,8 @@ function buildCli() {
         const model = opts.model as string | undefined;
         const problem = await modelProblem(model);
         if (problem) throw new Error(problem);
+        const store = openStore(String(opts.db), { exclusive: true });
         console.error('WARNING: `record` calls a real LLM and spends money.');
-        const store = openStore(String(opts.db));
         try {
           const complete = await recordDilemmas({
             dilemmas, only: opts.only === undefined ? undefined : String(opts.only).split(','), outDir: String(opts.out),

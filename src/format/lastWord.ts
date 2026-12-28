@@ -182,5 +182,8 @@ export function findVerbatim(text: string, quote: string): string | null {
 /** Collapse all whitespace and control characters, so no text can pose as a new line of a prompt. */
 export const oneLine = (s: string): string => s.replace(/[\s\p{Cc}]+/gu, ' ').trim();
 
+/** Whether two cases put to a speaker are one: capitals and spacing do not count. */
+export const sameCase = (a: string, b: string): boolean => oneLine(a).toLowerCase() === oneLine(b).toLowerCase();
+
 /** Words that contain a letter or a digit; a lone dash is not a word. */
 export const countWords = (s: string): number => s.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;

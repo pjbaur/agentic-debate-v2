@@ -4,8 +4,8 @@ import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { Type, type Static } from '@sinclair/typebox';
 import { Value } from '@sinclair/typebox/value';
-import type { DebateCompletedPayload, DebateStartedPayload, FloorPreparedPayload } from '../events/types.js';
-import { formatOf, isFork, oneLine } from '../format/lastWord.js';
+import type { DebateCompletedPayload, DebateFailedPayload, DebateStartedPayload, FloorPreparedPayload, JudgeEvaluationFailedPayload } from '../events/types.js';
+import { formatOf, isFork, sameCase } from '../format/lastWord.js';
 import { projectPublic, type PublicDebate } from '../format/projection.js';
 import type { LlmPort } from '../llm/port.js';
 import { rejudgeDebate, resumeDebate, runDebate } from '../protocol/engine.js';
@@ -58,6 +58,16 @@ export async function recordDilemmas(o: RecordOptions): Promise<boolean> {
   return complete;
 }
 
+/** An event as a recording shows it. An earlier attempt may have failed with whatever a
+ *  provider or a model wrote, which is not for the public; the database keeps it. */
+function forExport(e: StoredEvent): StoredEvent {
+  if (e.event_type === 'debate_failed') return { ...e, payload: { ...(e.payload as DebateFailedPayload), reason: 'A call to a model failed.' } };
+  if (e.event_type === 'judge_evaluation_failed') {
+    return { ...e, payload: { ...(e.payload as JudgeEvaluationFailedPayload), error_message: 'The judge gave no usable verdict.' } };
+  }
+  return e;
+}
+
 async function recordOne({ store, port, model, log, outDir }: RecordOptions, dilemma: Dilemma, file: string): Promise<boolean> {
   const params = lastWordRun(dilemma.motion, dilemma.a, dilemma.b, model);
   const view = (id: string): PublicDebate => projectPublic(store.readStream(id));
@@ -88,9 +98,11 @@ async function recordOne({ store, port, model, log, outDir }: RecordOptions, dil
   const timelines = new Map([[root, 'no question']]);
   for (const { who, turnSeq, quote, cases } of floor) {
     for (const [n, text] of cases.entries()) {
+      // The same case twice is one question, and would be paid for twice.
+      if (cases.findIndex((c) => sameCase(c, text)) < n) continue;
       const known = streams.find((events) => {
         const { id, parentId, challenge } = projectPublic(events);
-        return id !== root && parentId === root && challenge?.who === who && challenge.text === oneLine(text);
+        return id !== root && parentId === root && challenge?.who === who && sameCase(challenge.text, text);
       });
       const role_key = who === 'a' ? 'debater_a' as const : 'debater_b' as const;
       const id = known?.[0]!.debate_id ?? forkWithChallenge(store, root, { role_key, turn_seq: turnSeq, quote, text });
@@ -125,7 +137,7 @@ async function recordOne({ store, port, model, log, outDir }: RecordOptions, dil
   const done: StoredEvent[][] = [...timelines.keys()].filter((id) => isFinished(view(id))).map((id) => store.readStream(id));
   if (done[0]?.[0]!.debate_id === root) {
     mkdirSync(outDir, { recursive: true });
-    writeFileSync(file, `${JSON.stringify({ streams: done }, null, 1)}\n`);
+    writeFileSync(file, `${JSON.stringify({ streams: done.map((events) => events.map(forExport)) }, null, 1)}\n`);
   }
   return done.length === timelines.size;
 }

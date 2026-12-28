@@ -43,7 +43,7 @@ Unknown fingerprints still throw `SchemaDriftError`. A file database is copied t
 
 ## Viewer API (loopback only)
 `projectPublic(events)` -> names, sides, motion, turns, floor options, challenge, answer, verdict; no prompts, cards, usage or rejected attempts.
-`GET /api/library`, `GET /api/debates/:id`, `POST /api/debates`, `POST /api/debates/:id/challenge`, `POST /api/debates/:id/pass`. Polling, no new stream protocol. One runner per debate.
+`GET /api/library`, `GET /api/debates/:id`, `POST /api/debates`, `POST /api/debates/:id/challenge`, `POST /api/debates/:id/pass`. `POST /api/debates` takes an optional `requestId` (8-64 of `[A-Za-z0-9-]`); the same one again returns the same id. Polling, no new stream protocol. One runner per debate.
 Recorded debates are event streams in `recordings/*.json`, validated on load, served through the same projection.
 
 ## Sealed five words (added after the loop 1 experiment)
@@ -57,7 +57,7 @@ type Beat = 'opening' | 'held' | 'question' | 'answer' | 'press' | 'hit_back' | 
 interface PublicDebate {
   id: string; parentId: string | null; motion: string; recorded: boolean;
   status: 'running' | 'awaiting_move' | 'completed' | 'failed' | 'aborted'; failure: string | null; // plain words
-  cast: Record<Who, { slug: string; name: string; label: string; writtenBy: string }>;              // writtenBy = model
+  cast: Record<Who, { slug: string; name: string; label: string; writtenBy: string }>;              // writtenBy = model, or "m1 and m2" when several wrote for them
   turns: { seq: number; who: Who; beat: Beat; text: string; stance?: 'stand' | 'narrow' | 'withdraw' }[];
   floor: { who: Who; turnSeq: number; quote: string; cases: string[] }[];
   challenge: { who: Who; turnSeq: number; quote: string; text: string } | null;
@@ -70,7 +70,7 @@ interface LibraryItem { id: string; motion: string; recorded: boolean; status: P
   cast: PublicDebate['cast']; timelines: { id: string; challenge: PublicDebate['challenge']; stance: 'stand' | 'narrow' | 'withdraw' | null; winner: Who | null; judged: boolean }[] }   // first = no interruption
 ```
 Winner: higher KPI sum over two readings of the debate, in which the speakers exchange the names ONE and TWO (loop 2: the judge favours TWO).
-On a tie, the winner both readings name; otherwise null, and the page says the judge could not split them.
+On a tie, the winner both readings name; otherwise (also with one usable reading) null, and the page says the judge could not split them.
 
 ## Added after the loop 1 reviews
 - **Paid generation is opt-in.** `debate play` serves recordings and stored debates only. `POST /api/debates`, `/challenge` and `/pass` answer 403 with a plain sentence unless the server was started with

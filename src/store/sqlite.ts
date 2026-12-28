@@ -1,6 +1,7 @@
 import Database from 'better-sqlite3';
 import type { DebateState } from '../events/enums.js';
 import { assertValidated, type ValidatedEvent } from '../events/validate.js';
+import { lockDatabase } from './lock.js';
 import { applySchema } from './schema.js';
 
 declare const txBrand: unique symbol;
@@ -70,7 +71,7 @@ export class SqliteStore {
   private readonly db: Database.Database;
   private inTransaction = false;
 
-  constructor(db: Database.Database) {
+  constructor(db: Database.Database, private readonly onClose: () => void = () => {}) {
     this.db = db;
   }
 
@@ -222,16 +223,22 @@ export class SqliteStore {
 
   close(): void {
     this.db.close();
+    this.onClose();
   }
 }
 
-export function openStore(path: string): SqliteStore {
-  const db = new Database(path);
+/** Open a database. Whoever may spend money on it asks for `exclusive`: a second one
+ *  is refused with a plain sentence (see `lock.ts`) until this store is closed. */
+export function openStore(path: string, { exclusive = false }: { exclusive?: boolean } = {}): SqliteStore {
+  const release = exclusive ? lockDatabase(path) : () => {};
+  let db: Database.Database | undefined;
   try {
+    db = new Database(path);
     applySchema(db);
   } catch (error) {
-    db.close();
+    db?.close();
+    release();
     throw error;
   }
-  return new SqliteStore(db);
+  return new SqliteStore(db, release);
 }

@@ -652,6 +652,10 @@ schema before it can be persisted.
           ]
         }
       }
+    },
+    "model": {
+      "minLength": 1,
+      "type": "string"
     }
   }
 }
@@ -1258,6 +1262,40 @@ schema before it can be persisted.
         }
       }
     },
+    "usage": {
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "input_tokens",
+        "output_tokens",
+        "cost"
+      ],
+      "properties": {
+        "input_tokens": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "output_tokens": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cost": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "calls": {
+      "minimum": 2,
+      "type": "integer"
+    },
     "attempt": {
       "minimum": 2,
       "type": "integer"
@@ -1296,6 +1334,40 @@ schema before it can be persisted.
     "error_message": {
       "minLength": 1,
       "type": "string"
+    },
+    "usage": {
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "input_tokens",
+        "output_tokens",
+        "cost"
+      ],
+      "properties": {
+        "input_tokens": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "output_tokens": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cost": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "calls": {
+      "minimum": 2,
+      "type": "integer"
     },
     "attempt": {
       "minimum": 2,
@@ -2188,6 +2260,10 @@ schema before it can be persisted.
           ]
         }
       }
+    },
+    "model": {
+      "minLength": 1,
+      "type": "string"
     }
   }
 }
@@ -2254,6 +2330,10 @@ schema before it can be persisted.
     "calls": {
       "minimum": 2,
       "type": "integer"
+    },
+    "model": {
+      "minLength": 1,
+      "type": "string"
     }
   }
 }

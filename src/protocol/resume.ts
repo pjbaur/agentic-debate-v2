@@ -2,8 +2,8 @@ import type { StoredEvent } from '../store/sqlite.js';
 import { DEBATER_ROLE_KEYS, type DebaterRoleKey } from '../events/enums.js';
 import { FLOOR_AFTER_ROUND, formatOf, isFork } from '../format/lastWord.js';
 import type {
-  ChallengeAnsweredPayload, ChallengeRaisedPayload, ConfigSnapshot, FinalLineRecordedPayload, FloorPreparedPayload, RoundStartedPayload, RoundCompletedPayload, StallDetectedPayload,
-  CurveballInjectedPayload, JudgeResultRecordedPayload, JudgeResultFailedPayload, TurnAcceptedPayload, TurnRejectedPayload,
+  ChallengeAnsweredPayload, ChallengeRaisedPayload, ConfigSnapshot, FinalLineRecordedPayload, FinalResultRecordedPayload, FloorPreparedPayload, RoundStartedPayload, RoundCompletedPayload, StallDetectedPayload,
+  CurveballInjectedPayload, JudgeEvaluationFailedPayload, JudgeResultRecordedPayload, JudgeResultFailedPayload, TurnAcceptedPayload, TurnRejectedPayload,
 } from '../events/types.js';
 import { UsageTracker, type UsageSummary } from './usage.js';
 
@@ -76,11 +76,12 @@ export function rebuildUsage(events: StoredEvent[]): UsageTracker {
       // judge_evaluation_failed, which carries none); fold it into the judge bucket.
       const p = e.payload as JudgeResultFailedPayload;
       tracker.record('judge', p.usage);
-    } else if (
-      e.event_type === 'turn_rejected'
-      || e.event_type === 'final_result_recorded'
-      || e.event_type === 'judge_evaluation_failed'
-    ) {
+    } else if (e.event_type === 'final_result_recorded' || e.event_type === 'judge_evaluation_failed') {
+      // Only a `last_word_v1` verdict says what it used; a classic one is a call without tokens.
+      const p = e.payload as FinalResultRecordedPayload | JudgeEvaluationFailedPayload;
+      if (p.usage) tracker.record('judge', p.usage, p.calls);
+      else tracker.recordCallOnly();
+    } else if (e.event_type === 'turn_rejected') {
       tracker.recordCallOnly();
     } else if (e.event_type === 'debate_rejudged') {
       // Phase A: reopening a debate for a fresh judge attempt makes NO LLM call —
