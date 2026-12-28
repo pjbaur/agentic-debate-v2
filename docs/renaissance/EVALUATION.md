@@ -107,3 +107,29 @@ Three topics were recorded again because their cases needed private biography to
 Darwin's daughter Annie). The partner's-phone topic was recorded again because a strict quote check had cost Nietzsche both of
 his questions. No topic was recorded again to get another winner.
 
+
+## Loop 3: is the writing better?
+
+A reviewer called the prose repetitive. Counted over the 252 different speeches of the loop 2 library: 76 used "suppose"
+and 188 a dash. The speeches after the visitor's question also ran to about 290 words.
+
+Change 1: shorter exchanges (about 200 words), plain talk, one comparison per speech. Change 2, after the first reading:
+speak from your own life so that nobody else could have said it, end on something new, and let the sealed line give
+something away. Two readers (Claude Opus, Claude Sonnet) compared old and new blind, in opposite orders, four pairs each
+round. Votes for the new text:
+
+| Question | Change 1 (novel, mammoth) | Change 2 (novel, phone) |
+|---|---|---|
+| Rather hear | 5 of 8 | 5 of 8 (novel 4 of 4, phone 1 of 4) |
+| Easier to follow at first reading | 8 of 8 | 8 of 8 |
+| Better ending | 2 of 8 | 8 of 8 |
+| More like two different people | 1 of 8 | 3 of 8, one without preference (novel 3 of 4, phone 0 of 4) |
+| Answer each other more directly | 5 of 8 | 2 of 8, one without preference |
+| Funnier | 6 of 8 | 4 of 8 |
+| Repeats itself less | 4 of 8 | 6 of 8 |
+
+What is still weak, by both readers: maxims that sound wise and stop the reader, and "she" or "it" that could mean two
+people. The prompt now names both faults; that last change has not been compared.
+
+Note: AI readers, few pairs, and each round also had different cases, so this compares recordings as much as prompts. The
+library is therefore curated: the version readers preferred ships, dilemma by dilemma.
