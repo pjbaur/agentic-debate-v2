@@ -27,7 +27,7 @@ Baseline median 3.46, prototype median 7.38 (ui-council/scorecard.md). Prototype
 Defect batch 1 merged (665 tests). Working copy of the page: `$S/proto/index.html`.
 
 ## Loop 2: closed
-Application: engine `last_word_v1`, `debate play` / `record`, page `src/server/play.html`, seven recorded dilemmas (31 timelines). Median 7.70 (scorecard). Codex review: 12 findings, all fixed. Suite 945 passed at 8b376a3, tsc clean.
+Application: engine `last_word_v1`, `debate play` / `record`, page `src/server/play.html`, seven recorded dilemmas (30 timelines). Median 7.70 (scorecard). Codex review: 12 findings, all fixed. Suite 945 passed at 8b376a3, tsc clean.
 Live path played in a browser with glm-5.4: own topic, own case, verdict, no errors. Judge fairness: EVALUATION.md.
 
 ## Loop 3: running

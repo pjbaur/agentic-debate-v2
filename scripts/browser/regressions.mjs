@@ -24,4 +24,16 @@ export const regressions = [
   await page.click('.make .half.a .btn'); await sleep(500); ok('a lost reply keeps the form',/still here/.test(await text(page)));
   await page.click('.make .half.a .btn'); await sleep(900); const p=await page.eval('posts'); ok('the retry carries the same request id',p.length===2&&p[0][1].requestId&&p[0][1].requestId===p[1][1].requestId,JSON.stringify(p.map(x=>x[1].requestId)));
   ok('a failed refresh does not offer to create again',!/couldn.t be started/.test(await text(page)),(await text(page)).slice(0,60)); },
+ // the halfway vote gave the last speeches away; the poster forgot that you wavered; Space undid a mark; a 320 px phone cut the controls off
+ async({page,sleep})=>{ await page.view('desktop'); await page.goto(U,600);
+  const it=await page.eval(`(async()=>{const i=(await (await fetch('/api/library')).json()).items[0], t=i.timelines.find(x=>x.challenge&&x.challenge.who==='b'), d=await (await fetch('/api/debates/'+t.id)).json(); return {base:i.id,id:t.id,last:d.turns.filter(x=>x.beat==='last_word').map(x=>x.text)}})()`);
+  const at=async(step,log={},more={})=>{ await page.eval(`localStorage.setItem('${K}',${JSON.stringify(JSON.stringify({at:{base:it.base,id:it.id,step,pos:0},log:{[it.base]:{side:'a',...log}},whole:false,...more}))})`); await page.goto(U,900); };
+  await at('sway'); const half=await page.eval(`[...document.querySelectorAll('.sway .kept')].map(x=>x.innerText.replace(/\\s+/g,' ').replace(/[‘’]/g,"'"))`);
+  ok('halfway shows nothing unsaid',half.length===2&&half.every(x=>x&&!it.last.some(l=>l.replace(/\s+/g,' ').replace(/[‘’]/g,"'").includes(x))),half.join('|'));
+  await at('verdict',{mid:{[it.id]:'b'},vote:{[it.id]:'a'},ended:{[it.id]:1}}); ok('the poster and the verdict tell one story',/halfway, and came back/.test(await text(page))&&/halfway, and came back/.test(await page.eval(`document.querySelector('canvas').getAttribute('aria-label')`)));
+  await at('rest'); await page.click('.foot .mark .btn'); await page.eval(`document.dispatchEvent(new KeyboardEvent('keydown',{key:' ',bubbles:true}))`); await sleep(100);
+  ok('space leaves a mark alone',(await page.eval(`JSON.parse(localStorage.getItem('${K}')).log['${it.base}'].marks.length`))===1&&!(await page.eval(`!!document.activeElement.closest('.foot')`)));
+  await page.send('Emulation.setDeviceMetricsOverride',{width:320,height:700,deviceScaleFactor:1,mobile:true}); await sleep(200);
+  for(const step of ['open','floor','bet','rest','sway','five','ballot','verdict']){ await at(step,{vote:{[it.id]:'a'},five:{[it.id]:'Read it and say so'}}); const w=await page.eval('document.documentElement.scrollWidth'); ok(`fits 320 px: ${step}`,w<=320,w); }
+  await at('open',{},{whole:true}); await page.eval(`document.querySelector('.skip').focus()`); await page.eval(`document.activeElement.click()`); ok('one step past the lines',(await page.eval('document.activeElement.innerText'))==='Next'); },
 ];
