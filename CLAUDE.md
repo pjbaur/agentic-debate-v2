@@ -312,5 +312,6 @@ imports carry `.js`.
 mise exec -- npm run test:run                    # full suite, no network
 mise exec -- npx tsc --noEmit --pretty false     # typecheck (vitest does not)
 mise exec -- npm run gen:schema                   # regenerate SCHEMA.md
+mise exec -- npm run check:page                   # plays `debate play` in headless Chrome (about 40 s, free)
 mise exec -- npm run smoke                        # real-LLM smoke (spends money)
 ```

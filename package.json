@@ -12,6 +12,7 @@
     "test": "vitest",
     "test:run": "vitest run",
     "typecheck": "tsc --noEmit --pretty false",
+    "check:page": "node scripts/browser/check.mjs",
     "smoke": "tsx scripts/smoke.ts",
     "gen:schema": "tsx scripts/gen-schema.ts",
     "debate": "tsx src/cli.ts"

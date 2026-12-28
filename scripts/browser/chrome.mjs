@@ -1,5 +1,5 @@
 // Dependency-free screenshot driver (headless Chrome over CDP, Node 22 WebSocket).
-// usage: node capture.mjs <steps.mjs> <outdir>
+// usage: node chrome.mjs <steps.mjs> <outdir>
 // steps default-exports one async ({page, shot, sleep}) => {...} or an array of them; an array runs in parallel, one browser each.
 import { spawn } from 'node:child_process'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { pathToFileURL } from 'node:url';
 const CHROME = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
