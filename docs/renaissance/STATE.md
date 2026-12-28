@@ -4,7 +4,7 @@
 
 - Branch `renaissance/product-experiment` (from `main` 9b2a771), main checkout. No pushes, no merge to `main`, no paid application calls (`run`, `live`, `resume`, `rejudge`, `smoke`) without the owner's approval.
 - Scratch root `$S`: /private/tmp/claude-501/-Users-paulbaur-projects-agentic-debate-v2/844d6e01-2000-48f9-89e3-ddca686e5447/scratchpad
-- Baseline worktree: `$S/baseline` (detached 9b2a771; recreate with `git worktree add --detach`).
+- Baseline worktree: `$S/site-k7` (detached 9b2a771; recreate with `git worktree add --detach`).
 - Research reports: `$S/research/*/REPORT.md`; UX prototype `$S/research/ux/prototype.html`; loop 1 experiment `$S/exp1`.
 
 ## Spec amendment 9A - UI Council (owner, during loop 1)
@@ -16,6 +16,13 @@ Keep `ui-council/scorecard.md` and `retrospective.md`; final visual comparison r
 ## Direction
 See PRODUCT.md and DECISIONS.md. Name: Last Word. Flagship: Hold Them to It.
 
-## Loop 1 remaining
-1. Finish the relay experiment; read it critically. 2. Baseline screenshots and three baseline reviews.
-3. Thin prototype with real branches; Claude and GLM reviews. 4. Loop report.
+## Loop 1 status
+Done: research and challenge round, relay experiment (EVALUATION.md), contract (CONTRACT.md), defect batch 1 merged (27f6edc, 665 tests),
+baseline reviews from Claude and GPT (ui-council/scorecard.md; verbatim text in `$S/council/saved/`).
+Open: GLM baseline review (thread "Design review k7 (2)"); prototype at `$S/proto/index.html` (`node serve.mjs`, port 8790).
+Then: capture three viewports, fresh anonymous packet (pin Node 22 path in its start script; ask reviewers to save the review to a file),
+blind Claude + GLM review with A/B against baseline on the same `slice` debate, synthesis, loop report.
+Do not edit packet k7 while the GLM reviewer is reading it.
+
+## Loop 2 plan
+Order: migration and new events, then format/fork/floor/answer/final lines/epilogue in the engine, then server and library, then UI. See CONTRACT.md.
