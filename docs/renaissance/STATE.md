@@ -28,8 +28,8 @@ Defect batch 1 merged (665 tests). Working copy of the page: `$S/proto/index.htm
 
 ## Loop 2: running
 Objective: the flagship in the real engine and one connected journey from `debate play`.
-1. Engine: merged at 64fca95 (case and answer prompts, floor retry, cancellation; abort proven against the real provider). The engine played all five "novel" timelines live, see EVALUATION.md. Codex (gpt-6.3-astra) adversarial review of 9b2a771..64fca95 running in thread "Loop 2 - adversarial review of the last_word_v1 engine". `rejudgeDebate` has no `signal`. Full suite on this branch not rerun since the merge (engine branch: 802 passed).
-2. Page (thread B, `$S/proto/index.html`): 14 loop 1 fixes done; follow-up running (two-way bet, five timelines, font fallbacks). Final copy goes to `src/server/play.html`.
+1. Engine: merged at 64fca95 (case and answer prompts, floor retry, cancellation; abort proven against the real provider). The engine played all five "novel" timelines live, see EVALUATION.md. Codex (gpt-6.3-astra) reviewed 9b2a771..64fca95: 13 reproduced findings (5 high), none critical; sent to the engine thread, merge its branch again when it reports. Decisions: classic default model and empty-reply feedback changed on purpose (#9); a fork and its parent are pruned together (#11). `rejudgeDebate` has no `signal`. Full suite on this branch not rerun since the merge (engine branch: 802 passed).
+2. Page (thread B, `$S/proto/index.html`): all follow-ups done; Director fixed four faults found on real engine data (a fork has no floor of its own, model names, rule capitals). Final copy goes to `src/server/play.html`.
 3. Dilemmas: done, `content/dilemmas.json`.
 4. Server, library, `play`, `record`: running in its own worktree thread "Loop 2 - server, library and play command".
 5. Then: Director runs `debate record` live with glm-5.4 (35 timelines at most), reads the debates, commits `recordings/`.
