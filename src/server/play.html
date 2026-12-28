@@ -626,7 +626,7 @@ function room(d, at, L, item) {
       const mates = beats.filter(x => x.ti === b.ti), one = x => tapLine(L, x.who, x.text, paint, S.whole);
       if (S.whole) { if (fresh) now.replaceChildren(...mates.flatMap(x => { const s = one(x); if (step === 'open' && vow(x.who, x.text)) s.classList.add('rule-line'); return [s, ' ']; })); now.className = face(p); }
       else {
-        before.replaceChildren(...mates.filter(x => x.i < b.i).slice(innerWidth < 760 ? -1 : -3).flatMap(x => [one(x), ' ']));
+        const said = mates.filter(x => x.i < b.i).slice(-3), two = said.slice(-2); before.replaceChildren(...(innerWidth >= 760 ? said : innerHeight >= 760 && two.map(x => x.text).join(' ').length < 170 ? two : said.slice(-1)).flatMap(x => [one(x), ' ']));
         now.replaceChildren(one(b)); now.className = `${face(p)} ${step === 'open' && vow(b.who, b.text) ? 'vow' : ''} ${b.text.length <= 24 ? 'short' : b.text.length > 170 ? 'vast' : b.text.length > 105 ? 'long' : ''} ${fresh ? 'in' : ''}`;
       }
       if (fresh) { S.at.pos = pos; S.at.line = b.text; S.at.where = `${turn.textContent}. ${short(p)} has the floor.`; keep(); }
