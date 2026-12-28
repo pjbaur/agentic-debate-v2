@@ -117,7 +117,7 @@ SQLite (better-sqlite3). `transact(fn)` is the only way to write; `appendEvent` 
 
 Three KPIs per debater — Clash, Impact, Framework Integrity — each an integer
 1–5, summed unweighted. The RFD carries both debaters' KPIs and a rationale. A
-multi-judge panel (`judge_count`, §18) aggregates N judges (mean-rolled KPIs + mechanically joined rationale) into that one RFD, surfaced per-judge in `replay`/`reconstruct`.
+multi-judge panel (`judge_count`, §18) aggregates N judges (mean-rolled KPIs, rounded so the two sums keep the winner or draw of the unrounded totals, + mechanically joined rationale) into that one RFD, surfaced per-judge in `replay`/`reconstruct`.
 
 ## 10. Acceptance criteria
 
