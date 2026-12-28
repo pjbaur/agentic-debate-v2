@@ -1,0 +1,690 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Last Word</title>
+<link rel="icon" href="data:,">
+<style>
+/* Colour is meaning: blue is the first seat, red is the second, yellow is you. Nothing else is coloured.
+   Typeface is the person, whichever seat they are in. The house speaks in Avenir. */
+:root {
+  --a: #9fc6ff; --b: #f5503a; --you: #ffe500; --ink: #120b0a; --page: #fff;
+  --house: "Avenir Next", Avenir, "Segoe UI", system-ui, sans-serif;
+  --gut: 4.5vw;
+}
+* { box-sizing: border-box; margin: 0; }
+html { color-scheme: light; scroll-padding-bottom: 6rem; -webkit-text-size-adjust: 100%; }
+body { font: 500 1.0625rem/1.45 var(--house); color: var(--ink); background: var(--page); }
+button, input, textarea, select { font: inherit; color: inherit; border-radius: 0; }
+button { background: none; border: 0; padding: 0; text-align: left; cursor: pointer; }
+h1, h2, h3, ul { font-weight: 700; padding: 0; } li { list-style: none; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+[tabindex="-1"]:focus { outline: none; }
+[hidden] { display: none !important; }
+
+.p { --k: 1; font-size: calc(var(--fs, 1em) * var(--k)); }
+/* Each stack goes: the Mac face, its nearest kin elsewhere, then what every Windows or Linux machine has. Plain book serifs all look alike,
+   so where the real faces are missing Nietzsche goes bold and Curie goes to the typewriter: four people stay four people. */
+@font-face { font-family: "Nietzsche elsewhere"; font-weight: 100 900; src: local("Times New Roman Bold"), local("TimesNewRomanPS-BoldMT"), local("Liberation Serif Bold"), local("LiberationSerif-Bold"), local("Tinos Bold"), local("Nimbus Roman Bold"), local("NimbusRoman-Bold"), local("FreeSerif Bold"), local("FreeSerifBold"); }
+@font-face { font-family: "Curie elsewhere"; font-weight: 100 900; size-adjust: 96%; src: local("Courier New Bold"), local("CourierNewPS-BoldMT"), local("Nimbus Mono PS Bold"), local("NimbusMonoPS-Bold"), local("FreeMono Bold"), local("FreeMonoBold"), local("Liberation Mono Bold"), local("LiberationMono-Bold"), local("DejaVu Sans Mono Bold"), local("DejaVuSansMono-Bold"); }
+.socrates { font-family: Optima, "Linux Biolinum O", "Linux Biolinum", Candara, "Gill Sans", "Gill Sans MT", "Trebuchet MS", "DejaVu Sans Condensed", sans-serif; }
+.nietzsche { font-family: "Bodoni 72", "Bodoni MT", Didot, "Libre Bodoni", "Playfair Display", "Nietzsche elsewhere", serif; --k: 1.06; }
+.darwin { font-family: Baskerville, "Baskerville Old Face", "Libre Baskerville", "Palatino Linotype", P052, "URW Palladio L", Georgia, Gelasio, "Noto Serif", "DejaVu Serif", serif; }
+.curie { font-family: Rockwell, "Rockwell Nova", "Roboto Slab", "Curie elsewhere", monospace; --k: .89; }
+.a { background: var(--a); } .b { background: var(--b); } .you { background: var(--you); } .ink { background: var(--ink); color: #fff; }
+.ink :focus-visible, .ink:focus-visible { outline-color: #fff; }
+
+.on, .stroke { background: linear-gradient(transparent 16%, var(--you) 16% 88%, transparent 88%); -webkit-box-decoration-break: clone; box-decoration-break: clone; padding: 0 .12em; margin: 0 -.12em; }
+.tag { padding: 0 .1em; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.tag.a { background: linear-gradient(transparent 22%, var(--a) 22% 86%, transparent 86%); } .tag.b { background: linear-gradient(transparent 22%, var(--b) 22% 86%, transparent 86%); }
+.line { cursor: pointer; }
+@media (hover: hover) { .line:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .16em; } }
+.big { font-size: clamp(2.3rem, 5.4vw, 5.2rem); line-height: 1; letter-spacing: -.035em; text-wrap: balance; }
+.mid { font-size: clamp(1.7rem, 3.2vw, 3rem); line-height: 1.06; letter-spacing: -.025em; text-wrap: balance; }
+.go { font: 600 1.0625rem/1.3 var(--house); border-bottom: 2px solid; padding-bottom: .15rem; align-self: flex-start; }
+@media (hover: hover) { button:hover > .go { box-shadow: 0 3px 0 currentColor; } }
+.link { font-weight: 600; border-bottom: 2px solid; min-height: 44px; }
+.small { font-size: .9375rem; line-height: 1.4; }
+.pill { font: 600 .9375rem/1.2 var(--house); letter-spacing: 0; background: var(--you); padding: .2em .5em .25em; display: inline-block; vertical-align: middle; white-space: nowrap; }
+.bar { display: flex; justify-content: space-between; align-items: center; gap: 1.5rem; min-height: 44px; font-weight: 600; } .bar button { min-height: 44px; font-weight: 600; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: .25em; }
+
+/* Door: used on the front page, and again when you vote. First seat left, second seat right, everywhere. */
+.door { min-height: 100svh; display: grid; grid-template: auto 1fr / 1fr 1fr; } .door:has(.cont) { grid-template-rows: auto auto 1fr; }
+.ask { grid-column: 1 / -1; padding: 2vh var(--gut) 4vh; display: grid; grid-template-columns: minmax(0, 1fr) minmax(14rem, 21rem); gap: 2vh 4vw; align-items: end; }
+.ask .bar { grid-column: 1 / -1; } .brand { font-weight: 700; font-size: 1.25rem; letter-spacing: -.02em; }
+.half { padding: 3.6vh var(--gut); display: flex; flex-direction: column; justify-content: space-between; gap: 1.2rem; min-width: 0; }
+.half:focus-visible, .full:focus-visible, .cont:focus-visible, .way:focus-visible { outline-offset: -9px; }
+.half .who { --fs: 1.5rem; line-height: 1.1; } .half .who .pill { margin-left: .6em; }
+.half .say { --fs: clamp(2.6rem, 6.4vw, 6.2rem); line-height: .98; letter-spacing: -.02em; overflow-wrap: anywhere; }
+.kept { display: grid; gap: .9rem; --fs: clamp(1.2rem, 2vw, 1.8rem); line-height: 1.25; } .kept .none { font: 500 1.0625rem var(--house); }
+.cont { grid-column: 1 / -1; width: 100%; background: var(--you); padding: .8rem var(--gut); display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0 1.6rem; align-items: center; min-height: 60px; }
+.cont b { font-size: 1.25rem; letter-spacing: -.01em; } .cont .at { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (hover: hover) { .cont:hover b { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: .2em; } }
+.heard { display: flex; align-items: center; gap: .7rem; margin-top: .5rem; } .dil .heard { margin: 0; } .sq { display: inline-flex; gap: 3px; } .sq i { width: 13px; height: 13px; border: 2px solid var(--ink); } .sq i.f { background: var(--you); }
+.more { padding: 9vh 0 6vh; } .more > h2 { padding: 0 var(--gut) 3vh; }
+.dil { display: grid; grid-template-columns: 1fr 1fr; border-top: 2px solid var(--ink); }
+.dil header { grid-column: 1 / -1; padding: 3vh var(--gut) 2.6vh; display: flex; flex-wrap: wrap; gap: .5rem 2rem; align-items: baseline; justify-content: space-between; }
+.dil .half { padding-block: 1.4rem 1.5rem; gap: .8rem; } .dil .half .say { --fs: clamp(1.7rem, 3.2vw, 3rem); }
+/* Start your own: the same door, unpainted until you fill it in */
+.make { border-top: 2px solid var(--ink); display: grid; grid-template-columns: 1fr 1fr; }
+.make header { grid-column: 1 / -1; padding: 4vh var(--gut) 3vh; display: grid; gap: 1.2rem; }
+.make label { display: grid; gap: .35rem; font-weight: 600; } .make .half { justify-content: start; }
+.make input, .make select, .own textarea { width: 100%; min-height: 48px; padding: .45rem .7rem; background: #fff; border: 2px solid var(--ink); font-weight: 500; font-size: 1.125rem; }
+.make .btn { margin-top: .4rem; align-self: start; }
+
+/* The room: the speaker has the floor, the other seat keeps what is being answered */
+#room { min-height: 100svh; display: grid; grid-template: auto 1fr auto / minmax(0, 1fr); }
+#room .bar { padding: 1.2vh var(--gut) 0; position: relative; } #room .bar .motion { font-weight: 500; } #room.first .motion { visibility: hidden; }
+.floorplan { display: grid; min-height: 0; margin-top: calc(-44px - 1.2vh); }
+.exhibit { display: grid; min-width: 0; align-content: stretch; }
+.exhibit > div { padding: 2.4rem 2.2vw; display: grid; gap: .7rem; align-content: center; min-width: 0; } .exhibit > div:first-child { padding-top: 4.6rem; }
+.exhibit h2 { font-size: 1.0625rem; font-weight: 600; } .exhibit .said { --fs: clamp(1.35rem, 1.9vw, 1.75rem); line-height: 1.25; text-wrap: pretty; overflow-wrap: anywhere; }
+.exhibit .page { background: var(--page); } .exhibit .page .said { font-weight: 700; letter-spacing: -.02em; } .exhibit .you .said { font-weight: 600; letter-spacing: -.01em; }
+.exhibit .b.rule { border-right: 2px solid var(--ink); } .exhibit .a.rule { border-left: 2px solid var(--ink); }
+.stage { display: grid; grid-template-rows: auto minmax(0, 26%) 1fr; gap: 1.4rem; padding: 4.6rem var(--gut) 2.5vh; min-width: 0; min-height: 26rem; }
+.stage h1 { font-weight: inherit; line-height: 1.1; --fs: clamp(1.5rem, 2.2vw, 2rem); display: flex; flex-wrap: wrap; gap: .3em .6em; align-items: center; }
+#before { align-self: end; --fs: 1.25rem; line-height: 1.4; max-width: 40em; }
+#now { --fs: clamp(2rem, 4.1vw, 4.1rem); line-height: 1.08; letter-spacing: -.012em; text-wrap: balance; overflow-wrap: anywhere; }
+#now.short { --fs: clamp(3.2rem, 8vw, 8rem); line-height: .95; letter-spacing: -.03em; }
+#now.long { --fs: clamp(1.65rem, 3.1vw, 3.1rem); line-height: 1.13; }
+#now.vast { --fs: clamp(1.35rem, 2.4vw, 2.4rem); line-height: 1.2; }
+#now.wait { --fs: clamp(1.5rem, 2.6vw, 2.4rem); font-weight: 600; letter-spacing: -.02em; line-height: 1.2; } #now.wait small { display: block; font: 500 1.0625rem/1.5 var(--house); letter-spacing: 0; margin-top: .6rem; }
+.whole .stage { grid-template-rows: auto 1fr; } .whole #before { display: none; }
+.whole #now { --fs: clamp(1.2rem, 2.05vw, 1.95rem); line-height: 1.4; letter-spacing: 0; text-wrap: pretty; max-width: 33em; align-self: center; }
+.foot { position: sticky; bottom: 0; background: var(--ink); color: #fff; padding: .7rem var(--gut); display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: .6rem 2rem; font-weight: 600; }
+.foot button { min-height: 44px; } .foot .mark { min-width: 9.5rem; text-align: center; }
+.moves { justify-self: end; display: flex; gap: 1.6rem; white-space: nowrap; }
+@media (hover: hover) { .moves button:hover, .bar button:hover { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: .25em; } }
+.moves button:disabled { visibility: hidden; }
+.btn { background: var(--ink); color: #fff; padding: .7rem 1.4rem; font-weight: 600; min-height: 44px; }
+.foot .btn { background: var(--you); color: var(--ink); width: 100%; text-align: center; border: 2px solid var(--you); } .foot .btn[aria-pressed=true] { background: none; color: var(--you); } .foot .btn:disabled { background: none; color: #fff; border-color: #fff; cursor: default; }
+.tally { line-height: 1.35; font-size: .9375rem; } .tally > p { font-weight: 500; } .tally > div { display: flex; flex-wrap: wrap; gap: 0 1.4rem; } .tally span { display: inline-flex; gap: .4rem; align-items: center; }
+.tick { width: 7px; height: 15px; background: var(--you); } .tick + .tick { margin-left: -.15rem; }
+
+/* Your move: yellow is yours, the colour is the person you are asking. Yellow cards can be pressed. */
+.move { min-height: 100svh; display: grid; grid-template-rows: auto auto 1fr auto; background: var(--you); }
+.move > header { padding: 1.2vh var(--gut) 3vh; display: grid; gap: .7rem; } .move > header p.lead { font-size: 1.25rem; line-height: 1.35; max-width: 46em; }
+.pick { display: none; } .move > .opts { grid-row: 3; } .move > .after { grid-row: 4; }
+.opts { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.opt { padding: 4vh var(--gut); display: grid; gap: 3vh 4vw; min-width: 0; align-content: start; grid-template-rows: auto 1fr; }
+.opt .rule { display: grid; gap: .8rem; align-content: start; } .opt h2 { font-weight: inherit; --fs: 1.4rem; line-height: 1.1; }
+.opt blockquote { margin: 0; --fs: clamp(1.7rem, 3vw, 2.9rem); line-height: 1.1; letter-spacing: -.012em; text-wrap: balance; }
+.one .opt { grid-template: 1fr / minmax(0, 5fr) minmax(0, 6fr); } .one .opt blockquote { --fs: clamp(1.8rem, 4.6vw, 4.6rem); line-height: 1.05; }
+.one .card:not(.bet) { font-size: clamp(1.4rem, 2.5vw, 2.4rem); line-height: 1.14; }
+.cards { display: flex; flex-direction: column; gap: 1.1rem; min-width: 0; } .cards > .card { flex: 1 1 auto; } .cards > .own { flex: none; } .own > .card { min-height: 46px; font-size: 1.125rem; padding-block: .7rem; }
+.card { background: var(--you); border: 2px solid var(--ink); padding: 1.2rem 1.4rem; display: flex; flex-direction: column; justify-content: space-between; gap: 1rem; font-size: clamp(1.2rem, 1.9vw, 1.8rem); font-weight: 600; line-height: 1.2; letter-spacing: -.02em; width: 100%; overflow-wrap: anywhere; }
+.card .do { align-self: start; background: var(--ink); color: #fff; font: 600 1rem/1.2 var(--house); letter-spacing: 0; padding: .5rem .9rem .55rem; } .card small { font: 500 1rem/1.35 var(--house); letter-spacing: 0; }
+.card.bet { gap: .3rem; justify-content: center; font-size: clamp(1.4rem, 3vw, 2.9rem); font-weight: 700; letter-spacing: -.03em; line-height: 1.05; } .card.bet small { font-size: 1.125rem; }
+@media (hover: hover) { button.card:hover { background: #fff; } }
+.own { cursor: default; } .own form { display: grid; gap: .6rem; width: 100%; } .own label { font-size: 1.0625rem; letter-spacing: 0; } .own textarea { display: block; resize: vertical; min-height: 76px; letter-spacing: 0; line-height: 1.35; } .own .row { display: flex; justify-content: space-between; align-items: center; gap: 1rem; font: 500 .9375rem var(--house); letter-spacing: 0; }
+.after { display: flex; flex-wrap: wrap; gap: .2rem 2.4rem; } .move > .after { padding: 1.2vh var(--gut) 1.6vh; position: sticky; bottom: 0; background: var(--you); }
+
+/* The reckoning */
+.reckon { min-height: 100svh; display: grid; grid-template-rows: 1fr auto; }
+.reckon .body { padding: 1.2vh var(--gut) 4vh; display: grid; grid-template: auto auto 1fr / minmax(0, 5fr) minmax(0, 7fr); gap: 2.6vh 4vw; align-items: start; } .reckon .bar { grid-column: 1 / -1; }
+.reckon .call { display: grid; gap: 1.2rem; font-size: 1.25rem; justify-items: start; }
+.reckon h1 { font-size: clamp(2.6rem, 6.1vw, 6rem); line-height: .95; }
+.bet-won, .bet-lost { font-size: clamp(1.25rem, 2vw, 1.8rem); font-weight: 700; letter-spacing: -.02em; line-height: 1.2; }
+.bet-won { background: var(--you); padding: .35em .6em .4em; } .bet-lost { font-weight: 500; border-top: 2px solid var(--ink); padding-top: .5em; } .bet-lost b { display: block; }
+.reckon .evidence { grid-row: 2 / 4; grid-column: 2; display: grid; gap: 3vh; }
+.asked { background: var(--you); padding: .9rem 1.1rem 1rem; font-weight: 600; font-size: 1.125rem; line-height: 1.35; } .asked b { display: block; font-weight: 500; font-size: .9375rem; }
+.ruling { border: 0; padding: 0; margin: 0; min-width: 0; font-size: 1.0625rem; } .ruling p { margin-bottom: .1rem; } .ruling div { display: flex; flex-wrap: wrap; gap: 0 1.6rem; }
+.ruling button { min-height: 44px; font-weight: 500; } .ruling button span { border-bottom: 2px solid; padding: .1em .15em; } .ruling button[aria-pressed=true] { font-weight: 700; } .ruling button[aria-pressed=true] span { background: var(--you); }
+.claim { --fs: clamp(1.7rem, 3.4vw, 3.4rem); line-height: 1.12; letter-spacing: -.01em; text-wrap: balance; }
+.claim span { display: inline-block; }
+.claim.stand span { border-bottom: .2em solid var(--ink); padding-bottom: .22em; }          /* it has a floor under it */
+.claim.narrow span { border-inline: .14em solid var(--ink); padding-inline: .45em; } /* the walls come in */
+.claim.withdraw span { display: inline; text-decoration: line-through; text-decoration-thickness: .09em; } /* it is struck */
+.answer { --fs: clamp(1.15rem, 1.75vw, 1.65rem); line-height: 1.45; max-width: 36em; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; position: sticky; bottom: 0; }
+.full { padding: 1.2rem var(--gut) 1.4rem; display: grid; gap: .3rem; align-content: start; }
+.full b { font-size: clamp(1.4rem, 2.4vw, 2.2rem); line-height: 1.1; letter-spacing: -.02em; }
+@media (hover: hover) { .full:hover b { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: .16em; } }
+
+/* Five words */
+.five { min-height: 100svh; background: var(--you); padding: 1.2vh var(--gut) 4vh; display: grid; grid-template-rows: auto auto 1fr; gap: 3vh; }
+.five form { display: grid; gap: .9rem; align-content: end; }
+.five textarea { width: 100%; background: none; border: 0; border-bottom: 5px solid var(--ink); padding: .1em 0; font-weight: 700; font-size: clamp(1.7rem, 5vw, 4.8rem); line-height: 1.08; letter-spacing: -.03em; outline-offset: 8px; resize: none; overflow: hidden; display: block; overflow-wrap: anywhere; } .five textarea.lots { font-size: clamp(1.5rem, 3.8vw, 3.6rem); }
+.slots { display: flex; gap: .5rem; } .slots i { width: 2.6rem; height: .7rem; border: 2px solid var(--ink); } .slots i.f { background: var(--ink); }
+.reveal { min-height: 100svh; display: flex; flex-direction: column; } .reveal > .bar { padding: 1.2vh var(--gut) 0; }
+.seal { flex: 1; padding: 2.2vh var(--gut); display: grid; grid-template-rows: auto 1fr; gap: .4rem; }
+.seal h2 { font-weight: inherit; --fs: 1.4rem; line-height: 1.1; }
+.seal p { --fs: clamp(2.1rem, 6.4vw, 6.2rem); line-height: .98; letter-spacing: -.025em; text-wrap: balance; align-self: center; overflow-wrap: anywhere; } .seal p.lots { --fs: clamp(1.7rem, 4.4vw, 4.2rem); }
+.seal.shut p { visibility: hidden; }
+.seal.you p { font-weight: 700; letter-spacing: -.04em; }
+.reveal .full { min-height: 4.6rem; align-content: center; }
+
+/* The verdict */
+.verdict > section { padding: 0 var(--gut); margin-top: 7vh; } .verdict > section:first-child { margin-top: 0; padding-top: 1.2vh; }
+.verdict h2 { font-size: 1.25rem; letter-spacing: -.01em; margin-bottom: .7rem; }
+.verdict h1 { margin-top: 1.4vh; } .moved { font-size: clamp(1.25rem, 2vw, 1.8rem); font-weight: 600; letter-spacing: -.015em; line-height: 1.3; margin-top: 1.3rem; }
+.verdict .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 2rem 4vw; margin-top: 5vh; }
+.crux { font-size: clamp(1.2rem, 1.7vw, 1.55rem); line-height: 1.3; letter-spacing: -.01em; text-wrap: pretty; }
+/* Each column is one evening: what you did, what came back, who took it */
+.verdict .ways { padding: 0; } .ways > header { padding: 0 var(--gut) 2.4vh; } .ways h2.big { font-size: clamp(2.1rem, 4.6vw, 4.4rem); letter-spacing: -.035em; margin: 0 0 .7rem; }
+.grid { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); border-block: 2px solid var(--ink); overflow: hidden; }
+.side { display: grid; grid-template-columns: calc(16vw + var(--n) * 18vw) minmax(0, 1fr); border-block: 2px solid var(--ink); } .side .grid { border: 0; } .side .unheard { border-left: 2px solid var(--ink); padding: 1.3rem var(--gut) 1.3rem 1.6rem; } .side .unheard button { grid-template-columns: 7.5rem 1fr; }
+.way { display: grid; grid-row: span 3; grid-template-rows: subgrid; gap: 0; min-width: 0; } .way { box-shadow: -2px 0 0 var(--ink), 0 -2px 0 var(--ink); }
+.way > * { padding: 1.3rem 1.6rem; min-width: 0; overflow-wrap: anywhere; } .way:first-child > * { padding-left: var(--gut); }
+.way .q { background: var(--you); font-weight: 600; font-size: 1.1875rem; line-height: 1.3; } .way .q i { display: block; font-style: normal; font-weight: 500; font-size: .9375rem; margin-bottom: .25rem; }
+.way .r { --fs: clamp(1.35rem, 1.9vw, 1.75rem); line-height: 1.2; text-wrap: balance; } .way .r.none { background: var(--page); font: 500 1.125rem/1.35 var(--house); }
+.way .w { display: grid; align-content: end; min-height: 11rem; border-top: 2px solid var(--ink); } .way .w b { font-weight: inherit; --fs: clamp(1.7rem, min(15vw / var(--n), 4.4vw), 4.7rem); line-height: .95; letter-spacing: -.02em; } .way .w small { font: 600 1.125rem/1.3 var(--house); }
+.way.open { background: var(--page); } .way.open .q { background: none; } .way.open .w { border: 0; align-content: end; } .way .go { justify-self: start; font-size: 1.125rem; }
+@media (hover: hover) { button.way:hover { background: var(--you); } }
+.unheard { padding: 2.4vh var(--gut) 0; } .unheard h3 { font-size: 1.0625rem; margin-bottom: .3rem; } .unheard button { display: grid; grid-template-columns: 9rem 1fr; gap: .1rem 1.5rem; width: 100%; padding: .65rem 0; min-height: 44px; border-bottom: 1px solid var(--ink); } .unheard .same { visibility: hidden; } .unheard b { font-weight: 600; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .2em; }
+@media (hover: hover) { .unheard button:hover { background: var(--you); } }
+.verdict .best { padding: 4.4vh var(--gut) 5vh; } .best p { --fs: clamp(1.8rem, 4.2vw, 4rem); line-height: 1.07; letter-spacing: -.015em; text-wrap: balance; }
+.best h2 span { font-weight: 500; }
+.poster { display: grid; gap: .7rem; } .poster p { --fs: clamp(1.2rem, 1.8vw, 1.6rem); line-height: 1.3; }
+summary { cursor: pointer; font-weight: 600; padding: .7rem 0; min-height: 44px; }
+table { border-collapse: collapse; font-variant-numeric: tabular-nums; } th, td { text-align: left; padding: .4rem 1.8rem .4rem 0; font-weight: 500; }
+.script { display: grid; gap: 1.3rem; max-width: 40em; padding-top: .6rem; } .script p { --fs: 1.2rem; line-height: 1.45; } .script b { display: block; font: 600 .9375rem var(--house); }
+.verdict > .dil { margin-top: 7vh; padding: 0; } .verdict > .after { padding: 2vh var(--gut) 4vh; }
+
+.plain { min-height: 100svh; padding: 1.2vh var(--gut) 8vh; display: grid; grid-template-rows: auto 1fr; gap: 1.6rem; } .plain > div:last-child { display: grid; align-content: center; justify-items: start; gap: 1.4rem; } .plain p.big { font-weight: 700; } .plain p:not(.big) { font-size: 1.25rem; max-width: 32em; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .in { animation: in .16s ease-out; } @keyframes in { from { opacity: 0; } }
+  .claim.stand span { animation: plinth .5s .35s cubic-bezier(.2, .9, .3, 1) backwards; } @keyframes plinth { from { border-bottom-width: 0; padding-bottom: 0; } }
+  .claim.narrow span { animation: walls .8s .35s cubic-bezier(.6, 0, .2, 1) backwards; } @keyframes walls { from { padding-inline: 2.6em; margin-inline: -2.15em; border-color: transparent; } }
+  .claim.withdraw span { animation: strike .3s .5s backwards; } @keyframes strike { from { text-decoration-color: transparent; } }
+}
+@media (min-width: 761px) {
+  .move:not(.one) .card { font-size: clamp(1.0625rem, 1.46vw, 1.5rem); line-height: 1.24; letter-spacing: -.01em; padding: .9rem 1.2rem 1rem; gap: .7rem; } .move:not(.one) .opt { padding-block: 2.6vh; gap: 2vh; } .move:not(.one) .opt blockquote { --fs: clamp(1.5rem, 2.3vw, 2.3rem); } .move:not(.one) > header { padding-bottom: 2vh; }
+  /* seats have places: the speaker grows on their own side */
+  .floorplan { grid-template-columns: minmax(0, 1fr) clamp(15rem, 27vw, 27rem); } #room.b .floorplan { grid-template-columns: clamp(15rem, 27vw, 27rem) minmax(0, 1fr); }
+  .floorplan .exhibit { order: 1; } #room.b .floorplan .exhibit { order: 0; }
+}
+@media (max-width: 760px) {
+  :root { --gut: 1.25rem; } html { scroll-padding-bottom: 8rem; }
+  .big { font-size: 2.2rem; }
+  .door { grid-template: auto 1fr 1fr / 1fr; } .door:has(.cont) { grid-template-rows: auto auto 1fr 1fr; }
+  .ask { grid-template-columns: 1fr; gap: .7rem; padding-block: .3rem 1rem; }
+  .half { padding-block: .9rem 1rem; gap: .5rem; } .half .say { --fs: 2.6rem; } .dil .half .say { --fs: 1.7rem; } .dil .half { padding-block: 1rem; } .dil .go { font-size: .9375rem; }
+  .cont { grid-template-columns: minmax(0, 1fr); padding-block: .6rem; } .cont .go { display: none; }
+  .make { grid-template-columns: 1fr; }
+  #room .bar { padding-top: .1rem; } #room .bar .motion { display: none; }
+  .floorplan { margin: 0; grid-template-rows: auto 1fr; } .exhibit > div, .exhibit > div:first-child { padding: .6rem var(--gut) .7rem; gap: .15rem; } .exhibit h2 { font-size: .9375rem; } .exhibit .said { --fs: 1.0625rem; line-height: 1.3; } .exhibit .a.rule, .exhibit .b.rule { border-inline: 0; border-top: 2px solid var(--ink); }
+  .stage { padding: .8rem var(--gut); gap: .7rem; min-height: 17rem; grid-template-rows: auto minmax(0, 26%) 1fr; } .stage h1 { --fs: 1.35rem; } #before { --fs: 1.0625rem; }
+  .whole .stage { grid-template-rows: auto 1fr; } .whole #now { align-self: start; }
+  .foot { grid-template-columns: 1fr auto; padding-block: .5rem .3rem; gap: 0 1rem; } .foot .mark { grid-column: 1; grid-row: 1; } .tally { grid-column: 2; grid-row: 1; font-size: .875rem; } .tally .tick { display: none; } .tally > div { gap: 0 .8rem; }
+  .moves { grid-column: 1 / -1; justify-self: stretch; justify-content: space-between; gap: .8rem; }
+  .move > header { padding-block: .1rem .9rem; gap: .35rem; } .move > header p.lead { font-size: 1.0625rem; }
+  .opts { grid-auto-flow: row; } .opt, .one .opt { padding-block: 1rem 1.1rem; grid-template: auto 1fr / minmax(0, 1fr); gap: .9rem; } .opt .rule { gap: .3rem; } .opt h2 { --fs: 1.15rem; } .opt blockquote, .one .opt blockquote { --fs: 1.6rem; line-height: 1.12; }
+  .cards { gap: .6rem; } .card, .one .card:not(.bet) { padding: .7rem .9rem .8rem; gap: .55rem; font-size: 1.125rem; } .card .do { font-size: .9375rem; padding: .35rem .7rem .4rem; } .card.bet { font-size: 1.4rem; } .card.bet small { font-size: 1rem; }
+  .pick { display: grid; grid-template-columns: 1fr 1fr; } .pick button { min-height: 46px; padding: .4rem var(--gut); --fs: 1.1rem; border-bottom: 4px solid transparent; } .pick button[aria-pressed=true] { border-color: var(--ink); font-weight: 700; } .move:not(.one) .opt:not(.shown) { display: none; }
+  .move > .after { padding-block: .3rem .4rem; }
+  .reckon .body { display: flex; flex-direction: column; align-items: stretch; padding-block: .1rem 1rem; gap: 1rem; } .reckon .evidence { gap: .9rem; } .reckon .call { gap: .7rem; font-size: 1.0625rem; } .reckon h1 { font-size: 2.3rem; } .claim { --fs: 1.5rem; } .answer { line-height: 1.38; }
+  .asked { padding: .6rem .8rem .7rem; font-size: 1.0625rem; } .reckon .pair { position: sticky; bottom: 0; } .reckon .full { padding-block: .7rem .8rem; gap: .1rem; } .reckon .full b { font-size: 1.125rem; } .reckon .full span { font-size: .875rem; line-height: 1.3; }
+  .slots i { width: 2rem; } .five { padding-block: .1rem 1.4rem; gap: 1.2rem; }
+  .way { grid-row: auto; grid-template: auto 1fr / 1fr 1fr; } .way > *, .way:first-child > * { padding: .8rem var(--gut); } .way .q { grid-column: 1 / -1; font-size: 1.0625rem; } .way .w { min-height: 5.6rem; border-top: 0; border-left: 2px solid var(--ink); } .way .w b { --fs: 1.9rem; } .way .w small { font-size: 1rem; } .way .r { --fs: 1.25rem; }
+  .grid { grid-template-columns: minmax(0, 1fr); } .side { display: block; border: 0; } .side .grid { border-block: 2px solid var(--ink); } .side .unheard { border: 0; padding: 2.4vh var(--gut) 0; } .unheard button, .side .unheard button { grid-template-columns: 1fr; } .unheard .same { display: none; }
+  .way.open { grid-template: auto auto / 1fr; } .way.open .r { display: none; } .way.open .w { min-height: 0; border: 0; padding-top: 0; }
+  table { font-size: .9375rem; } th, td { padding-right: .8rem; }
+}
+@media (max-width: 760px) and (max-height: 720px) {
+  .big { font-size: 1.95rem; } #before { display: none; } .stage { grid-template-rows: auto 1fr; } .reckon .full span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; } .whole #now { --fs: 1.09rem; line-height: 1.36; } #now.long { --fs: 1.4rem; } #now.vast { --fs: 1.15rem; } #now { --fs: 1.8rem; } .half .say { --fs: 2.2rem; }
+  .opt blockquote, .one .opt blockquote { --fs: 1.35rem; } .move:not(.one) .opt h2 { display: none; } .own > .card { padding-block: .55rem; } .cards { gap: .35rem; } .card .do { padding: .22rem .6rem .28rem; } .card, .one .card:not(.bet) { font-size: 1.0625rem; line-height: 1.18; padding: .5rem .8rem .6rem; gap: .4rem; } .opt { padding-block: .5rem; gap: .45rem; } .stage { min-height: 14rem; } .seal { padding-block: .8rem; }
+}
+@media (min-width: 761px) and (max-height: 820px) { .card { padding: .8rem 1.2rem; gap: .7rem; } .opt { padding-block: 3vh; gap: 2vh 4vw; } .stage { gap: 1rem; } }
+</style>
+</head>
+<body>
+<main id="app"></main>
+<div id="say" role="status" style="position:absolute;top:0;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)"></div>
+
+<script>
+/* ---------- the server: the only place that knows where debates come from ---------- */
+const api = (() => {
+  const floors = new Map();
+  let files = false; // no server behind the page: read the recorded files instead
+  const tidy = v => typeof v === 'string' ? v.replace(/\*+([^*\s](?:[^*]*[^*\s])?)\*+/g, '$1').replace(/\s+/g, ' ').trim() : Array.isArray(v) ? v.map(tidy) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, tidy(x)])) : v;
+  async function call(url, body) {
+    const r = await fetch(url, body === undefined ? { cache: 'no-store' } : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    if (r.ok) return tidy(await r.json().catch(() => ({})));
+    const raw = await r.text().catch(() => ''); let plain = raw;
+    try { const j = JSON.parse(raw); plain = j.error?.message || j.error || j.message; } catch { /* it was already a sentence */ }
+    throw Object.assign(new Error(`${r.status} ${url}`), { status: r.status, plain: r.status < 500 && r.status !== 404 && typeof plain === 'string' && plain.length < 300 && !/[<{]/.test(plain) ? plain : null });
+  }
+  const at = (id, act) => `/api/debates/${encodeURIComponent(id)}${act ? `/${act}` : ''}`;
+  return {
+    async library() {
+      if (!files) try { return await call('/api/library'); } catch (e) { if (e.status !== 404) throw e; files = true; }
+      return { live: false, items: await call('data/library.json') };
+    },
+    async debate(id) { // a run that branched off carries no cases of its own: they belong to the debate it left
+      const get = x => call(files ? `data/${encodeURIComponent(x)}.json` : at(x)), d = await get(id);
+      if (d.parentId && !d.floor.length) { if (!floors.has(d.parentId)) floors.set(d.parentId, (await get(d.parentId)).floor); d.floor = floors.get(d.parentId); }
+      return d;
+    },
+    challenge: (id, { who, turnSeq, text }) => call(at(id, 'challenge'), { who, turnSeq, text }),
+    pass: id => call(at(id, 'pass'), {}),
+    create: ({ motion, a, b }) => call('/api/debates', { motion, a, b }),
+  };
+})();
+const FINAL = ['completed', 'failed', 'aborted'], cache = new Map();
+let lib = null, live = false;
+const library = async fresh => { if (fresh || !lib) { const r = await api.library(); lib = r.items; live = r.live === true; } return lib; };
+function debate(id) { // finished debates never change; anything else is asked for again
+  if (!cache.has(id)) { const p = api.debate(id).then(d => { if (!FINAL.includes(d.status)) cache.delete(id); return d; }); p.catch(() => cache.delete(id)); cache.set(id, p); }
+  return cache.get(id);
+}
+
+/* ---------- what we remember ---------- */
+const KEY = 'last-word.v2', CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let S = { at: null, log: {}, whole: null };
+try { const o = JSON.parse(localStorage.getItem(KEY) || '{}'); if (o && typeof o.log === 'object') S = { ...S, ...o }; } catch { /* unreadable: start fresh */ }
+if (S.whole === null) S.whole = CALM; // nobody who asked for less motion should meet a page that turns itself
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* private mode: play on, unsaved */ } };
+// heard: replies you have read. ended: runs you have seen judged. at: where you left off.
+const log = base => S.log[base] ??= { side: null, heard: {}, ended: {}, ruling: {}, bet: {}, vote: {}, five: {}, marks: [], at: null, when: 0 };
+
+/* ---------- small helpers ---------- */
+const app = document.getElementById('app'), say = document.getElementById('say');
+const SPEED = Number(new URLSearchParams(location.search).get('speed')) || 1;
+const curl = t => t.replace(/(^|[\s(\u201c])"/g, '$1\u201c').replace(/"/g, '\u201d').replace(/(^|[\s(\u201c])'/g, '$1\u2018').replace(/'/g, '\u2019').replace(/GPT-/g, 'GPT-\u2060'); // the data mixes straight and curly
+function h(tag, props, ...kids) { // text only ever enters the page as text
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) if (v !== undefined && v !== null && v !== false) k.startsWith('on') ? e[k] = v : e.setAttribute(k, v === true ? '' : v);
+  e.append(...kids.flat().filter(k => k !== null && k !== undefined && k !== false).map(k => typeof k === 'string' ? curl(k) : k)); return e;
+}
+const other = w => w === 'a' ? 'b' : 'a';
+const short = c => c.name.split(' ').at(-1);
+const PEOPLE = { socrates: 'Socrates', nietzsche: 'Friedrich Nietzsche', darwin: 'Charles Darwin', curie: 'Marie Curie' };
+const face = c => `p ${PEOPLE[c.slug] ? c.slug : ''}`;
+const sentences = t => t.split(/(?<=[.!?]|[.!?]["”’])\s+(?=["“‘'A-Z0-9])/);
+const words = t => t.trim().split(/\s+/).filter(Boolean);
+const named = (d, t) => t.replace(/\bONE\b/g, short(d.cast.a)).replace(/\bTWO\b/g, short(d.cast.b)); // the judge knows them only as ONE and TWO
+const DID = { stand: 'stands by it', narrow: 'narrows it', withdraw: 'takes it back' };
+const PAST = { stand: 'stood by it', narrow: 'narrowed it', withdraw: 'took it back' };
+const BET = { stand: ['Stand by it', 'Keeps the rule, even here.'], give: ['Give ground', 'Cuts an exception, or gives the rule up.'] };
+const won = (bet, did) => (bet === 'stand') === (did === 'stand'); // older visits may have saved a bet on "narrow" or "withdraw": both are giving ground
+// "zai/glm-5.4" is an address. "GLM-5.4" is a name.
+const maker = m => m.split('/').pop().replace(/^(glm|gpt)(?=-)/, x => x.toUpperCase()).replace(/^claude-([a-z]+)-(\d+)-(\d+).*$/, (_, x, a, b) => `Claude ${x[0].toUpperCase()}${x.slice(1)} ${a}.${b}`);
+const ruleText = q => `“${q[0].toUpperCase()}${q.slice(1)}”`; // often cut out of a longer sentence
+const credit = casts => { const m = [...new Set(casts.flatMap(c => [c.a.writtenBy, c.b.writtenBy]).map(maker))]; return `Simulated voices, written by ${m.join(' and ')}. Not real quotations.`; };
+const lastLine = t => { const s = sentences(t); let n = 1; while (n < s.length && words(s.slice(-n).join(' ')).length < 6) n++; return s.slice(-n).join(' '); };
+const heading = (props, ...kids) => h('h1', { tabindex: -1, 'data-focus': true, ...props }, ...kids);
+const bar = (...left) => h('div', { class: 'bar' }, left.length ? left : h('p', {}), h('button', { onclick: leave }, 'Leave'));
+const stroke = t => h('span', { class: 'stroke' }, t);
+
+let cold = true, token = 0, timers = [], keys = null, wake = null, clock = 0;
+const later = (f, ms) => { timers.push(setTimeout(f, ms / SPEED)); };
+const hush = () => { timers.forEach(clearTimeout); timers = []; };
+function put(node, focus = true) { app.replaceChildren(node); scrollTo(0, 0); if (focus) app.querySelector('[data-focus]')?.focus({ preventScroll: true }); }
+const title = t => { document.title = t ? `${curl(t)} | Last Word` : 'Last Word'; };
+const keep = () => { if (S.at) { const L = log(S.at.base); L.at = S.at.step === 'verdict' ? null : { ...S.at }; L.when = Date.now(); } save(); };
+function go(patch) { cold = false; S.at = { ...S.at, ...patch }; keep(); show(); }
+const enter = () => { if (!history.state) history.pushState({ in: 1 }, ''); };
+function start(base, side) { log(base).side = side; enter(); S.at = null; go({ base, id: base, step: 'open', pos: 0 }); }
+function resume(base) { enter(); S.at = { ...log(base).at }; cold = true; keep(); show(); }
+function home() { S.at = null; save(); show(); }
+function leave() { if (history.state) history.back(); else home(); }
+history.scrollRestoration = 'manual'; // every screen opens at its top
+addEventListener('popstate', () => { if (!history.state) home(); else if (!S.at) { const b = lib && unfinished()[0]; b ? resume(b.id) : show(); } else show(); });
+
+// Ask once a second until `got` is satisfied. Leaving the screen stops it.
+function poll(id, got) {
+  const mine = token; let bad = 0;
+  const tick = async () => {
+    if (mine !== token) return;
+    try { const d = await api.debate(id); bad = 0; if (mine !== token || got(d)) return; } catch (e) { if (mine !== token) return; if (++bad >= 8) return broken(e); }
+    setTimeout(tick, 1000);
+  };
+  setTimeout(tick, 1000);
+}
+function count(el) { // honest waiting: no bar, no promise, only how long it has been
+  clearInterval(clock); const t0 = Date.now(), f = () => { if (!el.isConnected && Date.now() - t0 > 2000) return clearInterval(clock); el.textContent = `${Math.round((Date.now() - t0) / 1000)} s`; };
+  f(); clock = setInterval(f, 1000); return el;
+}
+function waiting(text, yellow) {
+  title(text.replace(/\.$/, '')); const s = h('span', { 'aria-hidden': 'true' });
+  put(h('div', { class: 'plain' + (yellow ? ' you' : '') }, S.at ? bar() : h('div', {}), h('div', {}, h('p', { class: 'big', role: 'status' }, text), live && S.at && h('p', {}, 'It is being written now. ', s))), false); count(s);
+}
+// What a screen cannot open without, and what to say while it is missing.
+const NEED = {
+  floor: [d => d.floor.length > 0 || d.status !== 'running', 'Finding a rule you can hold them to.'],
+  five: [d => !!d.finals, 'They are each sealing one last line.'],
+  verdict: [d => !!d.verdict, 'The judge is still writing.'],
+};
+async function show() {
+  const mine = ++token, now = () => mine === token; hush(); keys = wake = null;
+  const slow = setTimeout(() => now() && waiting(!S.at ? 'Opening the doors.' : S.at.step === 'held' ? 'Your question is on its way.' : 'Taking their places.', S.at?.step === 'held'), 350);
+  try {
+    await library(live && !S.at); const at = S.at; // on the way home, look again: things may have finished
+    if (!at) { if (now()) front(); return; }
+    let item = lib.find(i => i.id === at.base);
+    if (!item && live) item = (await library(true)).find(i => i.id === at.base);
+    if (!item || !SCREENS[at.step]) { S.at = null; save(); if (now()) front(); return; }
+    const d = await debate(at.id); if (!now()) return;
+    const [ready, text] = NEED[at.step] || [() => true];
+    if (ready(d) || d.status === 'completed') return SCREENS[at.step](d, at, log(at.base), item);
+    if (FINAL.includes(d.status) || !live) return broken({ plain: stopped(d), ended: true });
+    clearTimeout(slow); waiting(text, at.step !== 'verdict'); poll(at.id, x => (ready(x) || FINAL.includes(x.status)) && (show(), true));
+  } catch (e) { if (now()) broken(e); }
+  finally { clearTimeout(slow); }
+}
+const stopped = d => d.failure || (FINAL.includes(d.status) ? 'This argument broke off before it finished.' : 'This one was never finished, and nothing new can be written here.');
+function broken(e, again = show) {
+  token++; hush(); keys = wake = null; if (!e.plain) console.warn('Last Word:', e.message);
+  const at = S.at, held = at?.step === 'held' || at?.step === 'bet', head = e.ended ? 'It stopped there.' : held ? 'The answer didn’t arrive.' : 'This one won’t start.';
+  title(head.replace(/\.$/, ''));
+  put(h('div', { class: 'plain', role: 'alert' }, at ? bar() : h('div', {}), h('div', {}, heading({ class: 'big' }, head),
+    h('p', {}, e.plain || (lib ? 'The argument couldn’t be loaded. Your place is saved.' : 'The arguments couldn’t be loaded. Check that Last Word is still running, then try again.')),
+    h('div', { class: 'after' }, !e.ended && h('button', { class: 'btn', onclick: again }, 'Try again'),
+      held && h('button', { class: 'link', onclick: () => go({ id: at.base, step: 'floor' }) }, 'Back to the question'),
+      at && e.ended && h('button', { class: 'link', onclick: () => { log(at.base).at = null; leave(); } }, 'Choose another dilemma')))));
+}
+
+/* ---------- 1. front page ---------- */
+const endedCount = i => i.timelines.filter(t => log(i.id).ended[t.id]).length;
+const unfinished = () => lib.filter(i => log(i.id).at && !['failed', 'aborted'].includes(i.status)).sort((x, y) => log(y.id).when - log(x.id).when);
+const halves = (cast, on, tail = w => `I’m with ${short(cast[w])}`, big) => ['a', 'b'].map(w => h('button', { class: `half ${w}`, onclick: () => on(w) },
+  big && h('span', { class: `who ${face(cast[w])}` }, cast[w].name), h('span', { class: `say ${face(cast[w])}` }, cast[w].label), h('span', { class: 'go' }, tail(w))));
+const NUM = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
+function tallyOf(i) { // one square for each way it can go, filled when you have heard it
+  const n = endedCount(i), all = i.timelines.length; if (!n) return null;
+  return h('p', { class: 'small heard' }, h('span', { class: 'sq', 'aria-hidden': 'true' }, i.timelines.map(t => h('i', { class: log(i.id).ended[t.id] ? 'f' : null }))), n === all ? 'You have heard every way this went.' : `You have heard ${NUM[n] || n} of the ${NUM[all] || all} ways this went.`);
+}
+function dilemma(i, tag = 'h3') {
+  return h('section', { class: 'dil' }, h('header', {}, h(tag, { class: 'mid' }, i.motion),
+    log(i.id).at ? h('button', { class: 'link', onclick: () => resume(i.id) }, 'Continue where you left off') : tallyOf(i)), halves(i.cast, w => start(i.id, w)));
+}
+function whereWas(i) { // the exact line, if we have it to hand
+  const at = log(i.id).at; if (['open', 'held', 'rest'].includes(at.step) && at.line) return `“${at.line}”`;
+  return { floor: 'Your move.', bet: 'Your move.', reckon: 'They had just answered you.', five: 'Five words. You first.', reveal: 'The sealed lines.', ballot: 'You were about to say who won.' }[at.step] || '';
+}
+function front() {
+  title('');
+  const open = lib.filter(i => !['failed', 'aborted'].includes(i.status) && (live || i.status === 'completed'));
+  if (!open.length && !live) return put(h('div', { class: 'plain' }, h('div', {}), h('div', {}, heading({ class: 'big' }, 'No arguments yet.'), h('p', {}, 'The library is empty.'))));
+  const on = unfinished().filter(i => open.includes(i))[0], rest = open.filter(i => i !== on), first = rest.find(i => !endedCount(i) && !log(i.id).at) || rest[0] || on, more = open.filter(i => i !== first);
+  put(h('div', {},
+    first && h('section', { class: 'door' },
+      on && h('button', { class: 'cont', onclick: () => resume(on.id) }, h('b', {}, 'Continue'), h('span', { class: 'at' }, `${on.motion} ${whereWas(on)}`), h('span', { class: 'go' }, 'Back to your place')),
+      h('div', { class: 'ask' }, h('div', { class: 'bar' }, h('p', { class: 'brand' }, 'Last Word'), live && h('button', { onclick: () => document.getElementById('motion').focus() }, 'Start your own')),
+        heading({ class: 'big' }, first.motion),
+        h('div', {}, h('p', {}, 'Take a side. Each gives you a rule to live by. Then you try to break one.'), h('p', { class: 'small', style: 'margin-top:.5rem' }, credit(open.map(i => i.cast))), tallyOf(first))),
+      halves(first.cast, w => start(first.id, w), undefined, true)),
+    more.length > 0 && h('div', { class: 'more' }, h('h2', { class: 'mid' }, 'Other things to fall out over'), more.map(i => dilemma(i))),
+    live && make()));
+}
+function make() { // only when something can be written
+  const pick = { a: 'socrates', b: 'curie' }, el = {}, note = h('p', { role: 'alert', style: 'font-weight:600' });
+  const motion = h('input', { type: 'text', id: 'motion', maxlength: 200, autocomplete: 'off', placeholder: 'You should always tell the truth.' });
+  const dress = () => ['a', 'b'].forEach(w => { el[w].who.value = pick[w]; el[w].who.className = `p ${pick[w]}`; el[w].btn.replaceChildren(curl(`I’m with ${PEOPLE[pick[w]].split(' ').at(-1)}`)); });
+  async function send(side) {
+    const v = { motion: motion.value.replace(/\s+/g, ' ').trim(), a: { slug: pick.a, label: el.a.label.value.replace(/\s+/g, ' ').trim() }, b: { slug: pick.b, label: el.b.label.value.replace(/\s+/g, ' ').trim() } };
+    const bad = !v.motion ? [motion, 'Give them something to argue about.'] : !v.a.label ? [el.a.label, `What does ${PEOPLE[pick.a]} say, in a few words?`] : !v.b.label ? [el.b.label, `What does ${PEOPLE[pick.b]} say, in a few words?`] : null;
+    if (bad) { note.textContent = bad[1]; bad[0].focus(); return; }
+    note.textContent = 'Asking them both in.'; const btns = [el.a.btn, el.b.btn]; btns.forEach(b => b.disabled = true);
+    try { const r = await api.create(v); await library(true); start(r.id, side); } catch (e) { note.textContent = e.plain || 'That couldn’t be started. What you wrote is still here, so you can try again.'; btns.forEach(b => b.disabled = false); }
+  }
+  const half = (w, ex) => {
+    const who = h('select', { onchange: e => { const was = pick[w]; pick[w] = e.target.value; if (pick[w] === pick[other(w)]) pick[other(w)] = was; dress(); } }, Object.entries(PEOPLE).map(([k, n]) => h('option', { value: k }, n)));
+    const label = h('input', { type: 'text', maxlength: 40, autocomplete: 'off', placeholder: ex }), btn = h('button', { class: 'btn', type: 'button', onclick: () => send(w) }); el[w] = { who, label, btn };
+    return h('div', { class: `half ${w}` }, h('label', {}, 'Who', who), h('label', {}, 'Their side, in a few words', label), btn);
+  };
+  const f = h('form', { class: 'make', onsubmit: e => e.preventDefault(), oninput: () => { note.textContent = ''; } }, h('header', {}, h('h2', { class: 'mid' }, 'Start your own'), h('label', { for: 'motion' }, 'What should they argue about?', motion), note), half('a', 'Always.'), half('b', 'Not always.'));
+  dress(); return f;
+}
+
+/* ---------- 2, 4, 5. the room ---------- */
+const part = (d, step) => d.turns.filter(t => step === 'open' ? t.beat === 'opening' : step === 'held' ? t.beat === 'held' : t.beat !== 'opening' && t.beat !== 'held');
+const whole = (d, step) => d.status === 'completed' || part(d, step).length >= (step === 'open' ? 2 : step === 'held' ? 1 : 6);
+const upNext = (d, step) => step === 'held' ? d.challenge?.who || 'a' : part(d, step).length % 2 ? 'b' : 'a';
+const marked = (L, text) => L.marks.some(m => m.text === text);
+function mark(L, who, text) { marked(L, text) ? L.marks = L.marks.filter(m => m.text !== text) : L.marks.push({ who, text }); save(); }
+function tapLine(L, who, text, after, focusable) {
+  const s = h('span', { class: 'line' + (marked(L, text) ? ' on' : ''), ...(focusable ? { role: 'button', tabindex: 0, 'aria-pressed': String(marked(L, text)) } : {}) }, text);
+  const hit = e => { e.stopPropagation(); mark(L, who, text); s.classList.toggle('on', marked(L, text)); if (focusable) s.setAttribute('aria-pressed', marked(L, text)); after?.(); };
+  s.onclick = hit; if (focusable) s.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); hit(e); } };
+  return s;
+}
+const yours = (L, w) => L.side === w && h('span', { class: 'pill' }, 'your side');
+function room(d, at, L, item) {
+  const step = at.step; let beats = [];
+  const build = () => { beats = part(d, step).flatMap((t, ti) => sentences(t.text).map((text, i, all) => ({ who: t.who, seq: t.seq, text, ti, i, last: i === all.length - 1 }))); };
+  const done = () => step === 'open' ? go({ step: 'floor', pos: 0 }) : step === 'held' ? go({ step: 'reckon' }) : go({ step: 'five' });
+  build(); if (!beats.length && whole(d, step)) return done();
+  if (step === 'open') item.timelines.forEach(t => debate(t.id).catch(() => {})); // so the answer is ready when you ask
+  let pos = Math.min(at.pos || 0, Math.max(0, beats.length - 1)), paused = cold, blank = false, wait = !beats.length, seat = null; // a page you come back to waits for you
+
+  const turn = h('p', {}), name = heading({}), before = h('p', { id: 'before' }), now = h('p', { id: 'now', 'aria-live': 'polite', 'aria-atomic': 'true' }), side = h('aside', { class: 'exhibit', 'aria-label': 'What is being answered' });
+  const land = h('button', { class: 'btn', onclick: () => { mark(L, beats[pos].who, beats[pos].text); paint(); } }, 'That landed');
+  const hint = h('p', {}, 'Tap any line that lands.'), tally = h('div', { class: 'tally' });
+  const back = h('button', { onclick: () => prev() }, 'Back'), pause = h('button', { onclick: () => { paused = !paused; arm(); } }), nextB = h('button', { onclick: () => next() }, 'Next');
+  const mode = h('button', { onclick: () => { S.whole = !S.whole; save(); paused = false; paint(true); arm(); } });
+  const root = h('div', { id: 'room' }, bar(turn, h('p', { class: 'motion' }, d.motion)),
+    h('div', { class: 'floorplan' }, side, h('div', { class: 'stage' }, name, before, now)),
+    h('footer', { class: 'foot' }, tally, h('div', { class: 'mark' }, land, hint), h('div', { class: 'moves' }, back, pause, nextB, mode)));
+  root.onclick = e => { if (!e.target.closest('button, .line, .foot, .exhibit') && !String(getSelection())) next(); };
+
+  const turnStart = p => beats.findIndex(b => b.ti === beats[p].ti);
+  // Everything that says whose turn it is changes together, or not at all.
+  function dress(who, seq) {
+    root.className = [who, S.whole && 'whole', root.classList.contains('first') && 'first'].filter(Boolean).join(' ');
+    const id = `${who}${seq}`; if (seat === id) return; seat = id;
+    const p = d.cast[who], c = d.challenge, i = seq === undefined ? d.turns.length : d.turns.findIndex(t => t.seq === seq), foe = d.cast[other(who)];
+    const total = 8 + (c ? 1 : 0), said = step === 'held' ? null : d.turns.slice(0, i).findLast(t => t.who !== who);
+    name.replaceChildren(h('span', { class: face(p) }, p.name), yours(L, who) || ''); before.className = face(p);
+    root.classList.toggle('first', !said && !(step === 'held' && c)); turn.textContent = `Turn ${Math.min(i + 1, total)} of ${total}`; say.textContent = `${turn.textContent}. ${p.name}.`; title(`${short(p)}, turn ${Math.min(i + 1, total)}: ${d.motion}`);
+    side.replaceChildren(...(step === 'held' && c ? [h('div', { class: `${who} rule` }, h('h2', {}, `${short(p)}’s rule`), h('p', { class: `said ${face(p)}` }, ruleText(c.quote))), h('div', { class: 'you' }, h('h2', {}, 'You asked'), h('p', { class: 'said' }, c.text))]
+      : said ? [h('div', { class: other(who) }, h('h2', {}, `Answering ${short(foe)}`), h('p', { class: `said ${face(foe)}` }, lastLine(said.text)))]
+      : [h('div', { class: 'page' }, h('h2', {}, 'The question'), h('p', { class: 'said' }, d.motion))]));
+  }
+  function paint(fresh) {
+    if (wait) { // the next speaker has been called and has not spoken yet
+      const w = upNext(d, step), s = h('span', { 'aria-hidden': 'true' }); dress(w); before.replaceChildren(); now.className = 'p wait';
+      now.replaceChildren(curl(`${short(d.cast[w])} is working on ${step === 'open' && !beats.length ? 'an opening' : 'an answer'}.`), h('small', {}, 'It is being written now. ', count(s)));
+    } else if (blank) { dress(beats[pos].who, beats[pos].seq); before.replaceChildren(); now.replaceChildren(); }
+    else {
+      const b = beats[pos], p = d.cast[b.who]; dress(b.who, b.seq);
+      const mates = beats.filter(x => x.ti === b.ti), one = x => tapLine(L, x.who, x.text, paint, S.whole);
+      if (S.whole) { if (fresh) now.replaceChildren(...mates.flatMap(x => [one(x), ' '])); now.className = face(p); }
+      else {
+        before.replaceChildren(...mates.filter(x => x.i < b.i).slice(innerWidth < 760 ? -1 : -3).flatMap(x => [one(x), ' ']));
+        now.replaceChildren(one(b)); now.className = `${face(p)} ${b.text.length <= 24 ? 'short' : b.text.length > 170 ? 'vast' : b.text.length > 105 ? 'long' : ''} ${fresh ? 'in' : ''}`;
+      }
+      if (fresh) { S.at.pos = pos; S.at.line = b.text; keep(); }
+      land.setAttribute('aria-pressed', marked(L, b.text));
+    }
+    const idle = wait || blank; land.disabled = idle; if (idle) land.setAttribute('aria-pressed', 'false');
+    land.hidden = pause.hidden = S.whole; pause.hidden ||= wait; nextB.hidden = wait; hint.hidden = !S.whole;
+    mode.textContent = S.whole ? 'Line by line' : 'Whole turns'; back.disabled = !beats.length || (!wait && (S.whole ? turnStart(pos) : pos) === 0);
+    const n = w => d.turns.filter(t => t.who === w).flatMap(t => sentences(t.text)).filter(t => marked(L, t)).length;
+    tally.replaceChildren(h('p', {}, 'Lines that landed on you'), h('div', {}, ['a', 'b'].map(w => h('span', {}, `${short(d.cast[w])} ${n(w)}`, Array.from({ length: Math.min(n(w), 9) }, () => h('i', { class: 'tick' }))))));
+  }
+  // A line stays for as long as it takes to read, plus a breath. The last line of a turn gets a longer one, while its speaker still has the floor.
+  function arm() {
+    hush(); pause.textContent = paused ? 'Resume' : 'Pause'; if (S.whole || paused || wait || document.hidden) return;
+    const b = beats[pos]; later(next, blank ? 1300 : words(b.text).length * 235 + (b.text.length <= 24 ? 1050 : 750) + (b.last ? 1300 : 0));
+  }
+  function to(p) { pos = p; blank = wait = false; paint(true); arm(); if (S.whole) scrollTo(0, 0); }
+  function next() {
+    if (wait) return; if (blank) return to(pos);
+    const end = S.whole ? beats.findLastIndex(b => b.ti === beats[pos].ti) : pos;
+    if (end < beats.length - 1) return to(end + 1);
+    if (whole(d, step)) return done();
+    if (FINAL.includes(d.status) || !live) return broken({ plain: stopped(d), ended: true });
+    wait = true; paint(); arm();
+  }
+  function prev() { if (wait) { if (beats.length) to(S.whole ? turnStart(beats.length - 1) : beats.length - 1); } else if (blank) return; else if (S.whole) { const s = turnStart(pos); if (s) to(turnStart(s - 1)); } else if (pos) to(pos - 1); }
+  keys = e => {
+    if (e.key === 'ArrowRight') next(); else if (e.key === 'ArrowLeft') prev(); else if (e.key === 'm' && !S.whole && !land.disabled) land.click();
+    else if (e.key === ' ' && !e.target.closest('button, [role=button]')) S.whole ? next() : pause.click(); else return false;
+  };
+  if (!whole(d, step)) {
+    if (wait && FINAL.includes(d.status)) return broken({ plain: stopped(d), ended: true });
+    if (live && !FINAL.includes(d.status)) poll(at.id, x => {
+      const had = beats.length; Object.assign(d, x); build();
+      if (wait && beats.length > had) to(had);
+      else if (wait && whole(d, step)) { done(); return true; }
+      else if (wait && FINAL.includes(d.status)) { broken({ plain: stopped(d), ended: true }); return true; }
+      return whole(d, step) || FINAL.includes(d.status);
+    });
+  }
+  blank = step === 'held' && !S.whole && !pos && !cold && !wait; // let the question hang
+  wake = arm; paint(true); put(root); arm();
+}
+
+/* ---------- 3. your move ---------- */
+const same = (x, y) => x.replace(/\s+/g, ' ').trim() === y.replace(/\s+/g, ' ').trim();
+const timeline = (item, who, text) => item.timelines.find(t => t.challenge && t.challenge.who === who && same(t.challenge.text, text));
+const silent = item => item.timelines.find(t => !t.challenge);
+// One option per speaker; a case nobody recorded is offered only where it can be answered.
+const options = (d, item) => ['a', 'b'].map(w => d.floor.find(f => f.who === w)).filter(Boolean).map(o => ({ ...o, cases: o.cases.filter(c => live || timeline(item, o.who, c)) })).filter(o => live || o.cases.length);
+async function silence(at) {
+  const mine = ++token; hush();
+  try { const d = await debate(at.base); if (live && d.status === 'awaiting_move') { await api.pass(at.base); cache.delete(at.base); } if (mine === token) go({ id: at.base, step: 'rest', pos: 0 }); } catch (e) { if (mine === token) broken(e, () => silence(at)); }
+}
+const ruleOf = (d, o, tag = 'h2') => h('div', { class: 'rule' }, h(tag, { class: face(d.cast[o.who]) }, d.cast[o.who].name), h('blockquote', { class: face(d.cast[o.who]) }, ruleText(o.quote)));
+function floor(d, at, L, item) {
+  const opts = options(d, item); if (!opts.length) return silence(at);
+  const two = opts.length > 1; let shown = Math.max(0, opts.findIndex(o => o.who === at.who));
+  title('Your move');
+  const own = o => {
+    const card = h('div', { class: 'own' }), open = h('button', { class: 'card', onclick: () => {
+      const n = h('span', {}, '200 left'), box = h('textarea', { id: `own-${o.who}`, maxlength: 200, rows: 2, oninput: () => { n.textContent = `${200 - box.value.length} left`; } });
+      const send = () => { const text = box.value.replace(/\s+/g, ' ').trim(); if (!text) { n.textContent = 'Write the case first.'; box.focus(); return; } go({ id: at.base, step: 'bet', who: o.who, text }); };
+      box.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } };
+      card.className = 'own card'; card.replaceChildren(h('form', { onsubmit: e => { e.preventDefault(); send(); } }, h('label', { for: `own-${o.who}` }, `Your own case for ${short(d.cast[o.who])}`), box, h('div', { class: 'row' }, h('button', { class: 'do', style: 'min-height:44px' }, `Ask ${short(d.cast[o.who])}`), n))); box.focus({ preventScroll: true }); card.scrollIntoView({ block: 'nearest' });
+    } }, 'Write your own case'); card.append(open); return card;
+  };
+  const panels = opts.map((o, i) => h('section', { class: `opt ${o.who}` + (i === shown ? ' shown' : ''), 'aria-label': `${short(d.cast[o.who])}’s rule` }, ruleOf(d, o),
+    h('div', { class: 'cards' }, o.cases.map(text => { const t = timeline(item, o.who, text), s = t && L.heard[t.id]; return h('button', { class: 'card', onclick: () => go({ id: at.base, step: 'bet', who: o.who, text }) }, h('span', {}, text), h('span', { class: 'do' }, s ? `Ask again. (${short(d.cast[o.who])} ${PAST[s] || 'answered'}.)` : `Ask ${short(d.cast[o.who])} this`)); }), live && own(o))));
+  const tabs = opts.map((o, i) => h('button', { class: `${o.who} ${face(d.cast[o.who])}`, 'aria-pressed': String(i === shown), onclick: () => { panels.forEach((p, j) => p.classList.toggle('shown', j === i)); tabs.forEach((t, j) => t.setAttribute('aria-pressed', String(j === i))); S.at.who = o.who; keep(); } }, `${short(d.cast[o.who])}’s rule`));
+  const who = short(d.cast[opts[0].who]);
+  put(h('div', { class: `move ${two ? '' : 'one'}` }, h('header', {}, bar(h('p', {}, 'Your move')), heading({ class: 'mid' }, two ? 'Hold one of them to it.' : `Hold ${who} to it.`), h('p', { class: 'lead' }, `Pick a case that might break the rule. ${two ? 'Whoever you ask' : who} has to answer it.`)),
+    two ? h('div', { class: 'pick' }, tabs) : h('div', {}), h('div', { class: 'opts' }, panels),
+    h('div', { class: 'after' }, h('button', { class: 'link', onclick: () => silence(at) }, L.ended[silent(item)?.id] ? 'Say nothing again' : 'Say nothing. Let them go on.'))));
+}
+function bet(d, at, L, item) {
+  const o = d.floor.find(f => f.who === at.who) || d.floor.find(f => f.cases.some(c => same(c, at.text))) || d.floor[0]; if (!o) return go({ step: 'floor' });
+  const who = short(d.cast[o.who]); title(`What will ${who} do?`);
+  async function ask(b) {
+    let t = timeline(item, o.who, at.text); const mine = ++token;
+    if (!t) {
+      if (!live) return broken({ plain: 'Nobody has recorded an answer to that one.' });
+      waiting('Your question is on its way.', true);
+      try { const r = await api.challenge(at.base, { who: o.who, turnSeq: o.turnSeq, text: at.text }); await library(true); item = lib.find(i => i.id === at.base) || item;
+        t = item.timelines.find(x => x.id === r.id); if (!t) item.timelines.push(t = { id: r.id, challenge: { who: o.who, turnSeq: o.turnSeq, quote: o.quote, text: at.text }, stance: null, winner: null }); } catch (e) { if (mine === token) broken(e, () => ask(b)); return; }
+      if (mine !== token) return;
+    }
+    if (b) L.bet[t.id] = b; else delete L.bet[t.id]; delete L.ruling[t.id]; go({ id: t.id, step: 'held', pos: 0 });
+  }
+  put(h('div', { class: 'move one' }, h('header', {}, bar(h('p', {}, 'Your bet')), heading({ class: 'mid' }, `What will ${who} do?`), h('p', { class: 'lead' }, 'You ask: ', h('b', {}, at.text))), h('div', {}),
+    h('div', { class: 'opts' }, h('section', { class: `opt ${o.who}` }, ruleOf(d, o), h('div', { class: 'cards' }, Object.entries(BET).map(([k, [v, gloss]]) => h('button', { class: 'card bet', onclick: () => ask(k) }, h('span', {}, v), h('small', {}, gloss)))))),
+    h('div', { class: 'after' }, h('button', { class: 'link', onclick: () => ask(null) }, 'No bet. Just ask.'), h('button', { class: 'link', onclick: () => go({ step: 'floor' }) }, 'Ask something else'))));
+}
+
+/* ---------- 4. the reckoning ---------- */
+function reckon(d, at, L, item) {
+  const t = d.turns.find(x => x.beat === 'held'), c = d.challenge; if (!t || !c) return go({ step: 'rest', pos: 0 });
+  const who = short(d.cast[t.who]), did = t.stance; L.heard[d.id] = did || 'given'; save(); title(`${who} ${DID[did] || 'answered'}`);
+  const opts = options(d, item).sort((x, y) => (y.who === c.who) - (x.who === c.who)), fresh = opts.flatMap(o => o.cases.map(text => ({ who: o.who, text }))).find(x => !same(x.text, c.text) && !L.heard[timeline(item, x.who, x.text)?.id]);
+  const b = L.bet[d.id], result = b && did && (won(b, did) ? h('p', { class: 'bet-won' }, 'You called it.') : h('p', { class: 'bet-lost' }, h('b', {}, 'You lost the bet.'), `You said ${who} would ${b === 'stand' ? 'stand by it' : 'give ground'}.`));
+  const verdict = h('p', { 'aria-live': 'polite' }), R = { fair: 'Fair answer', dodge: 'That was a dodge' };
+  const rule = Object.entries(R).map(([k, v]) => h('button', { type: 'button', onclick: () => { if (L.ruling[d.id] === k) delete L.ruling[d.id]; else L.ruling[d.id] = k; save(); ruled(); } }, h('span', {}, v)));
+  function ruled() { const r = L.ruling[d.id]; verdict.textContent = r ? `Your ruling: ${r === 'fair' ? 'a fair answer' : 'a dodge'}.` : 'Did that answer you?'; rule.forEach((x, i) => x.setAttribute('aria-pressed', String(Object.keys(R)[i] === r))); }
+  ruled();
+  put(h('div', { class: 'reckon' },
+    h('div', { class: `body ${t.who}` }, bar(h('p', {}, 'The answer')), h('div', { class: 'call' }, heading({ class: 'big' }, `${who} ${DID[did] || 'answered'}.`), result),
+      h('div', { class: 'evidence' }, h('p', { class: `claim ${did || ''} ${face(d.cast[t.who])}` }, h('span', {}, ruleText(c.quote))), h('p', { class: 'asked' }, h('b', {}, 'You asked'), c.text),
+        h('p', { class: `answer ${face(d.cast[t.who])}` }, sentences(t.text).flatMap(x => [tapLine(L, t.who, x, null, true), ' ']))),
+      h('div', { class: 'ruling', role: 'group', 'aria-label': 'Your ruling' }, verdict, h('div', {}, rule))),
+    h('div', { class: 'pair' },
+      fresh ? h('button', { class: 'full you', onclick: () => go({ id: at.base, step: 'bet', who: fresh.who, text: fresh.text }) }, h('b', {}, fresh.who === c.who ? 'Try the other case' : `Now try ${short(d.cast[fresh.who])}`), h('span', {}, fresh.text))
+        : h('button', { class: 'full you', onclick: () => go({ id: at.base, step: 'floor' }) }, h('b', {}, 'Back to your move'), h('span', {}, live ? 'Write a case of your own.' : 'You have tried every case.')),
+      h('button', { class: 'full ink', onclick: () => go({ step: 'rest', pos: 0 }) }, h('b', {}, 'Let them go on'), h('span', {}, 'The argument picks up from here.')))));
+  const box = app.querySelector('.claim span'), rg = document.createRange(); rg.selectNodeContents(box); // the walls hug the words
+  if (did !== 'withdraw') { const cs = getComputedStyle(box), em = parseFloat(cs.fontSize); box.style.width = `${(Math.max(...[...rg.getClientRects()].map(x => x.width)) + parseFloat(cs.borderLeftWidth) * 2 + (did === 'narrow' ? .9 * em : 0) + 2) / em}em`; box.style.maxWidth = '100%'; }
+}
+
+/* ---------- 6. five words ---------- */
+function five(d, at, L) {
+  if (!d.finals) return go({ step: 'ballot' });
+  title('Five words');
+  const slots = h('div', { class: 'slots', 'aria-hidden': 'true' }), note = h('p', { role: 'status', style: 'min-height:1.5em' });
+  const field = h('textarea', { id: 'mine', rows: 1, maxlength: 60, autocomplete: 'off', 'aria-describedby': 'how' }); field.value = L.five[d.id] || '';
+  const draw = () => { field.value = field.value.replace(/\n/g, ' '); field.classList.toggle('lots', field.value.length > 30); field.style.height = 'auto'; field.style.height = `${field.scrollHeight + 5}px`; slots.replaceChildren(...Array.from({ length: 5 }, (_, i) => h('i', { class: i < words(field.value).length ? 'f' : null }))); };
+  const N = ['No', 'One', 'Two', 'Three', 'Four'];
+  const seal = () => { const n = words(field.value).length; if (n !== 5) { note.textContent = n < 5 ? `${N[n]} word${n === 1 ? '' : 's'} so far. It has to be five.` : `That is ${n}. It has to be five.`; field.focus(); return; } L.five[d.id] = words(field.value).join(' '); go({ step: 'reveal' }); };
+  field.oninput = () => { draw(); note.textContent = ''; }; field.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); seal(); } };
+  put(h('div', { class: 'five' }, bar(h('p', {}, 'Last words')),
+    h('div', {}, heading({ class: 'big' }, 'Five words.', h('br'), 'You first.'), h('p', { id: 'how', style: 'margin-top:1rem;font-size:1.1875rem;max-width:32em' }, `${short(d.cast.a)} and ${short(d.cast.b)} have each sealed one last line. Neither has seen the other’s.`)),
+    h('form', { onsubmit: e => { e.preventDefault(); seal(); } },
+      h('label', { for: 'mine', style: 'font-weight:600' }, 'Your last word on it'), field, slots, note,
+      h('div', { class: 'after' }, h('button', { class: 'btn' }, 'Seal it'), h('button', { class: 'link', type: 'button', onclick: () => { delete L.five[d.id]; go({ step: 'reveal' }); } }, 'Just open theirs')))));
+  draw(); addEventListener('resize', function f() { field.isConnected ? draw() : removeEventListener('resize', f); });
+}
+function reveal(d, at, L) {
+  if (!d.finals) return go({ step: 'ballot' });
+  title('The sealed lines');
+  const mine = L.five[d.id], seal = (cls, f, name, text, tag) => h('section', { class: `seal shut ${cls}` }, h('h2', {}, h('span', { class: f }, name), ' ', tag), h('p', { class: `${f} in ${text.length > 34 ? 'lots' : ''}` }, text));
+  const all = [mine && seal('you', 'p', 'You', mine), ...['a', 'b'].map(w => seal(w, face(d.cast[w]), d.cast[w].name, d.finals[w], yours(L, w)))].filter(Boolean);
+  all.forEach(x => x.querySelector('p').setAttribute('aria-hidden', 'true'));
+  const label = h('b', {}, 'Open the first one'), btn = h('button', { class: 'full ink', onclick: () => shut().length ? open() : go({ step: 'ballot' }) }, label);
+  const shut = () => all.filter(x => x.classList.contains('shut'));
+  function open() { hush(); const x = shut()[0]; x.classList.remove('shut'); const p = x.querySelector('p'); p.removeAttribute('aria-hidden'); say.textContent = `${x.querySelector('h2 .p').textContent}: ${p.textContent}`; if (shut().length) arm(); label.textContent = shut().length ? 'Open the next one' : 'So who won?'; }
+  const arm = () => { if (shut().length && !document.hidden) { hush(); later(open, 1900); } };
+  keys = e => { if ((e.key === ' ' || e.key === 'ArrowRight') && !e.target.closest('button')) btn.click(); else return false; };
+  put(h('div', { class: 'reveal' }, h('div', { class: `bar ${mine ? 'you' : 'a'}` }, heading({ style: 'font-size:1.0625rem' }, 'The sealed lines'), h('button', { onclick: leave }, 'Leave')), all, btn));
+  if (CALM) while (shut().length) open(); else { wake = arm; later(open, 900); }
+}
+
+/* ---------- 7. ballot and verdict ---------- */
+const kept = (d, L, w) => d.turns.filter(t => t.who === w).flatMap(t => sentences(t.text)).filter(t => marked(L, t));
+function ballot(d, at, L) {
+  title('Who won?');
+  const any = kept(d, L, 'a').length + kept(d, L, 'b').length;
+  put(h('div', { class: 'door' }, h('div', { class: 'ask you' }, bar(h('p', {}, 'Your vote')), heading({ class: 'big' }, d.verdict ? 'The judge has decided.' : 'The judge is deciding.', h('br'), 'You first: who won?'), h('p', {}, `You came in with ${short(d.cast[L.side || 'a'])}. ${any ? 'These are the lines that landed on you.' : 'These were their last words.'}`)),
+    ['a', 'b'].map(w => { const lines = any ? kept(d, L, w) : d.finals ? [d.finals[w]] : [];
+      return h('button', { class: `half ${w}`, onclick: () => { L.vote[d.id] = w; go({ step: 'verdict' }); } }, h('span', { class: 'who' }, h('span', { class: face(d.cast[w]) }, d.cast[w].name), yours(L, w)),
+        h('span', { class: `kept ${face(d.cast[w])}` }, lines.length ? lines.map(x => h('span', {}, x)) : h('span', { class: 'none' }, 'Nothing landed.'), L.ruling[d.id] === 'dodge' && d.challenge?.who === w && h('span', { class: 'none' }, 'You ruled one answer a dodge.')), h('span', { class: 'go' }, `${short(d.cast[w])} won`)); })));
+}
+// Facts, side by side. Only runs you have heard to the end give up their winner.
+function ways(d, at, L, item) {
+  const col = t => {
+    const c = t.challenge, cur = t.id === d.id, stance = cur ? d.turns.find(x => x.beat === 'held')?.stance : t.stance, win = cur ? d.verdict?.winner : t.winner;
+    const q = h('p', { class: 'q' }, h('i', {}, c ? `${L.heard[t.id] || cur ? 'You asked' : 'Ask'} ${short(d.cast[c.who])}` : cur || L.ended[t.id] ? 'You let them talk' : 'Let them talk'), c ? c.text : L.ended[t.id] ? 'You said nothing.' : 'Say nothing.');
+    const r = !c ? h('p', { class: 'r none' }, 'No question, so no answer.') : h('p', { class: `r ${c.who} ${face(d.cast[c.who])}` }, `${short(d.cast[c.who])} ${PAST[stance] || 'answered'}.`);
+    if (L.ended[t.id]) return h('div', { class: 'way' }, q, r, h('p', { class: `w ${win || 'ink'}` }, h('b', { class: win ? face(d.cast[win]) : 'p' }, win ? short(d.cast[win]) : 'Nobody'), ' ', h('small', {}, cur ? 'won tonight.' : 'won.')));
+    const some = L.heard[t.id]; // heard the reply, never the ending
+    return h('button', { class: some ? 'way' : 'way open', onclick: () => some ? go({ id: t.id, step: 'rest', pos: 0 }) : c ? go({ id: at.base, step: 'bet', who: c.who, text: c.text }) : silence(at) }, q, some ? r : h('span', { class: 'r' }), h('span', { class: 'w' }, h('span', { class: 'go' }, some ? 'Hear who won' : c ? 'Ask it and see' : 'Hear it and see')));
+  };
+  const known = new Set(item.timelines.filter(t => t.challenge).map(t => `${t.challenge.who} ${t.challenge.text}`)), extra = live ? options(d, item).flatMap(o => o.cases.map(text => ({ id: null, challenge: { who: o.who, text } }))).filter(t => !known.has(`${t.challenge.who} ${t.challenge.text}`)) : [];
+  const all = [...item.timelines, ...extra], rank = t => t.id === d.id ? 0 : L.ended[t.id] ? 1 : L.heard[t.id] ? 2 : 3;
+  all.sort((x, y) => rank(x) - rank(y)); const cols = all.length > 3 ? all.filter(t => rank(t) < 3) : all, list = all.filter(t => !cols.includes(t)).sort((x, y) => (x.challenge?.who || '').localeCompare(y.challenge?.who || '')), wide = cols.length > 5 ? Math.ceil(cols.length / 2) : cols.length;
+  return h('section', { class: 'ways' }, h('header', {}, h('h2', { class: 'big' }, 'How it went each way'), h('p', {}, 'Each was argued once. Another night could end differently.')),
+    h('div', { class: list.length && cols.length < 3 ? 'side' : null, style: `--n:${wide}` }, h('div', { class: 'grid' }, cols.map(col)),
+    list.length > 0 && h('div', { class: 'unheard' }, h('h3', {}, 'Not heard yet'), list.map((t, i) => { const c = t.challenge, label = c ? `Ask ${short(d.cast[c.who])}` : 'Or'; return h('button', { 'aria-label': c ? `${label}: ${c.text}` : 'Say nothing', onclick: () => c ? go({ id: at.base, step: 'bet', who: c.who, text: c.text }) : silence(at) }, h('span', { class: i && c && list[i - 1].challenge?.who === c.who ? 'same' : null }, label), h('b', {}, c ? c.text : 'Say nothing.')); }))));
+}
+function verdict(d, at, L, item) {
+  if (!L.vote[d.id]) return go({ step: 'ballot' });
+  L.ended[d.id] = 1; if (d.challenge) L.heard[d.id] ||= 'given'; L.at = null; save(); title('The verdict');
+  const v = d.verdict || {}, vote = L.vote[d.id], n = w => short(d.cast[w]), tag = w => h('span', { class: `tag ${w}` }, n(w)), lines = ['a', 'b'].flatMap(w => kept(d, L, w).map(text => ({ w, text })));
+  const speaker = q => d.turns.find(t => t.seq === q.turnSeq)?.who, best = v.bestLine && speaker(v.bestLine);
+  const head = !v.winner ? ['The judge couldn’t split them. You say ', tag(vote), '.'] : ['The judge says ', tag(v.winner), '. ', v.winner === vote ? 'So do you.' : ['You say ', tag(vote), '.']].flat();
+  const copy = h('button', { class: 'link', style: 'margin-top:.6rem', onclick: async () => { try { await navigator.clipboard.writeText(`${d.motion}\n\n${lines.map(l => `“${l.text}” (${d.cast[l.w].name}, simulated)`).join('\n')}\n\n${credit([d.cast])}`); copy.textContent = 'Copied'; } catch { copy.textContent = 'Couldn’t copy. Select the lines instead.'; } } }, 'Copy your lines');
+  const K = [['clash', 'Clash'], ['impact', 'Impact'], ['integrity', 'Integrity']], next = lib.filter(i => i.id !== item.id && i.status === 'completed').sort((x, y) => endedCount(x) - endedCount(y))[0];
+  put(h('div', { class: 'verdict' },
+    h('section', {}, bar(h('p', {}, 'The verdict')), heading({ class: 'big' }, head), L.side && h('p', { class: 'moved' }, L.side === vote ? ['You came in with ', tag(L.side), ' and you stayed.'] : ['You came in with ', tag(L.side), '. You are leaving with ', tag(vote), '.']),
+      (v.crux || (v.toTheLoser && v.winner)) && h('div', { class: 'two' }, v.crux && h('div', {}, h('h2', {}, 'What it came down to'), h('p', { class: 'crux' }, named(d, v.crux))), v.toTheLoser && v.winner && h('div', {}, h('h2', {}, `The judge, to ${n(other(v.winner))}`), h('p', { class: 'crux' }, named(d, v.toTheLoser))))),
+    ways(d, at, L, item),
+    best && h('section', { class: `best ${best}` }, h('h2', {}, 'The judge’s favourite line ', h('span', {}, `from ${n(best)}`)), h('p', { class: face(d.cast[best]) }, v.bestLine.quote)),
+    h('section', {}, (lines.length > 0 || L.five[d.id]) && h('div', { style: 'margin-bottom:3vh' }, h('h2', {}, 'What you kept'), h('div', { class: 'poster' }, lines.map(l => h('p', { class: face(d.cast[l.w]) }, stroke(l.text))), L.five[d.id] && h('p', { class: 'p', style: 'font-weight:700' }, stroke(L.five[d.id]), ' You, in five words.')), lines.length > 0 && copy),
+      v.scores && h('details', {}, h('summary', {}, 'How the judge scored it'), h('table', {}, h('tr', {}, h('td', {}), K.map(k => h('th', { scope: 'col' }, k[1])), h('th', { scope: 'col' }, 'Total')), ['a', 'b'].map(w => h('tr', {}, h('th', { scope: 'row' }, n(w)), K.map(k => h('td', {}, String(v.scores[w][k[0]]))), h('td', {}, String(K.reduce((s, k) => s + v.scores[w][k[0]], 0))))))),
+      h('details', {}, h('summary', {}, 'Read the whole argument'), h('div', { class: 'script' }, d.turns.map(t => h('p', { class: face(d.cast[t.who]) }, h('b', {}, h('span', { class: `tag ${t.who}` }, n(t.who)), t.beat === 'held' && d.challenge ? ` when you asked: ${d.challenge.text}` : ''), t.text)))),
+      h('p', { class: 'small', style: 'margin-top:.6rem' }, `${credit([d.cast])} The judge is simulated too.`)),
+    next && dilemma(next, 'h2'), h('div', { class: 'after' }, h('button', { class: 'link', onclick: leave }, 'All the dilemmas'))));
+}
+
+const SCREENS = { open: room, held: room, rest: room, floor, bet, reckon, five, reveal, ballot, verdict };
+document.addEventListener('keydown', e => { if (!keys || e.metaKey || e.ctrlKey || e.altKey || e.target.matches('input, textarea, select')) return; if (keys(e) !== false) e.preventDefault(); });
+document.addEventListener('visibilitychange', () => document.hidden ? hush() : wake?.());
+show();
+</script>
+</body>
+</html>
