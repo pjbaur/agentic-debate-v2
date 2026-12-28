@@ -56,7 +56,7 @@ at every boundary is a bug (enforced by the config meta-test).
 |---|---|---|
 | `max_rounds` | rounds to run | integer ≥ 1 (0 rejected) |
 | `max_retries_per_turn` | max attempts per turn | integer ≥ 1 (0 rejected) |
-| `turn_timeout_ms` | per-turn deadline | integer ≥ 1 |
+| `turn_timeout_ms` | per-call deadline: debater turns, judge and moderator calls | integer ≥ 1 |
 | `max_turn_length` | max accepted turn chars | integer ≥ 1 |
 | `judge_enabled` | render an RFD or not | boolean |
 | `genre_hints_enabled` | append the per-genre hint to debater + judge system prompts (Phase 6); off = byte-identical prompts | boolean |
@@ -86,7 +86,7 @@ attempt is a `turn_rejected` with a typed `rejection_reason_code`
 attempts, the debate emits `debate_aborted` and stops. After the rounds, if
 `judge_enabled`, the judge phase runs (one judge, or a panel — §18); a parseable
 valid RFD is `final_result_recorded`, an unparseable/invalid one is
-`judge_evaluation_failed` (typed `error_kind`); either way the debate then emits
+`judge_evaluation_failed` (typed `error_kind`: `parse_error` | `validation_error` | `timeout`); a timed-out moderator call leaves no event. Either way the debate then emits
 `debate_completed`. An uncaught error from any LLM call records a terminal
 `debate_failed` (the error in `reason`) and rethrows, so a debate is never left
 `running`.

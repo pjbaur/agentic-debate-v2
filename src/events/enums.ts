@@ -79,5 +79,6 @@ export type TerminalState = (typeof TERMINAL_STATES)[number];
 export const REOPENABLE_STATES = ['failed', 'aborted'] as const;
 export type ReopenableState = (typeof REOPENABLE_STATES)[number];
 
-export const JUDGE_ERROR_KINDS = ['parse_error', 'validation_error'] as const;
+// Payload-only: this set feeds no SQL CHECK constraint.
+export const JUDGE_ERROR_KINDS = ['parse_error', 'validation_error', 'timeout'] as const;
 export type JudgeErrorKind = (typeof JUDGE_ERROR_KINDS)[number];

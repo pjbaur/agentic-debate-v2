@@ -73,6 +73,7 @@ constraints, and the TypeScript types alike.
 
 - `parse_error`
 - `validation_error`
+- `timeout`
 
 ## Storage DDL
 
@@ -923,6 +924,10 @@ schema before it can be persisted.
         {
           "const": "validation_error",
           "type": "string"
+        },
+        {
+          "const": "timeout",
+          "type": "string"
         }
       ]
     },
@@ -1072,6 +1077,10 @@ schema before it can be persisted.
         },
         {
           "const": "validation_error",
+          "type": "string"
+        },
+        {
+          "const": "timeout",
           "type": "string"
         }
       ]
