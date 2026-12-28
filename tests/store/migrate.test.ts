@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import Database from 'better-sqlite3';
-import { copyFileSync, existsSync, linkSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, linkSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -85,6 +85,20 @@ describe('migrating a known legacy database', () => {
     const db = new Database(copy);
     expect(version(db)).toBe(LEGACY);
     db.close();
+  });
+
+  it('opens a file nobody may write for reading, and leaves it alone', () => {
+    const old = new Database(path);
+    old.pragma('journal_mode = WAL'); // as every file the old version wrote
+    old.close();
+    const before = dumpFile(path);
+    chmodSync(path, 0o444);
+    const store = openStore(path);
+    expect(store.listDebates().map((d) => d.id)).toEqual(['z', 'a']);
+    expect(() => store.transact((tx) => store.setState(tx, 'z', 'failed'))).toThrow(/readonly/);
+    store.close();
+    expect(dumpFile(path)).toEqual(before);
+    expect(backups()).toEqual([]);
   });
 
   it('includes rows that so far exist only in the write-ahead log', () => {

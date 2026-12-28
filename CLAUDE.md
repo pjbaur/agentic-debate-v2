@@ -112,7 +112,7 @@ only; a resolved item is deleted, not annotated).
   the visibility invariant still holds (surfacing interventions is the deliberate
   8c decision). It routes through the same `moderator` role + bucket (one role,
   like `judge`); a confused/blank authoring degrades to no event (no fabricated
-  question); a provider throw propagates to `debate_failed`. Adding
+  question); a stall after the final turn gets none (no debater call is left to carry it); a provider throw propagates to `debate_failed`. Adding
   `curveball_injected` to `EVENT_TYPES` is a `SCHEMA_DDL` change → `user_version`
   bumps; `question_round_enabled` is payload-only (no further bump). `protocol/`
   still imports `llm/port.ts` only; `roles/moderator.ts` stays pure.

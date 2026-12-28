@@ -1,3 +1,4 @@
+import { accessSync, constants } from 'node:fs';
 import type Database from 'better-sqlite3';
 import { migrate, LEGACY_SCHEMA_VERSIONS } from './migrate.js';
 import { ACTOR_TYPES, DEBATE_STATES, EVENT_TYPES } from '../events/enums.js';
@@ -95,6 +96,15 @@ export class SchemaDriftError extends Error {
   }
 }
 
+function writable(path: string): boolean {
+  try {
+    accessSync(path, constants.W_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Apply the schema and the pragmas the store's guarantees depend on.
  *
@@ -115,6 +125,8 @@ export function applySchema(db: Database.Database): void {
   const version = (): number => db.pragma('user_version', { simple: true }) as number;
   const found = version();
   if (LEGACY_SCHEMA_VERSIONS.has(found)) {
+    // A file nobody may write cannot be upgraded. Its rows are legal as they are, so it opens for reading.
+    if (!db.memory && !writable(db.name)) return;
     migrate(db, found, { ddl: SCHEMA_DDL, version: SCHEMA_VERSION });
   } else if (found === 0) {
     db.transaction(() => {
