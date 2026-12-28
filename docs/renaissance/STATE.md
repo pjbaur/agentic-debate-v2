@@ -41,3 +41,6 @@ Objective: fewer and clearer steps, no visible rough edges, and proof that it ho
 3. Scenarios still missing: a failed or interrupted debate, a returning visitor, a live debate in the browser with the current prompts.
 4. Independent adversarial and regression testing by fresh threads.
 Then: council of two (Claude, GLM) in fresh threads, pairs, scorecard, report. No `curl` or `wget` in any command (project deny rule); say so in every brief.
+
+Progress: 1 to 4 done (31ecdeb). Regression thread: two low findings, both fixed (2d2f993). Page tester: eleven findings, all fixed with page checks (56d3db5). Suite 946, page checks 72, tsc clean.
+Council running on 31ecdeb: reviews r2 (Claude), j7 (GLM); pairs p5 (Claude), t2 (GLM). Key: `$S/council/key-loop4.json`. Packets: `$S/packets4.sh`. Save answers with `$S/save.py`.
