@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { aggregate, computeDebateStats } from '@/protocol/stats.js';
+import { aggregate, computeDebateStats, winnerOfResult } from '@/protocol/stats.js';
 import type { StoredEvent } from '@/store/sqlite.js';
 import type { Kpis } from '@/events/types.js';
 
@@ -94,6 +94,15 @@ describe('computeDebateStats', () => {
     ];
     // both sum to 9 → draw
     expect(computeDebateStats(events).winner).toBe('draw');
+  });
+
+  it('breaks equal scores by the winner the judge named, as the viewer does', () => {
+    const rfd = { debater_a: { clash: 3, impact: 3, framework_integrity: 3 }, debater_b: { clash: 3, impact: 3, framework_integrity: 3 }, rationale: 'r' };
+    const named = (named_winner: 'debater_a' | 'debater_b' | null) => ({ crux: null, turning_point: null, best_line: null, to_the_loser: null, named_winner });
+    expect(winnerOfResult({ rfd, epilogue: named('debater_b') })).toBe('debater_b');
+    expect(winnerOfResult({ rfd, epilogue: named(null) })).toBe('draw');
+    expect(winnerOfResult({ rfd: { ...rfd, debater_a: { ...rfd.debater_a, clash: 4 } }, epilogue: named('debater_b') })).toBe('debater_a');
+    expect(winnerOfResult({ rfd })).toBe('draw');
   });
 
   it('leaves winner null when there is no RFD (judge disabled)', () => {

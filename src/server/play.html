@@ -233,7 +233,7 @@ table { border-collapse: collapse; font-variant-numeric: tabular-nums; } th, td 
 }
 @media (min-width: 761px) and (max-height: 820px) { .card { padding: .8rem 1.2rem; gap: .7rem; } .opt { padding-block: 3vh; gap: 2vh 4vw; } .stage { gap: 1rem; } }
 /* The room changes shape: alone, face to face, alone again */
-#room .bar p { flex: none; } #room .bar .motion { flex: 0 1 auto; } #room.rally .bar { justify-content: start; } #room.rally .bar button { margin-left: auto; } #room.rally .bar .motion { max-width: calc(50vw - var(--gut) - 9rem); } #room.rally .exhibit h2 span:last-child { display: block; font: 500 1.0625rem/1.4 var(--house); }
+#room .bar p { flex: none; } #room .bar .motion { flex: 0 1 auto; } #room .bar .jump { margin-left: auto; margin-right: 2rem; flex: none; } #room.rally .bar { justify-content: start; } #room.rally .bar button { margin-left: auto; } #room.rally .bar .motion { max-width: calc(50vw - var(--gut) - 9rem); } #room.rally .exhibit h2 span:last-child { display: block; font: 500 1.0625rem/1.4 var(--house); }
 .solo .floorplan, #room.solo.b .floorplan { grid-template-columns: minmax(0, 1fr); } .solo .exhibit { display: none; }
 .solo .stage { grid-template-rows: auto minmax(0, 22%) 1fr; } .solo #now { max-width: 17em; }
 .close .stage { grid-template-rows: auto auto auto; align-content: center; justify-items: center; text-align: center; gap: 2rem; } .close .stage h1 { justify-content: center; } .close #before { align-self: auto; min-height: 2.8em; }
@@ -261,7 +261,8 @@ table { border-collapse: collapse; font-variant-numeric: tabular-nums; } th, td 
   #room.solo:not(.close) .bar .motion { display: block; font-size: .875rem; line-height: 1.25; } #room.solo .floorplan { grid-template-rows: 1fr; } .close .stage { text-align: left; justify-items: start; } .close .stage h1 { justify-content: start; } .form { margin-top: .5rem; font-size: 1rem; } .foot .moves button { font-size: .9375rem; }
 }
 @media (max-width: 370px) and (max-height: 620px) { .move > .after { font-size: .875rem; gap: 0 1rem; justify-content: space-between; } .move > header p.lead { font-size: 1rem; line-height: 1.25; } .one .cards:has(.bet) { display: grid; grid-template: auto / 1fr 1fr; } .card.bet { font-size: 1.125rem; justify-content: start; padding: .5rem .6rem; } .card.bet small { font-size: .875rem; line-height: 1.25; } .one .opt { gap: .4rem; } .five { gap: .7rem; } .foot .tally { display: none; } .foot .mark { grid-column: 1 / -1; } }
-@media (max-width: 380px) { #room.solo:not(.close) .bar .motion { display: none; } }
+@media (max-width: 760px) { #room.solo .bar:has(.jump) .motion { display: none; } #room .bar:has(.jump) { gap: .8rem; } #room .bar .jump { margin-right: .4rem; } }
+@media (max-width: 380px) { #room .bar:has(.jump) { font-size: .9375rem; gap: .5rem; } table { font-size: .8125rem; } th, td { padding-right: .5rem; } #room.solo:not(.close) .bar .motion { display: none; } }
 @media (max-width: 370px) { .foot .moves { gap: 0 .7rem; justify-content: space-between; } .foot .moves button { font-size: .8125rem; min-width: 0; padding-inline: 0; } }
 /* A phone on its side: one line has the floor, everything around it steps back */
 @media (min-width: 600px) and (max-height: 480px) {
@@ -303,7 +304,7 @@ const api = (() => {
       return d;
     },
     challenge: (id, { who, turnSeq, text }) => call(at(id, 'challenge'), { who, turnSeq, text }),
-    pass: id => call(at(id, 'pass'), {}),
+    pass: (id, pickup) => call(at(id, 'pass'), pickup ? { pickup } : {}),
     create: ({ motion, a, b, requestId }) => call('/api/debates', { motion, a, b, requestId }),
   };
 })();
@@ -321,9 +322,10 @@ const KEY = 'last-word.v2', CALM = matchMedia('(prefers-reduced-motion: reduce)'
 let S = { at: null, log: {}, whole: null };
 const obj = x => !!x && typeof x === 'object' && !Array.isArray(x), blankLog = () => ({ side: null, heard: {}, ended: {}, ruling: {}, bet: {}, vote: {}, five: {}, from: {}, marks: [], at: null, when: 0 });
 const goodAt = x => obj(x) && ['base', 'id', 'step'].every(k => typeof x[k] === 'string') ? x : null;
+const oneOf = (...a) => v => a.includes(v), GOOD = { heard: oneOf('stand', 'narrow', 'withdraw', 'given'), ended: Boolean, ruling: v => typeof v === 'string', bet: oneOf('stand', 'give', 'narrow', 'withdraw'), vote: oneOf('a', 'b'), five: v => typeof v === 'string', from: oneOf('a', 'b') };
 function goodLog(x) { // keep what has the right shape, forget the rest
   const L = blankLog(); if (!obj(x)) return L;
-  for (const k of ['heard', 'ended', 'ruling', 'bet', 'vote', 'five', 'from']) if (obj(x[k])) L[k] = x[k];
+  for (const [k, good] of Object.entries(GOOD)) if (obj(x[k])) L[k] = Object.fromEntries(Object.entries(x[k]).filter(([, v]) => good(v)));
   if (x.side === 'a' || x.side === 'b') L.side = x.side;
   if (Array.isArray(x.marks)) L.marks = x.marks.filter(m => obj(m) && typeof m.text === 'string' && (m.who === 'a' || m.who === 'b'));
   if (x.mine === true) L.mine = true; L.at = goodAt(x.at); L.when = Number(x.when) || 0; return L;
@@ -431,6 +433,7 @@ async function show() {
     if (!item || !SCREENS[at.step]) { S.at = null; save(); if (now()) front(); return; }
     const d = await debate(at.id).catch(e => { if (e.status === 404 && at.id !== at.base) return null; throw e; }); if (!now()) return;
     if (!d) return go({ id: at.base, step: 'floor', pos: 0 }); // that run is gone, the question is not
+    if (at.id !== at.base && (d.parentId !== at.base || at.step === 'floor' || at.step === 'bet')) return go({ id: at.base, step: at.step === 'bet' && d.parentId === at.base ? 'bet' : 'floor', pos: 0 }); // a run of another debate, or a move that belongs to the debate it left
     const [ready, text] = NEED[at.step] || [() => true];
     if (ready(d) || d.status === 'completed') return SCREENS[at.step](d, at, log(at.base), item);
     if (FINAL.includes(d.status) || !live) return broken({ plain: stopped(d), ended: true, d });
@@ -469,7 +472,7 @@ async function pickUp(at, known, read) {
   try {
     d = await api.debate(at.id); // it may have moved on since, in another window
     if (broke(d) && !choosing(at, d)) {
-      const c = d.challenge; await (c ? api.challenge(at.base, { who: c.who, turnSeq: c.turnSeq, text: c.asked }) : api.pass(d.id));
+      const c = d.challenge; await (c ? api.challenge(at.base, { who: c.who, turnSeq: c.turnSeq, text: c.asked }) : api.pass(d.id, true));
       tries.set(d.id, (tries.get(d.id) || 0) + 1); await library(true).catch(() => {});
     }
     if (mine !== token) return;
@@ -593,11 +596,11 @@ function room(d, at, L, item) {
   const hint = h('p', {}, 'Tap any line that lands.'), tally = h('div', { class: 'tally' });
   const back = h('button', { onclick: () => prev() }, 'Back'), pause = h('button', { onclick: () => { paused = !paused; arm(); } }), nextB = h('button', { onclick: () => next() }, 'Next');
   const past = skip(() => nextB), cue = h('i', { class: 'cue', 'aria-hidden': 'true' }), slower = h('button', { onclick: () => { S.slow = !S.slow; save(); paused = false; arm(); } }); let run = null;
-  const known = step === 'open' && whole(d, step) && Object.keys(L.heard).length + Object.keys(L.ended).length > 0 && h('button', { onclick: done }, 'To your move');
+  const known = step === 'open' && whole(d, step) && h('button', { class: 'jump', onclick: done }, 'To your move');
   const mode = h('button', { onclick: () => { S.whole = !S.whole; save(); paused = false; paint(true); arm(); } });
-  const root = h('div', { id: 'room' }, bar(turn, h('p', { class: 'motion' }, d.motion)),
+  const root = h('div', { id: 'room' }, bar(turn, h('p', { class: 'motion' }, d.motion), known),
     h('div', { class: 'floorplan' }, side, h('div', { class: 'stage' }, name, before, past, now)),
-    h('footer', { class: 'foot', onclick: e => { if (e.detail) document.activeElement?.closest('.foot') && document.activeElement.blur(); } }, cue, tally, h('div', { class: 'mark' }, land, hint), h('div', { class: 'moves' }, back, pause, nextB, known || slower, mode)));
+    h('footer', { class: 'foot', onclick: e => { if (e.detail) document.activeElement?.closest('.foot') && document.activeElement.blur(); } }, cue, tally, h('div', { class: 'mark' }, land, hint), h('div', { class: 'moves' }, back, pause, nextB, slower, mode)));
   root.onclick = e => { if (!e.target.closest('button, .line, .foot, .exhibit') && !String(getSelection())) next(); };
 
   const turnStart = p => beats.findIndex(b => b.ti === beats[p].ti);
@@ -683,9 +686,9 @@ const timeline = (item, who, text) => item.timelines.find(t => t.challenge && t.
 const silent = item => item.timelines.find(t => !t.challenge);
 // One option per speaker; a case nobody recorded is offered only where it can be answered.
 const options = (d, item) => ['a', 'b'].map(w => d.floor.find(f => f.who === w)).filter(Boolean).map(o => ({ ...o, cases: o.cases.filter(c => live || timeline(item, o.who, c)) })).filter(o => live || o.cases.length);
-async function silence(at) {
+async function silence(at, asked = true) { // `asked`: somebody pressed a button. Nothing is ever paid for without one
   const mine = quit(), slow = setTimeout(() => mine === token && waiting('They go on.'), 350);
-  try { const d = await debate(at.base); if (live && d.status === 'awaiting_move') { await api.pass(at.base); cache.delete(at.base); } if (mine === token) { delete log(at.base).five[at.base]; go({ id: at.base, step: 'rest', pos: 0 }); } } catch (e) { if (mine === token) broken(e, () => silence(at)); } finally { clearTimeout(slow); }
+  try { const d = await debate(at.base); if (live && d.status === 'awaiting_move') { if (!asked) { if (mine === token) noCase(d, at); return; } await api.pass(at.base); cache.delete(at.base); } if (mine === token) { delete log(at.base).five[at.base]; go({ id: at.base, step: 'rest', pos: 0 }); } } catch (e) { if (mine === token) broken(e, () => silence(at, asked)); } finally { clearTimeout(slow); }
 }
 const ruleOf = (d, o, tag = 'h2') => h('div', { class: 'rule' }, h(tag, { class: face(d.cast[o.who]) }, d.cast[o.who].name), h('blockquote', { class: face(d.cast[o.who]) }, ruleText(o.quote)));
 function noCase(d, at) { // going on costs money, so it waits for a button
@@ -693,7 +696,7 @@ function noCase(d, at) { // going on costs money, so it waits for a button
   put(h('div', { class: 'plain you' }, bar(h('p', {}, 'Your move')), h('div', {}, heading({ class: 'big' }, 'They slipped the hook.'), h('p', {}, 'Neither of them said a rule plain enough to hold them to. They can still finish the argument.'), h('button', { class: 'btn', onclick: () => silence(at) }, 'Let them go on'))));
 }
 function floor(d, at, L, item) {
-  const opts = options(d, item); if (!opts.length) return live && d.status === 'awaiting_move' ? noCase(d, at) : silence(at);
+  const opts = options(d, item); if (!opts.length) return silence(at, false);
   const two = opts.length > 1; let shown = Math.max(0, opts.findIndex(o => o.who === at.who));
   title('Your move');
   const own = o => {
@@ -814,7 +817,7 @@ function ways(d, at, L, item) {
   const known = new Set(item.timelines.filter(t => t.challenge).map(t => `${t.challenge.who} ${t.challenge.text}`)), extra = live ? options(d, item).flatMap(o => o.cases.map(text => ({ id: null, challenge: { who: o.who, text } }))).filter(t => !known.has(`${t.challenge.who} ${t.challenge.text}`)) : [];
   const all = [...item.timelines, ...extra], rank = t => t.id === d.id ? 0 : L.ended[t.id] ? 1 : L.heard[t.id] ? 2 : 3;
   all.sort((x, y) => rank(x) - rank(y)); const cols = all.length > 3 ? all.filter(t => rank(t) < 3) : all, list = all.filter(t => !cols.includes(t)).sort((x, y) => (x.challenge?.who || '').localeCompare(y.challenge?.who || '')), wide = cols.length > 5 ? Math.ceil(cols.length / 2) : cols.length;
-  return h('section', { class: 'ways' }, h('header', {}, h('h2', { class: 'big' }, 'How it went each way'), h('p', {}, 'Each was argued once. Another night could end differently.')),
+  return h('section', { class: 'ways' }, h('header', {}, h('h2', { class: 'big' }, 'How it went each way'), h('p', {}, 'Each of these was argued once. Another question starts another argument.')),
     h('div', { class: list.length && cols.length < 3 ? 'side' : null, style: `--n:${wide}` }, h('div', { class: 'grid' }, cols.map(col)),
     list.length > 0 && h('div', { class: 'unheard' }, h('h3', {}, 'Not heard yet'), list.map((t, i) => { const c = t.challenge, label = c ? `Ask ${short(d.cast[c.who])}` : 'Or'; return h('button', { 'aria-label': c ? `${label}: ${c.text}` : 'Say nothing', onclick: () => c ? go({ id: at.base, step: 'bet', who: c.who, text: c.text }) : silence(at) }, h('span', { class: i && c && list[i - 1].challenge?.who === c.who ? 'same' : null }, label), h('b', {}, c ? c.text : 'Say nothing.')); }))));
 }

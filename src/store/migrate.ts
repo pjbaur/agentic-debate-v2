@@ -11,6 +11,26 @@ export const LEGACY_SCHEMA_VERSIONS: ReadonlySet<number> = new Set([
   1282112077, // before the last_word_v1 events and the audience actor
 ]);
 
+/** All there was in an earlier schema: the migration copies these columns and nothing else. */
+const COLUMNS = {
+  debates: ['id', 'state', 'created_at', 'updated_at'],
+  events: ['debate_id', 'sequence_number', 'event_type', 'actor_type', 'actor_id', 'payload', 'created_at'],
+} as const;
+
+/** Somebody may have added a column, a view or a trigger of their own. Rebuilding would drop it, so refuse. */
+function refuseAdditions(db: Database.Database): void {
+  const known = new Set(['debates', 'events', 'idx_events_debate_seq']);
+  const objects = db.prepare(`SELECT name FROM sqlite_master WHERE name NOT LIKE 'sqlite\\_%' ESCAPE '\\'`).pluck().all() as string[];
+  const added = objects.filter((name) => !known.has(name));
+  for (const [table, columns] of Object.entries(COLUMNS)) {
+    const found = (db.pragma(`table_xinfo(${table})`) as { name: string }[]).map((c) => c.name);
+    added.push(...found.filter((c) => !(columns as readonly string[]).includes(c)).map((c) => `${table}.${c}`));
+  }
+  if (added.length > 0) {
+    throw new Error(`The database ${db.name} was made by an older version and holds something of your own (${added.join(', ')}). Upgrading it would lose that, so nothing was changed: remove it, or use another file with --db.`);
+  }
+}
+
 function flush(path: string): void {
   const fd = openSync(path, 'r');
   try {
@@ -57,6 +77,7 @@ export function migrate(db: Database.Database, from: number, to: { ddl: string; 
     db.transaction(() => {
       // Another process may have migrated while this one waited for the lock.
       if (db.pragma('user_version', { simple: true }) !== from) return;
+      refuseAdditions(db);
       if (!db.memory) backup(db, from);
 
       db.exec(`
@@ -64,10 +85,8 @@ export function migrate(db: Database.Database, from: number, to: { ddl: string; 
         ALTER TABLE events RENAME TO events_legacy;
         ALTER TABLE debates RENAME TO debates_legacy;
         ${to.ddl}
-        INSERT INTO debates (rowid, id, state, created_at, updated_at)
-          SELECT rowid, id, state, created_at, updated_at FROM debates_legacy;
-        INSERT INTO events (rowid, debate_id, sequence_number, event_type, actor_type, actor_id, payload, created_at)
-          SELECT rowid, debate_id, sequence_number, event_type, actor_type, actor_id, payload, created_at FROM events_legacy;
+        INSERT INTO debates (rowid, ${COLUMNS.debates}) SELECT rowid, ${COLUMNS.debates} FROM debates_legacy;
+        INSERT INTO events (rowid, ${COLUMNS.events}) SELECT rowid, ${COLUMNS.events} FROM events_legacy;
       `);
 
       const count = (table: string): number =>

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { CannedLlm } from '@/llm/canned.js';
-import { RedactingObs } from '@/obs/port.js';
+import { SseFeed } from '@/obs/feed.js';
+import { JsonlObs, RedactingObs } from '@/obs/port.js';
 import { runDebate, resumeDebate, rejudgeDebate } from '@/protocol/engine.js';
 import { openStore, type SqliteStore } from '@/store/sqlite.js';
 import type { ConfigSnapshot, PersonaSnapshot } from '@/events/types.js';
@@ -52,6 +53,24 @@ describe('a throwing obs or feed sink does not touch the debate', () => {
         'warning: feed sink threw; the debate continues (disk full)',
         'warning: obs sink threw; the debate continues (disk full)',
       ]);
+    } finally {
+      process.off('unhandledRejection', note);
+      warn.mockRestore();
+    }
+  });
+
+  it('catches it behind the adapters that write lines and frames, too', async () => {
+    const warn = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const unhandled: unknown[] = [];
+    const note = (reason: unknown) => { unhandled.push(reason); };
+    process.on('unhandledRejection', note);
+    try {
+      const later = async () => { throw new Error('disk full'); };
+      const port = new CannedLlm({ debater_a: [{ text: 'A' }], debater_b: [{ text: 'B' }], judge: [{ text: RFD }] });
+      await runDebate({ ...params(openStore(':memory:'), port), obs: new JsonlObs(later), feed: new SseFeed(later) });
+      await new Promise((r) => setTimeout(r, 5));
+      expect(unhandled).toEqual([]);
+      expect(warn).toHaveBeenCalledTimes(2);
     } finally {
       process.off('unhandledRejection', note);
       warn.mockRestore();

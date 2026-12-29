@@ -162,6 +162,9 @@ describe('the play server, live', () => {
     const waiting = await reaches(id, 'awaiting_move');
     expect(waiting).toMatchObject({ motion: NEW.motion, recorded: false, cast: { a: { slug: 'socrates', label: 'Always', writtenBy: 'zai/m' }, b: { slug: 'curie' } } });
     expect(port.steps).toEqual(['a:OPENING', 'b:OPENING', 'floor']);
+    // Picking up is not passing: sent again after the floor has come, it costs nothing.
+    expect(await post(`/api/debates/${id}/pass`, { pickup: true })).toMatchObject({ status: 200, json: {} });
+    expect((await debate(id)).status).toBe('awaiting_move');
     // Looking costs nothing.
     await get('/api/library'); await debate(id);
     expect(port.calls).toHaveLength(3);

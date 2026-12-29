@@ -198,7 +198,7 @@ export async function resumeDebate({ store, port, debateId, obs: injectedObs, fe
   const sp = started.payload as DebateStartedPayload;
   if (config && sp.format) assertFormatConfig(config);
   const params: Run = {
-    store, port, debateId, cursor: { start: events[0]!.created_at, last: events.at(-1)!.sequence_number },
+    store, port, debateId, cursor: { start: store.startOf(debateId)!, last: events.at(-1)!.sequence_number },
     topic: sp.topic, genre: sp.genre, config: config ?? sp.config, startedWith: sp.config.model,
     personas: sp.personas,
     judgePrompt: { path: sp.judge_prompt.path, body: sp.judge_prompt.body },
@@ -293,7 +293,7 @@ export async function rejudgeDebate({ store, port, debateId, obs: injectedObs, f
   }
 
   const params: Run = {
-    store, port, debateId, cursor: { start: events[0]!.created_at, last: events.at(-1)!.sequence_number },
+    store, port, debateId, cursor: { start: store.startOf(debateId)!, last: events.at(-1)!.sequence_number },
     topic: sp.topic, genre: sp.genre, config: sp.config,
     personas: sp.personas,
     judgePrompt: { path: sp.judge_prompt.path, body: sp.judge_prompt.body },
@@ -377,7 +377,7 @@ async function drive(
   for (;;) {
     const events = store.readStream(debateId);
     // Checked before the step as well as on append: the step may cost money.
-    if (events.at(-1)?.sequence_number !== params.cursor.last || events[0]?.created_at !== params.cursor.start) throw new StreamMovedError(debateId);
+    if (events.at(-1)?.sequence_number !== params.cursor.last || store.startOf(debateId) !== params.cursor.start) throw new StreamMovedError(debateId);
     const action = nextAction(events, config);
     if (params.stopAtFloor && params.format && !isFork(events) && action.kind === 'start_round' && action.round === FLOOR_AFTER_ROUND + 1) {
       return { debate_id: debateId, state, awaiting: 'move' };

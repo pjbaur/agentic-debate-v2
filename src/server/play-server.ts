@@ -73,7 +73,8 @@ const ChallengeSchema = Type.Object(
   },
   { additionalProperties: false },
 );
-const PassSchema = Type.Object({}, { additionalProperties: false });
+/** `pickup`: only continue what broke off, never pass a move that is waiting. */
+const PassSchema = Type.Object({ pickup: Type.Optional(Type.Boolean()) }, { additionalProperties: false });
 type Create = { motion: string; a: { slug: string; label: string }; b: { slug: string; label: string }; requestId?: string };
 type ChallengeBody = { who: Who; turnSeq: number; text: string };
 
@@ -206,8 +207,9 @@ export async function servePlay({ port, html, recordings, store, live }: PlaySer
     return { id: fork };
   }
 
-  function pass(id: string): Record<string, never> {
-    if (view(id).status === 'completed') return {};
+  function pass(id: string, pickup = false): Record<string, never> {
+    const { status } = view(id);
+    if (status === 'completed' || (pickup && status === 'awaiting_move')) return {};
     if (!driver) throw notLive();
     if (running.has(id) && !reachedFloor(id)) throw new Refusal(409, 'They are still giving their openings.');
     carryOn(id);
@@ -237,8 +239,7 @@ export async function servePlay({ port, html, recordings, store, live }: PlaySer
       }
       if (id && action === 'challenge') return { json: challenge(id, check<ChallengeBody>(ChallengeSchema, body)) };
       if (id && action === 'pass') {
-        check(PassSchema, body);
-        return { json: pass(id) };
+        return { json: pass(id, check<{ pickup?: boolean }>(PassSchema, body).pickup) };
       }
     }
     throw new Refusal(404, 'There is nothing at this address.');

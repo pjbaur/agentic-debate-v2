@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 
 /**
@@ -12,7 +12,13 @@ const held = new Set<string>();
 
 /** One file, whatever name or link the database is opened by. */
 function lockPath(dbPath: string): string {
-  if (existsSync(dbPath)) return `${realpathSync.native(dbPath)}.lock`;
+  if (existsSync(dbPath)) {
+    // SQLite keeps its log beside the name it was given, so two names for one file (hard links) lose rows.
+    if (statSync(dbPath).nlink > 1) {
+      throw new Error(`The database ${dbPath} has a second name (a hard link), and using both would lose data: copy it to a file of its own first.`);
+    }
+    return `${realpathSync.native(dbPath)}.lock`;
+  }
   const dir = dirname(dbPath);
   if (!existsSync(dir)) throw new Error(`There is no folder ${dir} for the database.`);
   return `${join(realpathSync.native(dir), basename(dbPath))}.lock`;

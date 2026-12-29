@@ -43,7 +43,7 @@ Unknown fingerprints still throw `SchemaDriftError`. A file database is copied t
 
 ## Viewer API (loopback only)
 `projectPublic(events)` -> names, sides, motion, turns, floor options, challenge, answer, verdict; no prompts, cards, usage or rejected attempts.
-`GET /api/library`, `GET /api/debates/:id`, `POST /api/debates`, `POST /api/debates/:id/challenge`, `POST /api/debates/:id/pass`. `POST /api/debates` takes an optional `requestId` (8-64 of `[A-Za-z0-9-]`); the same one again returns the same id. Polling, no new stream protocol. One runner per debate.
+`GET /api/library`, `GET /api/debates/:id`, `POST /api/debates`, `POST /api/debates/:id/challenge`, `POST /api/debates/:id/pass` (optional `pickup: true`: continue what broke off, never pass a waiting move). `POST /api/debates` takes an optional `requestId` (8-64 of `[A-Za-z0-9-]`); the same one again returns the same id. Polling, no new stream protocol. One runner per debate.
 Recorded debates are event streams in `recordings/*.json`, validated on load, served through the same projection.
 
 ## Sealed five words (added after the loop 1 experiment)

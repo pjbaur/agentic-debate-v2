@@ -125,8 +125,8 @@ export class SqliteStore {
    * unvalidated event reaches the database" true rather than aspirational.
    *
    * `after` is where the caller believes the stream ends: its last sequence number,
-   * and when its first event was written, because an id can be used again after a
-   * prune. When given, the append is refused (StreamMovedError) if the stream has
+   * and how it starts (`startOf`), because an id can be used again after a prune.
+   * When given, the append is refused (StreamMovedError) if the stream has
    * moved past it or is another one.
    *
    * @returns the assigned sequence number
@@ -136,12 +136,10 @@ export class SqliteStore {
     assertValidated(event);
     const row = this.db
       .prepare(
-        `SELECT COALESCE(MAX(sequence_number), 0) + 1 AS next,
-                MAX(CASE WHEN sequence_number = 1 THEN created_at END) AS start
-           FROM events WHERE debate_id = ?`,
+        `SELECT COALESCE(MAX(sequence_number), 0) + 1 AS next FROM events WHERE debate_id = ?`,
       )
-      .get(event.debate_id) as { next: number; start: string | null };
-    if (after && (row.next !== after.last + 1 || row.start !== after.start)) throw new StreamMovedError(event.debate_id);
+      .get(event.debate_id) as { next: number };
+    if (after && (row.next !== after.last + 1 || this.startOf(event.debate_id) !== after.start)) throw new StreamMovedError(event.debate_id);
 
     this.db
       .prepare(
@@ -160,6 +158,15 @@ export class SqliteStore {
       );
 
     return row.next;
+  }
+
+  /** What tells a stream from a later one under the same id: when its first event was
+   *  written, which can be the same millisecond, and what that event says. */
+  startOf(debateId: string): string | null {
+    const first = this.db
+      .prepare('SELECT created_at, payload FROM events WHERE debate_id = ? AND sequence_number = 1')
+      .get(debateId) as { created_at: string; payload: string } | undefined;
+    return first ? `${first.created_at} ${first.payload}` : null;
   }
 
   setState(_tx: Tx, id: string, state: DebateState): void {
@@ -229,7 +236,8 @@ export class SqliteStore {
 
 /** Open a database. Whoever may spend money on it asks for `exclusive`: a second one
  *  is refused with a plain sentence (see `lock.ts`) until this store is closed. */
-export function openStore(path: string, { exclusive = false }: { exclusive?: boolean } = {}): SqliteStore {
+export function openStore(file: string, { exclusive = false }: { exclusive?: boolean } = {}): SqliteStore {
+  const path = file.trim(); // as the driver does, so that the lock is on the file it opens
   const release = exclusive ? lockDatabase(path) : () => {};
   let db: Database.Database | undefined;
   try {

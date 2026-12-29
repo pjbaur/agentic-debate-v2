@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -764,6 +764,26 @@ describe('two drivers of one debate', () => {
     young.open();
     expect((await second).state).toBe('completed');
     store.close();
+  });
+
+  it('tells two debates apart that took one id in the same millisecond', async () => {
+    vi.useFakeTimers({ now: 0, toFake: ['Date'] });
+    try {
+      const store = openStore(':memory:');
+      let open!: () => void;
+      const text = new Promise<string>((r) => { open = () => r('Said.'); });
+      const first = runDebate(params(store, new StepLlm({ 'a:OPENING': () => text })));
+      store.transact((tx) => store.deleteStream(tx, 'root'));
+      const never = new StepLlm({ 'a:OPENING': () => new Promise<string>(() => {}) });
+      void runDebate(params(store, never, { topic: 'Another motion.' })).catch(() => {});
+      const before = store.readStream('root');
+      expect(before[0]!.created_at).toBe('1970-01-01T00:00:00.000Z');
+      open();
+      await expect(first).rejects.toBeInstanceOf(StreamMovedError);
+      expect(store.readStream('root')).toEqual(before);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('guards a classic debate as well, and notices before paying when it can', async () => {

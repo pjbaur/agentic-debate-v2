@@ -3,7 +3,7 @@ import type {
   ChallengeAnsweredPayload, ChallengeRaisedPayload, DebateForkedPayload, DebateStartedPayload,
   FinalLineRecordedPayload, FinalResultRecordedPayload, FloorPreparedPayload, Kpis, TurnAcceptedPayload,
 } from '../events/types.js';
-import { winnerOf } from '../protocol/stats.js';
+import { winnerOfResult } from '../protocol/stats.js';
 import { deriveState } from '../replay/reconstruct.js';
 import type { StoredEvent } from '../store/sqlite.js';
 import { BEATS, FLOOR_AFTER_ROUND, formatOf, oneLine, type Beat } from './lastWord.js';
@@ -105,12 +105,11 @@ export function projectPublic(events: StoredEvent[], recorded = false): PublicDe
   let verdict: PublicDebate['verdict'] = null;
   if (result) {
     const { rfd, epilogue } = result;
-    const byScore = winnerOf(rfd);
-    const winner = byScore === 'draw' ? (epilogue?.named_winner ?? null) : byScore;
+    const winner = winnerOfResult(result);
     const turning = epilogue?.turning_point;
     const best = epilogue?.best_line;
     verdict = {
-      winner: winner && who(winner),
+      winner: winner === 'draw' ? null : who(winner),
       crux: epilogue?.crux ?? null,
       turningPoint: turning ? { turnSeq: turning.turn_seq, quote: oneLine(turning.quote), effect: turning.effect } : null,
       bestLine: best ? { turnSeq: best.turn_seq, quote: oneLine(best.quote) } : null,

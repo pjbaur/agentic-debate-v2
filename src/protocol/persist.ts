@@ -4,7 +4,7 @@ import type { DebateEvent } from '../events/types.js';
 import type { SqliteStore } from '../store/sqlite.js';
 import { assertLegalTransition, changesState, targetState } from './machine.js';
 
-/** Where a driver is: which stream (by when it was started), and the last sequence
+/** Where a driver is: which stream (`SqliteStore.startOf`), and the last sequence
  *  number it has read or written there. */
 export interface StreamCursor {
   start: string;
@@ -25,7 +25,7 @@ export function persistStart(store: SqliteStore, event: DebateEvent<'debate_star
     store.createDebate(tx, event.debate_id, 'pending');
     const last = store.appendEvent(tx, validated);
     store.setState(tx, event.debate_id, 'running');
-    if (cursor) Object.assign(cursor, { start: store.readStream(event.debate_id)[0]!.created_at, last });
+    if (cursor) Object.assign(cursor, { start: store.startOf(event.debate_id)!, last });
   });
   return 'running';
 }

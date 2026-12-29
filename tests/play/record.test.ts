@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -43,6 +43,17 @@ describe('debate record', () => {
     expect(lines).toHaveLength(5);
     expect(lines).toContainEqual(expect.stringMatching(/^novel, no question: no stance, winner Socrates, \d+ s, 13 calls$/));
     expect(lines).toContainEqual(expect.stringMatching(/^novel, question b2: narrow, winner Socrates, \d+ s, 11 calls$/));
+  });
+
+  it('replaces a link at the name of a recording, and leaves alone what it points to', async () => {
+    const victim = join(outDir, '..', 'victim.db');
+    writeFileSync(victim, 'precious');
+    mkdirSync(outDir);
+    symlinkSync(victim, join(outDir, '01-novel.json'));
+    expect(await record(new StepLlm())).toBe(true);
+    expect(readFileSync(victim, 'utf-8')).toBe('precious');
+    expect(lstatSync(join(outDir, '01-novel.json')).isFile()).toBe(true);
+    expect(readdirSync(outDir)).toEqual(['01-novel.json']);
   });
 
   it('asks for nothing twice', async () => {

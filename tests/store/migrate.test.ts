@@ -76,6 +76,19 @@ describe('migrating a known legacy database', () => {
     db.close();
   });
 
+  it.each([
+    ['a column', `ALTER TABLE debates ADD COLUMN notes TEXT`, /debates\.notes/],
+    ['a view', `CREATE VIEW report AS SELECT id FROM debates`, /report/],
+  ])('refuses a database with %s of somebody else, and leaves it alone', (_what, sql, name) => {
+    const db = new Database(path);
+    db.exec(sql);
+    db.close();
+    const before = readFileSync(path);
+    expect(() => openStore(path)).toThrow(name);
+    expect(readFileSync(path).equals(before)).toBe(true);
+    expect(backups()).toEqual([]);
+  });
+
   it('writes a backup that is the original database', () => {
     const before = dumpFile(path);
     openStore(path).close();

@@ -132,7 +132,7 @@ export class JsonlObs implements ObsPort {
 
   trace(event: TraceEvent): void {
     const line = JSON.stringify({ ts: new Date().toISOString(), ...event });
-    this.sink(`${line}\n`);
+    return this.sink(`${line}\n`); // a promise of an async sink has to reach whoever guards it
   }
 }
 

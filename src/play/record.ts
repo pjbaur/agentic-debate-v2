@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { Type, type Static } from '@sinclair/typebox';
@@ -137,7 +137,14 @@ async function recordOne({ store, port, model, log, outDir }: RecordOptions, dil
   const done: StoredEvent[][] = [...timelines.keys()].filter((id) => isFinished(view(id))).map((id) => store.readStream(id));
   if (done[0]?.[0]!.debate_id === root) {
     mkdirSync(outDir, { recursive: true });
-    writeFileSync(file, `${JSON.stringify({ streams: done.map((events) => events.map(forExport)) }, null, 1)}\n`);
+    // Written beside it and moved into place, so a half-written file is never read and a link is replaced, not followed.
+    const next = `${file}.${randomUUID()}.tmp`;
+    try {
+      writeFileSync(next, `${JSON.stringify({ streams: done.map((events) => events.map(forExport)) }, null, 1)}\n`, { flag: 'wx' });
+      renameSync(next, file);
+    } finally {
+      rmSync(next, { force: true });
+    }
   }
   return done.length === timelines.size;
 }

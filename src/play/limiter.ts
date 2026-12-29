@@ -25,10 +25,13 @@ export class LimitedLlm implements LlmPort {
   }
 
   async complete(req: CompletionRequest, signal?: AbortSignal): Promise<CompletionResult> {
+    const queued = this.inFlight >= MAX_CALLS_IN_FLIGHT;
     await new Promise<void>((start) => {
       this.waiting.push({ start, signal });
       this.next();
     });
+    // The caller's deadline may have passed while the process was busy; let its timer fire before anything is paid for.
+    if (queued) await new Promise((r) => setTimeout(r));
     let call: Promise<CompletionResult> | undefined;
     try {
       return await runWithDeadline((cut) => (call = this.port.complete(req, cut)), this.deadlineMs, signal);

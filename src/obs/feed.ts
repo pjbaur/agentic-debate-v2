@@ -100,6 +100,6 @@ export class SseFeed implements FeedPort {
   }
 
   emit(event: FeedEvent): void {
-    this.sink(feedFrame(event));
+    return this.sink(feedFrame(event)); // a promise of an async sink has to reach whoever guards it
   }
 }

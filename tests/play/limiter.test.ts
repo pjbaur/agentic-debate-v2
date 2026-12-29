@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { CompletionRequest, CompletionResult, LlmPort } from '@/llm/port.js';
 import { LimitedLlm, MAX_CALLS_IN_FLIGHT } from '@/play/limiter.js';
-import { TurnTimeoutError } from '@/protocol/limits.js';
+import { runWithDeadline, TurnTimeoutError } from '@/protocol/limits.js';
 
 const req = (prompt: string): CompletionRequest => ({ role: 'judge', model: 'm', system: 's', prompt });
-const tick = () => new Promise((r) => setTimeout(r, 2));
+const tick = () => new Promise((r) => setTimeout(r, 10));
 
 /** Calls end only when told to; with `deaf`, not even when they are aborted. */
 class HeldLlm implements LlmPort {
@@ -51,6 +51,26 @@ describe('LimitedLlm', () => {
     await tick();
     held.end('3');
     expect((await third).text).toBe('3');
+  });
+
+  it('never makes a queued call whose deadline passed while the process was busy', async () => {
+    const held = new HeldLlm();
+    const port = new LimitedLlm(held);
+    const first = ['1', '2'].map((p) => port.complete(req(p)));
+    await tick();
+    const late = runWithDeadline((signal) => port.complete(req('3'), signal), 10).catch((e: unknown) => e);
+    held.end('1');
+    const busy = performance.now();
+    while (performance.now() - busy < 40);
+    expect(await late).toBeInstanceOf(TurnTimeoutError);
+    held.end('2');
+    await Promise.all(first);
+    await tick();
+    expect(held.started).toEqual(['1', '2']);
+    const next = port.complete(req('4'));
+    await tick();
+    held.end('4');
+    expect((await next).text).toBe('4');
   });
 
   it('counts a call the provider has not let go of', async () => {

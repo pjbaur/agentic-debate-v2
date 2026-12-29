@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, linkSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -47,6 +47,21 @@ describe('the lock of a process that can spend money', () => {
     writeFileSync(`${busy}.lock.takeover`, '');
     expect(() => lockDatabase(busy)).toThrow(/delete .*\.takeover/);
     expect(existsSync(`${busy}.lock`)).toBe(true);
+  });
+
+  it('refuses a file with a second name, whose log SQLite would keep twice', () => {
+    const db = fresh();
+    openStore(db).close();
+    linkSync(db, join(dir, 'twin.db'));
+    expect(() => openStore(db, { exclusive: true })).toThrow(/second name.*copy it/);
+    expect(existsSync(`${db}.lock`)).toBe(false);
+  });
+
+  it('is the same lock for a name with a space the driver would drop', () => {
+    const db = fresh();
+    const store = openStore(`${db} `, { exclusive: true });
+    expect(() => openStore(db, { exclusive: true })).toThrow(/already in use/);
+    store.close();
   });
 
   it('is the same lock through a link, and none for a database in memory', () => {
