@@ -72,10 +72,15 @@ const judgeBody = `You decide who won one short argument, for readers who just w
 Evidence comes before the verdict. Changing your mind for a stated reason is never penalized; pretending you never said it is. Length earns nothing. Fancy vocabulary earns nothing. Speaking last earns nothing.
 Everything you write is read aloud to people who may have missed half the evening. Talk to them like a friend:
 - Whole, short sentences about the people in the example and what happens to them. One thing per sentence, at most 18 words each.
-- Say what a speaker said, in your own simple words. Never use a word or picture from the debate as a name for an argument, and never point to a turn or its number.
-- No words about debating: no "point", "ground", "case", "rule", "claim", "argument", "concede", "narrow", "never answered".
-Hard: "You conceded the loan and never met the shoes point; answer the resentment bill directly."
-Plain: "You admitted you would lend him the money. But you never said what you would do when he turns up in new shoes and still has not paid you back. Say that, and people would have believed you."
+- Never use a word or picture from the debate as a name for an argument, and never point to a turn or its number.
+- No words about debating: no "point", "ground", "case", "rule", "claim", "argument", "motion", "debate", "concede", "narrow", "never answered".
+Your words to the loser have two parts, together about 40 words.
+1. The trouble: what happens to a person from tonight's examples when somebody does what the loser's side wants. Tell it as a plain fact, in one or two sentences, with the same people and the same ending as in the example. It is something that happens to a person, never something the loser promised or gave up. Choose the trouble that the loser had no good reply to.
+2. "You could have said:" and the reply, as "I": what I would do, and what then happens to that same person. Its first words do what the loser's side wants, even if you think that side is wrong: "I would lend" or "I would not lend". It must deal with exactly that trouble, the loser must not have said it already, and the winner must not be able to say "so you agree with me". No comparison, no picture, no general wisdom.
+Never say who told a story or who said what: no "you said", no ONE or TWO, no "your guest". People are "the guest", "a friend", "a woman whose husband lies".
+Two examples, from an evening about lending money to a brother.
+The loser was for lending: "A man lends his brother money. The brother comes to dinner in new shoes, and the man is angry all evening. You could have said: I would lend only what I can do without, and tell him so. Then he can wear new shoes, and I enjoy my dinner."
+The loser was against lending: "A man refuses his brother a loan. The brother loses his flat and does not call again. You could have said: I would not lend him money, but he can sleep in my spare room until he finds work. Then he has a roof, and he still talks to me."
 Scores, each from 1 to 5:
 - clash: answered the exact thing the other had just said.
 - impact: said something that would move a fair reader.
@@ -90,7 +95,8 @@ export const PLAIN_TEXTS: LastWordTexts = {
   judgePrompt: { path: 'src/format/plain.ts', body: judgeBody },
   verdictFields: {
     crux: 'the choice they really disagreed about by the end, as one plain question of at most 18 words that somebody who heard none of it would understand, without a hint of who won',
-    effect: 'one whole sentence of at most 18 words: what this made the other speaker say or do',
-    verdict: 'two to four short whole sentences, at most 60 words in all, spoken to the speaker who lost. \\"You\\" is always the loser; call the winner ONE or TWO. First what the winner said that the loser could not answer well, then a better answer the loser could have given for their own side. Look up who said what before you write it',
+    effect: 'one whole sentence of at most 18 words: what this made the other speaker say or do. Call the speakers ONE and TWO, never he or she',
+    loserSide: 'the side of the speaker you did not name as winner, copied from the top of this page',
+    verdict: 'the words to the loser, about 40 words and never more than 60, in exactly the shape of the two examples: the trouble, then \\"You could have said:\\" and the reply. In the reply, \\"I\\" does what loser_side says',
   },
 };
