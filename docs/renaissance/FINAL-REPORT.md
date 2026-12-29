@@ -146,7 +146,7 @@ Whether anybody comes back a second evening is unknown. Nine recordings are used
 
 ## 15. Time, tokens, cost
 
-- Time: 27 December 23:33 to 28 December about 20:30, of which about 11 hours were a pause for a new sign-in.
+- Time: 27 December 23:33 to 28 December 20:10, of which about 11 hours were a pause for a new sign-in.
 - Application calls to glm-5.4 on the owner's coding plan: 1,921 in 160 debates, 1.95 million tokens in and 0.23 million out, counted from the
   databases that still exist; early experiments without a database are not in it. No overage and no API billing was activated.
 - The Director's session: about $235 at list price according to the usage guard, which calls itself a proxy and not a bill.
