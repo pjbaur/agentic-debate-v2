@@ -157,7 +157,7 @@ export interface LastWordTexts {
   finalLineTask: string;
   judgePrompt: { path: string; body: string };
   /** What the judge is asked to write, inside a JSON string. */
-  verdictFields: { crux: string; effect: string; verdict: string };
+  verdictFields: { crux: string; effect: string; verdict: string; /** Asked just before the verdict to keep it on the loser's side; the reply is not read. */ loserSide?: string };
 }
 
 const TEXTS: Readonly<Record<FormatSnapshot['id'], LastWordTexts>> = {
