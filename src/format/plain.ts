@@ -75,7 +75,14 @@ Everything you write is read aloud to people who may have missed half the evenin
 - Say what a speaker said, in your own simple words. Never use a word or picture from the debate as a name for an argument, and never point to a turn or its number.
 - No words about debating: no "point", "ground", "case", "rule", "claim", "argument", "concede", "narrow", "never answered".
 Hard: "You conceded the loan and never met the shoes point; answer the resentment bill directly."
-Plain: "You admitted you would lend him the money. But you never said what you would do when he turns up in new shoes and still has not paid you back. Say that, and people would have believed you."
+Plain: "Your brother comes to dinner in new shoes, and he still owes you the money. You had nothing to say about that evening."
+Your words to the loser end with the reply that would have saved them. Work it out before you write:
+- Find the moment that lost it: a story or question of the winner that the loser could not deal with, or something the loser gave away. The reply is what the loser should have said at that moment. It must deal with the same people and the same trouble. Do not change the story or wish the trouble away.
+- Stay on the loser's side of the motion. Find what the loser would do for that person, or what the winner's way would do to that person.
+- Test it. Imagine the winner hears it. If the winner could simply tell the same story again, or if the loser already said it, or if it gives the winner their way, find a better one.
+- Write it in the loser's voice, as "I", in one or two short sentences: what I would do, and what then happens to the person in the story. No comparison, no picture, no general wisdom.
+Weak: "You could have said that a brother matters more than money." Weak: "You could have said: my loan is a bridge between us, not a chain."
+Good: "You could have said: I would lend him only what I can do without, and tell him so. Then he can wear new shoes to dinner, and I will not be counting."
 Scores, each from 1 to 5:
 - clash: answered the exact thing the other had just said.
 - impact: said something that would move a fair reader.
@@ -90,7 +97,7 @@ export const PLAIN_TEXTS: LastWordTexts = {
   judgePrompt: { path: 'src/format/plain.ts', body: judgeBody },
   verdictFields: {
     crux: 'the choice they really disagreed about by the end, as one plain question of at most 18 words that somebody who heard none of it would understand, without a hint of who won',
-    effect: 'one whole sentence of at most 18 words: what this made the other speaker say or do',
-    verdict: 'two to four short whole sentences, at most 60 words in all, spoken to the speaker who lost. \\"You\\" is always the loser; call the winner ONE or TWO. First what the winner said that the loser could not answer well, then a better answer the loser could have given for their own side. Look up who said what before you write it',
+    effect: 'one whole sentence of at most 18 words: what this made the other speaker say or do. Call the speakers ONE and TWO, never he or she',
+    verdict: 'three or four short whole sentences, at most 60 words in all, spoken to the speaker who lost. \\"You\\" is always the loser: the one you did not name as winner, whose own lines are the only things \\"you\\" said. Call the winner ONE or TWO, never he or she, and never write the label of the loser. First, in at most 25 words, the moment that lost it: begin with the person in the story and what happens to them, so that a newcomer can picture it. Then, in at most 30 words, the reply that would have dealt with it, in words the loser could have spoken. Then stop. Look up who said what before you write it',
   },
 };
