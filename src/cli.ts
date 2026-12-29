@@ -42,7 +42,7 @@ import { NOOP_FEED, SseFeed, type FeedPort } from './obs/feed.js';
 import { openBrowser, startPlay } from './play/play.js';
 import { loadDilemmas, recordDilemmas } from './play/record.js';
 import { serveFeed } from './server/feed-server.js';
-import { lockDatabase } from './store/lock.js';
+import { lockDatabase, refuseSecondName } from './store/lock.js';
 import { openStore, type SqliteStore } from './store/sqlite.js';
 import { prune, selectForPrune, type RetentionPolicy } from './protocol/retention.js';
 import { parseRedactionPolicy, type RedactionPolicy } from './protocol/redaction.js';
@@ -601,6 +601,7 @@ export async function runDebateCommand(
   const preset = opts.config ? loadDebatePresetFile(opts.config) : undefined;
   const eff = resolveRun(opts, preset);
   const judgeBody = readFileSync(fileURLToPath(new URL(`../prompts/${eff.genre}/judge.md`, import.meta.url)), 'utf-8');
+  refuseSecondName(dbPath);
   const store = openStore(dbPath);
   try {
     const personaA = loadPersona(eff.personaA);
@@ -636,7 +637,7 @@ export async function resumeDebateCommand(
   opts: { id: string; db?: string; trace?: boolean; traceFile?: string; redactFile?: string; feed?: boolean; feedFile?: string },
 ): Promise<{ debate_id: string; state: string }> {
   const dbPath = opts.db ?? DEFAULT_DB;
-  lockDatabase(dbPath)(); // refuse while `play --live` or `record` may be paying for this debate
+  lockDatabase(dbPath.trim())(); // refuse while `play --live` or `record` may be paying for this debate
   const store = openStore(dbPath);
   try {
     return await resumeDebate({ store, port: new PiLlm(), obs: buildObs(opts), feed: buildFeed(opts), debateId: opts.id });
@@ -656,7 +657,7 @@ export async function rejudgeDebateCommand(
   opts: { id: string; db?: string; trace?: boolean; traceFile?: string; redactFile?: string; feed?: boolean; feedFile?: string },
 ): Promise<{ debate_id: string; state: string; attempt: number }> {
   const dbPath = opts.db ?? DEFAULT_DB;
-  lockDatabase(dbPath)(); // refuse while `play --live` or `record` may be paying for this debate
+  lockDatabase(dbPath.trim())(); // refuse while `play --live` or `record` may be paying for this debate
   const store = openStore(dbPath);
   try {
     const outcome = await rejudgeDebate({ store, port: new PiLlm(), obs: buildObs(opts), feed: buildFeed(opts), debateId: opts.id });
@@ -692,6 +693,7 @@ export async function runLiveCommand(
   const judgeBody = readFileSync(fileURLToPath(new URL(`../prompts/${genre}/judge.md`, import.meta.url)), 'utf-8');
   const html = loadFeedPage();
   const port = Number(opts.port ?? '8787');
+  refuseSecondName(dbPath);
   const server = await serveFeed({
     port,
     html,
