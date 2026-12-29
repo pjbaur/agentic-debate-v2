@@ -4,8 +4,8 @@
 - **Case 2:** the parent run is closed and reported. This thread took the "endings" part of its backlog item 1 and delivered 19bdb02, which is in `plainer-speech` as 35431a6.
 - **Objective:** Last Word debates (`last_word_v2`) end with two people who still disagree about something real, in plain words, without the endings turning into a formula.
 - **Base:** `plainer-speech` 6d64640. **Branch:** `improve-endings`, worktree `plainer-speech-endings-14d06602eae5c14d`. No push, no merge.
-- **Loop:** 2 of 5 (reserved). **Phase:** the same two writers, new branches from this commit.
-- **Best verified revision:** fdf3729 (6d64640 with the new judge text).
+- **Loop:** 3 of 5 (reserved). **Phase:** two phrases changed by the director; recording the five dilemmas nobody has tuned on.
+- **Best verified revision:** c4c9405 (judge of loop 1, endings of loop 2).
 - **Do not touch:** `recordings/`, the uncommitted `recordings-v2/` in the main checkout (45 debates; the owner has not decided what ships), v1 texts and their pins.
 - **Live calls:** glm-5.4 on the owner's coding plan only (approved in the parent STATE.md), through the shared lock, small trials; stop at a quota or balance message.
 
@@ -40,5 +40,16 @@ Objective: the same two faults without the side effects.
 - Writer "endings": vary the endings with what is already in the argument; the smallest change to the incumbent cards.
 - Writer "judge": a reply that adds something the loser had not said and answers the trouble, in at most 60 words, still without giving in.
 
+### Control of the loop 1 judge
+The old text, run twice on the same 45 debates, changes 8 winners and moves the lead by 1.44 points. Control against new text: 10 winners, 1.42 points. No sign that the new text shifts who wins; the judge is unsteady either way.
+
+### Loop 2 result
+- Endings d862c55, 16 new against 16 old, blind. As a whole set all three prefer the new ones (Claude and GLM weakly, GPT clearly). Last speeches resting on the speaker's own sleep, shame or conscience: 4 against 14, 4 against 13, 4 against 13 of 16. Pair by pair a draw: new 21, old 23, tie 4. Slightly more hard sentences (38 against 29 of 96 marks). **Accepted**, as c4c9405.
+- Judge 41cf155: shorter, but one note gives in, two argue for the winner and seven of 19 leave the trouble unanswered. **Rejected** on the writer's own advice, kept on `t3/loop-2-judge`.
+
+## Loop 3
+Objective: show that the result holds on dilemmas nobody tuned on (novel, phone, memory, matchmaker, parents), with two small edits: a speaker adds no condition of their own, and the note to the loser has at most five short sentences.
+Drop an edit if it makes things worse.
+
 ## Next action
-Control run of the old judge text on the 45 debates (how many winners change by chance), then integrate and compare blind.
+Record the five dilemmas, count, then the final blind comparison with all three families.
