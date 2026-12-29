@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { openStore, type SqliteStore } from '@/store/sqlite.js';
 import { CannedLlm } from '@/llm/canned.js';
-import { runDebate, rejudgeDebate, RejudgeError, type RunDebateParams } from '@/protocol/engine.js';
+import { runDebate, resumeDebate, rejudgeDebate, RejudgeError, type RunDebateParams } from '@/protocol/engine.js';
 import { reconstruct } from '@/replay/reconstruct.js';
 import { computeDebateStats } from '@/protocol/stats.js';
 import { buildDebaterContext, buildJudgeContext } from '@/visibility/contexts.js';
@@ -187,5 +187,55 @@ describe('rejudgeDebate', () => {
       expect(ctx).not.toContain('A engaged directly');
       expect(ctx).not.toContain('rejudged');
     }
+  });
+});
+
+describe('rejudgeDebate with a signal (shutdown)', () => {
+  let store: SqliteStore;
+  beforeEach(() => { store = openStore(':memory:'); });
+  afterEach(() => store.close());
+
+  /** A judge call that ends only by being aborted, as a real provider call does. */
+  function hangingJudge(onCall: () => void): { port: LlmPort; seen: AbortSignal[] } {
+    const seen: AbortSignal[] = [];
+    const port: LlmPort = {
+      complete: (_req, signal) => new Promise((_resolve, reject) => {
+        seen.push(signal!);
+        signal!.addEventListener('abort', () => reject(new Error('aborted by provider')));
+        onCall();
+      }),
+      stream: () => { throw new Error('unused'); },
+    };
+    return { port, seen };
+  }
+
+  it('aborts the judge call in flight and records nothing for it; resume finishes the attempt', async () => {
+    await runFailedJudge(store);
+    const before = types(store);
+    const stop = new AbortController();
+    const { port, seen } = hangingJudge(() => setTimeout(() => stop.abort(), 5));
+
+    const outcome = await rejudgeDebate({ store, port, debateId: 'd1', signal: stop.signal });
+
+    expect(outcome).toEqual({ debate_id: 'd1', state: 'running', stopped: true });
+    expect(seen).toHaveLength(1);
+    expect(seen[0]!.aborted).toBe(true);
+    // The reopening is all that is left: no judge event, no debate_failed.
+    expect(types(store)).toEqual([...before, 'debate_rejudged']);
+    expect(store.readState('d1')).toBe('running');
+
+    const resumed = await resumeDebate({ store, port: new CannedLlm({ judge: [{ text: RFD }] }), debateId: 'd1' });
+    expect(resumed.state).toBe('completed');
+    expect((find(store, 'final_result_recorded')[0]!.payload as { attempt?: number }).attempt).toBe(2);
+  });
+
+  it('reopens nothing when the signal has already fired', async () => {
+    await runFailedJudge(store);
+    const before = store.readStream('d1').length;
+
+    const outcome = await rejudgeDebate({ store, port: new CannedLlm({}), debateId: 'd1', signal: AbortSignal.abort() });
+
+    expect(outcome).toEqual({ debate_id: 'd1', state: 'completed', stopped: true });
+    expect(store.readStream('d1')).toHaveLength(before);
   });
 });

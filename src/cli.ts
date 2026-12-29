@@ -651,17 +651,29 @@ export async function resumeDebateCommand(
  * (throws) a debate that was not judge-failed, a judge-disabled one, or an unknown
  * id. Returns the id, terminal state, and the attempt number the re-run produced
  * (2 for the first re-judge, 3 for the next, …) so the caller can report it.
+ * SIGINT or SIGTERM aborts the judge call in flight: the outcome is then
+ * `stopped`, names the signal in `interrupted`, and the debate is left `running`.
  */
 export async function rejudgeDebateCommand(
   opts: { id: string; db?: string; trace?: boolean; traceFile?: string; redactFile?: string; feed?: boolean; feedFile?: string },
-): Promise<{ debate_id: string; state: string; attempt: number }> {
+): Promise<{ debate_id: string; state: string; attempt: number; stopped?: true; interrupted?: 'SIGINT' | 'SIGTERM' }> {
   const dbPath = opts.db ?? DEFAULT_DB;
   lockDatabase(dbPath)(); // refuse while `play --live` or `record` may be paying for this debate
   const store = openStore(dbPath);
+  // Listened for only after the lock is taken: the lock's own handler exits the
+  // process unless it still sees another listener when the signal arrives.
+  const stopping = new AbortController();
+  let interrupted: 'SIGINT' | 'SIGTERM' | undefined;
+  const stop = (name: 'SIGINT' | 'SIGTERM'): void => {
+    interrupted = name;
+    stopping.abort();
+  };
+  process.once('SIGINT', stop).once('SIGTERM', stop);
   try {
-    const outcome = await rejudgeDebate({ store, port: new PiLlm(), obs: buildObs(opts), feed: buildFeed(opts), debateId: opts.id });
-    return { ...outcome, attempt: currentAttempt(store.readStream(opts.id)) };
+    const outcome = await rejudgeDebate({ store, port: new PiLlm(), obs: buildObs(opts), feed: buildFeed(opts), debateId: opts.id, signal: stopping.signal });
+    return { ...outcome, attempt: currentAttempt(store.readStream(opts.id)), ...(outcome.stopped ? { interrupted } : {}) };
   } finally {
+    process.off('SIGINT', stop).off('SIGTERM', stop);
     store.close();
   }
 }
@@ -856,6 +868,11 @@ function buildCli() {
           feedFile: opts.feedFile as string | undefined,
         });
         console.log(`debate ${outcome.debate_id} — ${outcome.state} (judge attempt ${outcome.attempt})`);
+        if (outcome.stopped) {
+          console.log(`stopped by ${outcome.interrupted!}; finish it: npm run debate -- resume ${outcome.debate_id} --db ${opts.db as string}`);
+          // Exit at once, as `play` does: an abandoned call must not keep the process alive.
+          process.exit(outcome.interrupted === 'SIGINT' ? 130 : 143);
+        }
         console.log(`replay it: npm run debate -- replay ${outcome.debate_id} --db ${opts.db as string}`);
       } catch (error) {
         console.error(error instanceof Error ? error.message : String(error));
