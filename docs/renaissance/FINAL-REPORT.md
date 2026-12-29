@@ -1,6 +1,6 @@
 # FINAL REPORT - Project Renaissance
 
-Branch `renaissance/product-experiment`, from `main` 9b2a771. Not pushed, not merged. Five development loops, the maximum, are used up.
+Branch `renaissance/product-experiment`, from `main` 9b2a771. Merged into the local `main` on 28 December 2026 at the owner's request; not pushed. Five development loops, the maximum, are used up.
 
 ## 1. What there is now
 
@@ -15,7 +15,6 @@ It runs on the event-sourced engine that was here before. Nothing of the old beh
 
 ```bash
 cd /Users/paulbaur/projects/agentic-debate-v2
-git switch renaissance/product-experiment
 mise exec -- npm install
 mise exec -- npm run debate -- play            # nine recorded dilemmas: free, no key, no database
 mise exec -- npm run debate -- play --live     # also your own dilemma and your own question; needs ZAI_API_KEY

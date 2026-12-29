@@ -41,4 +41,4 @@ Fewer steps, one vocabulary, answers that fit, eleven page faults, old read-only
 Final council median 8.02 (Claude 7.84, GLM 8.02, GPT 8.11) for 0b24112; all three prefer it to loop 3 and to the original. Final code review
 (GPT): 11 findings, all fixed in de5de00, each with a test. 955 tests, 85 page checks, one live debate with a crash in the middle.
 Report: FINAL-REPORT.md. Visual comparison: ui-council/retrospective.md. What is left: BACKLOG.md, "After loop 5", and docs/ISSUES.md.
-Waiting for the owner: merge to `main`, push, or not. The branches of finished delegate threads are kept.
+Merged into the local `main` on 28 December 2026 at the owner's request. Pushing is still the owner's decision. The branches of finished delegate threads are kept.
