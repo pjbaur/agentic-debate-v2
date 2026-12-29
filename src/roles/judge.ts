@@ -44,34 +44,87 @@ export type JudgeResult =
   | { ok: true; rfd: Rfd }
   | { ok: false; error_kind: JudgeErrorKind; error_message: string };
 
+const KPI_KEYS = ['clash', 'impact', 'framework_integrity'] as const;
+type Side = 'debater_a' | 'debater_b';
+
+/** One side's per-KPI score totals over the panel (integers). */
+function kpiTotals(rfds: Rfd[], side: Side): Kpis {
+  const total = (key: (typeof KPI_KEYS)[number]): number => rfds.reduce((acc, r) => acc + r[side][key], 0);
+  return { clash: total('clash'), impact: total('impact'), framework_integrity: total('framework_integrity') };
+}
+
+const sumOf = (k: Kpis): number => k.clash + k.impact + k.framework_integrity;
+
+/**
+ * Round each side's KPI means to integers so that the sign of (A sum − B sum)
+ * equals the sign of the unrounded (A total − B total). Rounding each mean
+ * alone can flip or erase the winner, so where it disagrees, move one KPI at a
+ * time to its other neighbouring integer — the mean closest to .5 first, ties
+ * going to the leading side and then KPI order. A rounded KPI is always the
+ * floor or ceiling of its mean, so it stays in 1–5. Integer arithmetic only.
+ */
+function roundPanelKpis(totals: Record<Side, Kpis>, n: number): Record<Side, Kpis> {
+  const out: Record<Side, Kpis> = { debater_a: { ...totals.debater_a }, debater_b: { ...totals.debater_b } };
+  for (const side of ['debater_a', 'debater_b'] as const) {
+    for (const key of KPI_KEYS) out[side][key] = Math.round(totals[side][key] / n);
+  }
+
+  /** Move `side` one step in `dir`; returns how much extra rounding that costs
+   *  and applies it, or null if no KPI can move that way. */
+  const cheapest = (side: Side, dir: 1 | -1): { cost: number; apply: () => void } | null => {
+    let best: { cost: number; apply: () => void } | null = null;
+    for (const key of KPI_KEYS) {
+      const rem = totals[side][key] % n;
+      const floor = (totals[side][key] - rem) / n;
+      if (rem === 0 || out[side][key] !== (dir === 1 ? floor : floor + 1)) continue;
+      const cost = dir === 1 ? n - 2 * rem : 2 * rem - n;
+      if (best === null || cost < best.cost) best = { cost, apply: () => (out[side][key] += dir) };
+    }
+    return best;
+  };
+
+  const diff = sumOf(totals.debater_a) - sumOf(totals.debater_b);
+  if (diff === 0) {
+    // Equal totals: both sides must show the same sum.
+    if (sumOf(out.debater_a) !== sumOf(out.debater_b)) {
+      const target = Math.round(sumOf(totals.debater_a) / n);
+      for (const side of ['debater_a', 'debater_b'] as const) {
+        while (sumOf(out[side]) !== target) cheapest(side, sumOf(out[side]) < target ? 1 : -1)!.apply();
+      }
+    }
+  } else {
+    const [lead, trail]: [Side, Side] = diff > 0 ? ['debater_a', 'debater_b'] : ['debater_b', 'debater_a'];
+    // Always terminates: ceil-sum of the leader exceeds floor-sum of the other.
+    while (sumOf(out[lead]) <= sumOf(out[trail])) {
+      const up = cheapest(lead, 1);
+      const down = cheapest(trail, -1);
+      (up !== null && (down === null || up.cost <= down.cost) ? up : down!).apply();
+    }
+  }
+  return out;
+}
+
 /**
  * Fold a panel's successful judge RFDs into the single aggregate RFD carried by
  * `final_result_recorded` (Phase 9a). Pure: no store/llm. A single input is
  * returned EXACTLY (mean of one value rounded is itself; a join of one rationale
  * is the rationale) — so the `judge_count === 1` fast path and the panel path
  * agree, though the fast path never calls this. For >1: each KPI is the
- * arithmetic mean `Math.round`-ed to an integer and clamped to 1–5; the
- * rationale is each judge's rationale prefixed `Judge i:` and joined by a blank
- * line. This is the minimal deterministic aggregate; 9b may finalize mean-vs-
- * median / a synthesized rationale. No extra LLM call.
+ * arithmetic mean rounded to an integer, with the rounding adjusted so the
+ * aggregate's winner (or draw) is the one the unrounded totals give
+ * ({@link roundPanelKpis}); the rationale is each judge's rationale prefixed
+ * `Judge i:` and joined by a blank line. No extra LLM call.
  */
 export function aggregateRfd(rfds: Rfd[]): Rfd {
   if (rfds.length === 1) return rfds[0]!;
-  const kpiKeys = ['clash', 'impact', 'framework_integrity'] as const;
-  const mean = (key: (typeof kpiKeys)[number], side: 'debater_a' | 'debater_b'): number => {
-    const sum = rfds.reduce((acc, r) => acc + r[side][key], 0);
-    const rounded = Math.round(sum / rfds.length);
-    return Math.min(5, Math.max(1, rounded));
-  };
-  const kpisFor = (side: 'debater_a' | 'debater_b'): Kpis => ({
-    clash: mean('clash', side),
-    impact: mean('impact', side),
-    framework_integrity: mean('framework_integrity', side),
-  });
+  const kpis = roundPanelKpis(
+    { debater_a: kpiTotals(rfds, 'debater_a'), debater_b: kpiTotals(rfds, 'debater_b') },
+    rfds.length,
+  );
   const rationale = rfds
     .map((r, i) => `Judge ${i + 1}: ${r.rationale}`)
     .join('\n\n');
-  return { debater_a: kpisFor('debater_a'), debater_b: kpisFor('debater_b'), rationale };
+  return { debater_a: kpis.debater_a, debater_b: kpis.debater_b, rationale };
 }
 
 /**

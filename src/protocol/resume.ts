@@ -1,8 +1,9 @@
 import type { StoredEvent } from '../store/sqlite.js';
 import { DEBATER_ROLE_KEYS, type DebaterRoleKey } from '../events/enums.js';
+import { FLOOR_AFTER_ROUND, formatOf, isFork } from '../format/lastWord.js';
 import type {
-  ConfigSnapshot, RoundStartedPayload, RoundCompletedPayload, StallDetectedPayload,
-  CurveballInjectedPayload, JudgeResultRecordedPayload, JudgeResultFailedPayload, TurnAcceptedPayload,
+  ChallengeAnsweredPayload, ChallengeRaisedPayload, ConfigSnapshot, FinalLineRecordedPayload, FinalResultRecordedPayload, FloorPreparedPayload, RoundStartedPayload, RoundCompletedPayload, StallDetectedPayload,
+  CurveballInjectedPayload, JudgeEvaluationFailedPayload, JudgeResultRecordedPayload, JudgeResultFailedPayload, TurnAcceptedPayload, TurnRejectedPayload,
 } from '../events/types.js';
 import { UsageTracker, type UsageSummary } from './usage.js';
 
@@ -25,7 +26,9 @@ export function rebuildUsage(events: StoredEvent[]): UsageTracker {
   // miss. With no terminal event (a first crash), splitIdx stays 0 and this
   // reconstructs the whole stream. Pre-crash empty/length rejected-attempt tokens
   // are still lost (not carried on turn_rejected); timeouts carry none.
-  let splitIdx = 0;
+  // A fork starts counting after its debate_forked: the copied turns were paid for
+  // by the parent.
+  let splitIdx = events.findIndex((e) => e.event_type === 'debate_forked') + 1;
   for (let i = events.length - 1; i >= 0; i--) {
     const e = events[i];
     if (e && TERMINAL_EVENT_TYPES.has(e.event_type)) {
@@ -52,6 +55,15 @@ export function rebuildUsage(events: StoredEvent[]): UsageTracker {
       // exactly like a non-stalled call above.
       const p = e.payload as CurveballInjectedPayload;
       tracker.record('moderator', p.usage);
+    } else if (e.event_type === 'floor_prepared') {
+      const p = e.payload as FloorPreparedPayload;
+      tracker.record('moderator', p.usage, p.calls);
+    } else if (e.event_type === 'challenge_answered') {
+      const p = e.payload as ChallengeAnsweredPayload;
+      tracker.record(p.role_key, p.usage);
+    } else if (e.event_type === 'final_line_recorded') {
+      const p = e.payload as FinalLineRecordedPayload;
+      tracker.record(p.role_key, p.usage, p.calls);
     } else if (e.event_type === 'judge_result_recorded') {
       // A panel judge's successful call carries its own usage (Phase 9a); fold it
       // into the judge bucket. (At judge_count === 1 no per-judge event exists, so
@@ -64,11 +76,12 @@ export function rebuildUsage(events: StoredEvent[]): UsageTracker {
       // judge_evaluation_failed, which carries none); fold it into the judge bucket.
       const p = e.payload as JudgeResultFailedPayload;
       tracker.record('judge', p.usage);
-    } else if (
-      e.event_type === 'turn_rejected'
-      || e.event_type === 'final_result_recorded'
-      || e.event_type === 'judge_evaluation_failed'
-    ) {
+    } else if (e.event_type === 'final_result_recorded' || e.event_type === 'judge_evaluation_failed') {
+      // Only a `last_word_v1` verdict says what it used; a classic one is a call without tokens.
+      const p = e.payload as FinalResultRecordedPayload | JudgeEvaluationFailedPayload;
+      if (p.usage) tracker.record('judge', p.usage, p.calls);
+      else tracker.recordCallOnly();
+    } else if (e.event_type === 'turn_rejected') {
       tracker.recordCallOnly();
     } else if (e.event_type === 'debate_rejudged') {
       // Phase A: reopening a debate for a fresh judge attempt makes NO LLM call —
@@ -83,6 +96,14 @@ export function rebuildUsage(events: StoredEvent[]): UsageTracker {
     }
   }
   return tracker;
+}
+
+/** The attempts already rejected of the turn the stream ends in. Reopening a debate is
+ *  an event of its own, so after an explicit resume there are none. */
+export function trailingRejections(events: StoredEvent[]): TurnRejectedPayload[] {
+  let from = events.length;
+  while (events[from - 1]?.event_type === 'turn_rejected') from--;
+  return events.slice(from).map((e) => e.payload as TurnRejectedPayload);
 }
 
 /** The current judge attempt number, a pure function of the stream: the first
@@ -111,6 +132,10 @@ export type NextAction =
   | { kind: 'start_round'; round: number }
   | { kind: 'run_turn'; round: number; roleKey: DebaterRoleKey }
   | { kind: 'complete_round'; round: number }
+  // `last_word_v1` steps; never returned for a classic debate.
+  | { kind: 'prepare_floor' }
+  | { kind: 'answer_challenge'; roleKey: DebaterRoleKey }
+  | { kind: 'final_line'; roleKey: DebaterRoleKey }
   | { kind: 'run_judge' }
   | { kind: 'complete_debate' };
 
@@ -129,6 +154,8 @@ export function nextAction(events: StoredEvent[], config: ConfigSnapshot): NextA
   );
 
   if (completed.has(lastRound)) {
+    const step = formatOf(events) ? formatStep(events, lastRound, config) : null;
+    if (step) return step;
     if (lastRound < config.max_rounds) return { kind: 'start_round', round: lastRound + 1 };
     return judgePhase(events, config);
   }
@@ -143,6 +170,26 @@ export function nextAction(events: StoredEvent[], config: ConfigSnapshot): NextA
     return { kind: 'run_turn', round: lastRound, roleKey: DEBATER_ROLE_KEYS[acceptedInRound]! };
   }
   return { kind: 'complete_round', round: lastRound };
+}
+
+/** What the format inserts after a completed round, if it is still to be done. */
+function formatStep(events: StoredEvent[], lastRound: number, config: ConfigSnapshot): NextAction | null {
+  const find = (type: string) => events.find((e) => e.event_type === type);
+  if (lastRound === FLOOR_AFTER_ROUND) {
+    if (!isFork(events)) return find('floor_prepared') ? null : { kind: 'prepare_floor' };
+    const challenge = find('challenge_raised');
+    if (challenge && !find('challenge_answered')) {
+      return { kind: 'answer_challenge', roleKey: (challenge.payload as ChallengeRaisedPayload).role_key };
+    }
+  }
+  if (lastRound === config.max_rounds) {
+    const sealed = events
+      .filter((e) => e.event_type === 'final_line_recorded')
+      .map((e) => (e.payload as FinalLineRecordedPayload).role_key);
+    const roleKey = DEBATER_ROLE_KEYS.find((role) => !sealed.includes(role));
+    if (roleKey) return { kind: 'final_line', roleKey };
+  }
+  return null;
 }
 
 function judgePhase(events: StoredEvent[], config: ConfigSnapshot): NextAction {

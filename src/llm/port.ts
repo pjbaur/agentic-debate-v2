@@ -23,6 +23,9 @@ export interface CompletionRequest {
 export interface CompletionResult {
   text: string;
   usage: { input_tokens: number; output_tokens: number; cost?: number | null };
+  /** Set only when the provider cut the reply off at its output limit, so
+   *  `text` is not a finished reply. */
+  truncated?: true;
 }
 
 /**
@@ -51,10 +54,14 @@ export type CompletionChunk =
  * engine and the canned tests still call `complete`; `stream` is the streaming
  * primitive a later phase wires to a live feed. Ports without a real streaming
  * transport fall back via {@link completeAsStream}.
+ *
+ * `signal` aborts the call once nobody waits for it any more. It is an argument
+ * and not a request field, so it can never reach a prompt or a snapshot. A port
+ * may ignore it: the engine stops waiting either way.
  */
 export interface LlmPort {
-  complete(req: CompletionRequest): Promise<CompletionResult>;
-  stream(req: CompletionRequest): AsyncIterable<CompletionChunk>;
+  complete(req: CompletionRequest, signal?: AbortSignal): Promise<CompletionResult>;
+  stream(req: CompletionRequest, signal?: AbortSignal): AsyncIterable<CompletionChunk>;
 }
 
 /**
@@ -68,8 +75,9 @@ export interface LlmPort {
 export async function* completeAsStream(
   port: LlmPort,
   req: CompletionRequest,
+  signal?: AbortSignal,
 ): AsyncIterable<CompletionChunk> {
-  const result = await port.complete(req);
+  const result = await port.complete(req, signal);
   yield { type: 'done', result };
 }
 

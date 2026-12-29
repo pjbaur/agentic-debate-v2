@@ -78,6 +78,9 @@ export type TraceEvent =
       injected: boolean;
     }
   | { kind: 'round_completed'; debate_id: string; round: number }
+  | { kind: 'floor_prepared'; debate_id: string; options: number; usage: UsageTotals }
+  | { kind: 'challenge_answered'; debate_id: string; role_key: DebaterRoleKey; attempt: number; usage: UsageTotals }
+  | { kind: 'final_line_recorded'; debate_id: string; role_key: DebaterRoleKey; usage: UsageTotals }
   | { kind: 'debate_completed'; debate_id: string; usage_summary: UsageSummary }
   | { kind: 'debate_failed'; debate_id: string; reason: string }
   | { kind: 'debate_aborted'; debate_id: string; reason: string };
@@ -129,7 +132,7 @@ export class JsonlObs implements ObsPort {
 
   trace(event: TraceEvent): void {
     const line = JSON.stringify({ ts: new Date().toISOString(), ...event });
-    this.sink(`${line}\n`);
+    return this.sink(`${line}\n`); // a promise of an async sink has to reach whoever guards it
   }
 }
 
@@ -153,9 +156,9 @@ export class RedactingObs implements ObsPort {
 
   trace(event: TraceEvent): void {
     if ('topic' in event) {
-      this.inner.trace({ ...event, topic: redactText(event.topic, this.policy) });
-    } else {
-      this.inner.trace(event);
+      // Returned, so that a promise of an async sink reaches whoever guards it.
+      return this.inner.trace({ ...event, topic: redactText(event.topic, this.policy) });
     }
+    return this.inner.trace(event);
   }
 }

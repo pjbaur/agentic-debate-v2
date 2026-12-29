@@ -6,6 +6,7 @@ import type {
   Models,
   TextContent,
 } from '@earendil-works/pi-ai';
+import { CONFIG_DEFAULTS } from '../config/defaults.js';
 import type { CompletionChunk, CompletionRequest, CompletionResult, LlmPort } from './port.js';
 
 /** Split a "provider/model" identifier. Provider defaults to zai when absent. */
@@ -17,7 +18,7 @@ export function parseModelId(model: string): { provider: string; modelId: string
   return { provider: model.slice(0, slash), modelId: model.slice(slash + 1) };
 }
 
-// The installed @earendil-works/pi-ai (0.80.10) has no free-standing
+// The installed @earendil-works/pi-ai (1.10.0) has no free-standing
 // `completeSimple`/`getModel` functions — those are methods on a `Models`
 // collection built by `builtinModels()` (from the `providers/all` subpath).
 // The injectable deps below keep the same *call shape* the reference used
@@ -27,6 +28,10 @@ export function parseModelId(model: string): { provider: string; modelId: string
 type CompleteFn = Models['completeSimple'];
 type StreamFn = Models['streamSimple'];
 type ModelResolver = Models['getModel'];
+
+// pi-ai retries nothing by default, so one rate-limit reply (429) would fail a
+// whole debate. Five retries wait about 15 s in all, inside the turn deadline.
+const CALL_OPTIONS = { maxRetries: 5 };
 
 export interface PiLlmDeps {
   completeFn?: CompleteFn;
@@ -41,6 +46,21 @@ let defaultModels: Models | undefined;
 function getDefaultModels(): Models {
   defaultModels ??= builtinModels();
   return defaultModels;
+}
+
+/** Why `model` cannot be called from here, in a plain sentence, or null. Makes no call. */
+export async function modelProblem(model: string = CONFIG_DEFAULTS.model.debater_a): Promise<string | null> {
+  const { provider, modelId } = parseModelId(model);
+  const models = getDefaultModels();
+  if (!models.getModel(provider, modelId)) return `There is no model called ${provider}/${modelId}.`;
+  if (await models.checkAuth(provider)) return null;
+  // pi-ai does not list the variables a provider reads, so note what it asks for.
+  const names: string[] = [];
+  const ctx = { env: async (name: string) => void names.push(name), fileExists: async () => false };
+  await models.getProvider(provider)?.auth.apiKey?.resolve({ ctx, signal: new AbortController().signal });
+  return names.length > 0
+    ? `${provider}/${modelId} needs a key: set ${names.join(' or ')} in the environment.`
+    : `${provider}/${modelId} needs a sign-in that is not set up here.`;
 }
 
 /**
@@ -65,9 +85,9 @@ export class PiLlm implements LlmPort {
     this.modelResolver = deps.modelResolver ?? models!.getModel.bind(models);
   }
 
-  async complete(req: CompletionRequest): Promise<CompletionResult> {
+  async complete(req: CompletionRequest, signal?: AbortSignal): Promise<CompletionResult> {
     const { model, context } = this.resolve(req);
-    const message = await this.completeFn(model, context);
+    const message = await this.completeFn(model, context, { ...CALL_OPTIONS, signal });
     return this.mapResult(message);
   }
 
@@ -79,9 +99,9 @@ export class PiLlm implements LlmPort {
    * `error` event throws (mirroring `complete`'s throw contract). Non-text
    * content (thinking/tool deltas) is ignored — the batch path discards it too.
    */
-  async *stream(req: CompletionRequest): AsyncIterable<CompletionChunk> {
+  async *stream(req: CompletionRequest, signal?: AbortSignal): AsyncIterable<CompletionChunk> {
     const { model, context } = this.resolve(req);
-    const events = this.streamFn(model, context);
+    const events = this.streamFn(model, context, { ...CALL_OPTIONS, signal });
     for await (const event of events) {
       if (event.type === 'text_delta') {
         yield { type: 'delta', text: event.delta };
@@ -111,9 +131,15 @@ export class PiLlm implements LlmPort {
    * Map a pi-ai AssistantMessage to a CompletionResult. Shared by {@link complete}
    * and {@link stream} so the streamed `done` result cannot drift from the batch
    * result: text = the joined `text` content blocks; usage tokens + the provider-
-   * computed cost (Phase 2) are surfaced verbatim.
+   * computed cost (Phase 2) are surfaced verbatim. Throws on an `error` or
+   * `aborted` stop reason; a `length` stop sets `truncated`.
    */
   private mapResult(message: AssistantMessage): CompletionResult {
+    // The batch path returns a failed call as a message, not a throw; surface it
+    // so partial or empty text is never taken for the model's reply.
+    if (message.stopReason === 'error' || message.stopReason === 'aborted') {
+      throw new Error(`pi-ai completion error: ${message.errorMessage || message.stopReason}`);
+    }
     const text = message.content
       .filter((block): block is TextContent => block.type === 'text')
       .map((block) => block.text)
@@ -125,6 +151,7 @@ export class PiLlm implements LlmPort {
         output_tokens: message.usage.output,
         cost: message.usage.cost.total,
       },
+      ...(message.stopReason === 'length' ? { truncated: true as const } : {}),
     };
   }
 }

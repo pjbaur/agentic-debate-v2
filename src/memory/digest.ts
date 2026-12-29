@@ -1,7 +1,8 @@
 import { DEBATER_ROLE_KEYS, type DebaterRoleKey } from '../events/enums.js';
 import type { DebateStartedPayload, FinalResultRecordedPayload } from '../events/types.js';
 import type { SqliteStore } from '../store/sqlite.js';
-import { winnerOf, type Winner } from '../protocol/stats.js';
+import { isFork } from '../format/lastWord.js';
+import { winnerOfResult, type Winner } from '../protocol/stats.js';
 
 /**
  * Cross-session persona memory (Phase C). A pure read-side reduction over the
@@ -73,10 +74,11 @@ export function buildPersonaDigest(
     const events = store.readStream(row.id);
     const started = events.find((e) => e.event_type === 'debate_started');
     if (!started) continue;
+    if (isFork(events)) continue; // the same debate again; its parent counts
     const rfdEvent = events.find((e) => e.event_type === 'final_result_recorded');
     if (!rfdEvent) continue; // no adjudicated outcome to report
     const sp = started.payload as DebateStartedPayload;
-    const winner = winnerOf((rfdEvent.payload as FinalResultRecordedPayload).rfd);
+    const winner = winnerOfResult(rfdEvent.payload as FinalResultRecordedPayload);
     for (const role of DEBATER_ROLE_KEYS) {
       if (sp.personas[role].slug === personaSlug) {
         // The digest is this persona's OWN history, so a cross-genre debate

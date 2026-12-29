@@ -284,10 +284,7 @@ describe('runDebate — actor mapping and usage', () => {
     expect(failed?.actor_id).toBe('judge');
   });
 
-  it('does not apply the turn deadline to the judge — a slow judge still completes', async () => {
-    // turn_timeout_ms is tiny, but the debaters resolve immediately (no delay) and
-    // only the judge is slow. If the judge were wrapped in the turn deadline it
-    // would be rejected as a timeout; it must not be.
+  it('bounds the judge by the same deadline — a slow judge is a judge failure', async () => {
     const port = new CannedLlm({
       debater_a: [{ text: 'A' }],
       debater_b: [{ text: 'B' }],
@@ -296,8 +293,8 @@ describe('runDebate — actor mapping and usage', () => {
     const outcome = await runDebate(baseParams(store, port, { config: config({ turn_timeout_ms: 5 }) }));
     expect(outcome.state).toBe('completed');
     const t = types(store);
-    expect(t).toContain('final_result_recorded');
-    expect(t).not.toContain('judge_evaluation_failed');
+    expect(t).toContain('judge_evaluation_failed');
+    expect(t).not.toContain('final_result_recorded');
   });
 
   it('aborts after a single failed attempt when max_retries_per_turn is 1 (default)', async () => {

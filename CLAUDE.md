@@ -54,6 +54,8 @@ only; a resolved item is deleted, not annotated).
   `debate prune` deletes whole streams (`--max-age-ms` / `--max-count`,
   `--dry-run`) inside the same `transact`-only write path. Whole-stream only —
   never a partial delete — so surviving streams keep contiguous sequence numbers.
+  A debate and its forks are one family, kept or deleted together: as old as its
+  newest member, and counted once by `--max-count`.
   It is operator policy, not a `ConfigSnapshot` field, and emits no event
   (Phase 3).
 - Redaction is a read-time masking layer, never a mutation: `debate export
@@ -110,7 +112,7 @@ only; a resolved item is deleted, not annotated).
   the visibility invariant still holds (surfacing interventions is the deliberate
   8c decision). It routes through the same `moderator` role + bucket (one role,
   like `judge`); a confused/blank authoring degrades to no event (no fabricated
-  question); a provider throw propagates to `debate_failed`. Adding
+  question); a stall after the final turn gets none (no debater call is left to carry it); a provider throw propagates to `debate_failed`. Adding
   `curveball_injected` to `EVENT_TYPES` is a `SCHEMA_DDL` change → `user_version`
   bumps; `question_round_enabled` is payload-only (no further bump). `protocol/`
   still imports `llm/port.ts` only; `roles/moderator.ts` stays pure.
@@ -210,6 +212,27 @@ only; a resolved item is deleted, not annotated).
   judge sees nothing new). It is the ONE wave-2 config-field add (so it satisfies the
   anti-theater config meta-test), and config + payload only: no new event/enum/
   `SCHEMA_DDL`/`user_version` change.
+- The `last_word_v1` format (SPEC §22) is an opt-in shape, not a config field: it
+  rides the OPTIONAL `debate_started.format` key, omitted for a classic debate, whose
+  prompts and payloads must stay byte-identical (`tests/format/classic-golden.json`,
+  recorded at 15d2a62, just before the format existed; never regenerate it; compared
+  with 9b2a771 the default model and the retry feedback changed on purpose). Texts are versioned
+  constants in `src/format/lastWord.ts`, builders/parsers are pure in
+  `src/roles/lastWord.ts`, viewer output goes through `src/format/projection.ts` only.
+  A challenge is a FORK (`src/protocol/fork.ts`): the parent is never written, and
+  stats + persona memory ignore forks. Debaters and judge see the challenge and its
+  answer, never the stance marker, the floor, a sealed line or the epilogue. Every
+  engine append carries a `StreamCursor`, so a second driver of one debate stops with
+  `StreamMovedError`. A `SCHEMA_DDL` change now needs the old fingerprint added to
+  `LEGACY_SCHEMA_VERSIONS` (`src/store/migrate.ts`) when only CHECK lists grew.
+- `debate play` / `debate record` (SPEC §23): the server can spend money, so keep its
+  guards (Host, Origin, JSON, 4 KB, hashed CSP) and the rule that nothing constructs a
+  port without `--live`. A GET never starts a run,
+  and the page never sends a paid POST without a press (a saved place may only open a screen). `play --live` and `record` open their
+  database with `openStore(path, { exclusive: true })` (`src/store/lock.ts`). All calls go through `LimitedLlm`
+  (two in flight; its deadline starts with the call, so `turn_timeout_ms` covers the
+  queue too). Viewer output goes through `src/format/projection.ts` only;
+  `src/server/play.html` is one file and may load nothing.
 
 ## Scope (post-gate, NOT in the core)
 
@@ -290,5 +313,6 @@ imports carry `.js`.
 mise exec -- npm run test:run                    # full suite, no network
 mise exec -- npx tsc --noEmit --pretty false     # typecheck (vitest does not)
 mise exec -- npm run gen:schema                   # regenerate SCHEMA.md
+mise exec -- npm run check:page                   # plays `debate play` in headless Chrome (about 40 s, free)
 mise exec -- npm run smoke                        # real-LLM smoke (spends money)
 ```

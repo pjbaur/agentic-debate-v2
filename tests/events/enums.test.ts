@@ -26,11 +26,16 @@ describe('enums', () => {
       'debate_aborted',
       'debate_resumed',
       'debate_rejudged',
+      'floor_prepared',
+      'debate_forked',
+      'challenge_raised',
+      'challenge_answered',
+      'final_line_recorded',
     ]);
   });
 
   it('declares actor types', () => {
-    expect([...ACTOR_TYPES]).toEqual(['engine', 'debater', 'judge']);
+    expect([...ACTOR_TYPES]).toEqual(['engine', 'debater', 'judge', 'audience']);
   });
 
   it('declares debate states', () => {
@@ -48,6 +53,7 @@ describe('enums', () => {
       'empty_output',
       'length_exceeded',
       'timeout',
+      'unparseable_stance',
     ]);
   });
 

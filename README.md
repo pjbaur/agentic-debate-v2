@@ -1,5 +1,33 @@
 # agentic-debate-v2
 
+## Play
+
+**Last Word**: two great minds argue over a small, real dilemma. Pick one sentence they
+said, put an awkward case to it, and watch them stand by it, narrow it or take it back.
+
+```bash
+mise exec -- npm install
+mise exec -- npm run debate -- play            # recorded debates: free, no key, no database
+mise exec -- npm run debate -- play --live     # also write your own (spends money, needs e.g. ZAI_API_KEY)
+```
+
+It opens http://127.0.0.1:8790/ (`--port`, `--no-open`), answers this computer only and
+stops with Ctrl-C. Your own debates are kept in `./debates.db` (`--db`); `--model
+provider/model` chooses who writes them. The voices are simulated. `play --live` and
+`record` hold `<file>.lock` while they run, so no two of them pay for the same turn.
+
+The first time a newer version opens an older database (`play` or any other command), it
+upgrades the file and leaves a copy beside it as `<file>.bak-<version>`.
+
+The recorded debates are in `recordings/`. To make them (spends money; run the same
+command again to continue after a failure):
+
+```bash
+mise exec -- npm run debate -- record docs/renaissance/content/dilemmas.json --out recordings/
+```
+
+## What it is
+
 An event-sourced AI debate system: two debater agents argue a topic under a
 deterministic protocol engine (the moderator — plain code, no LLM in the turn
 loop), an optional judge panel renders a final evaluation, and every action is
@@ -48,7 +76,7 @@ mise exec -- npm run debate -- replay <debate-id> --db ./debates.db   # reconstr
 mise exec -- npm run debate -- export <debate-id> --db ./debates.db > debate.json
 ```
 
-A no-spend smoke debate against the real port:
+A short smoke debate against the real port (it needs a provider key and spends money):
 
 ```bash
 mise exec -- npm run smoke
@@ -75,6 +103,7 @@ dormant knobs).
 ### Operator commands
 
 ```bash
+mise exec -- npm run debate -- list --db ./debates.db      # one line per stored debate (read-only)
 mise exec -- npm run debate -- stats --db ./debates.db     # cross-debate rollup (read-only)
 mise exec -- npm run debate -- prune --db ./debates.db --max-age-ms <n>   # retention: delete aged-out whole streams
 ```
@@ -99,7 +128,8 @@ meta-test fails if it drifts.
 - `src/roles/` — pure debater / judge / moderator prompt builders.
 - `src/llm/` — the LLM port, `PiLlm` (real), `CannedLlm` (tests).
 - `src/obs/` — operator trace + redaction side channel (injected like the LLM port).
-- `src/server/` — live SSE feed bridge for the streaming client.
+- `src/server/` — the `play` server and page, and the live SSE feed bridge.
+- `src/play/` — recordings, the call limiter, the `play` and `record` commands.
 - `src/personas/`, `src/visibility/`, `src/replay/`, `src/export/`, `src/cli.ts`.
 
 ## License

@@ -24,7 +24,7 @@ it.
 - **Judge role** (`src/roles/judge.ts`) — pure builder + parser. Observes
   silently; renders one RFD at the end.
 - **Moderator role** (`src/roles/moderator.ts`) — pure builder + parser for optional LLM *judgment* calls (Phase 8: stall detection), gated by `moderator_enabled`. Never an actor (its events are engine-authored); the mechanical rejection loop and turn order stay plain code (§17).
-- **LLM port** (`src/llm/`) — `LlmPort.complete(req)`. `PiLlm` (real) and
+- **LLM port** (`src/llm/`) — `LlmPort.complete(req, signal?)`; the signal aborts a call that missed its deadline. `PiLlm` (real) and
   `CannedLlm` (fixtures). `usage` carries token counts plus a nullable `cost`
   (USD, from pi-ai's `usage.cost.total`; `null` when unpriced).
 - **Event store** (`src/store/`) — SQLite, transaction-only writes, sequence
@@ -35,7 +35,7 @@ it.
   channel: traces never persist as debate events and never reach debater/judge
   contexts.
 - **CLI** (`src/cli.ts`) — `run` (real; `--trace` / `--trace-file`), `resume
-  <id>`, `replay <id>`, `export <id>`, `stats` (`--json`).
+  <id>`, `replay <id>`, `export <id>`, `list`, `stats` (`--json`), `play` and `record` (§23).
 
 ## 3. Personas and genre
 
@@ -56,7 +56,7 @@ at every boundary is a bug (enforced by the config meta-test).
 |---|---|---|
 | `max_rounds` | rounds to run | integer ≥ 1 (0 rejected) |
 | `max_retries_per_turn` | max attempts per turn | integer ≥ 1 (0 rejected) |
-| `turn_timeout_ms` | per-turn deadline | integer ≥ 1 |
+| `turn_timeout_ms` | per-call deadline: debater turns, judge and moderator calls | integer ≥ 1 |
 | `max_turn_length` | max accepted turn chars | integer ≥ 1 |
 | `judge_enabled` | render an RFD or not | boolean |
 | `genre_hints_enabled` | append the per-genre hint to debater + judge system prompts (Phase 6); off = byte-identical prompts | boolean |
@@ -74,6 +74,7 @@ The judge sees the accepted-turn transcript; debaters see that plus each moderat
 curveball question (Phase 8c) — `Moderator (question for <speaker>): <question>` in
 sequence. Rejected attempts, the RFD, internal state, and each curveball **rationale**
 are excluded: `buildJudgeContext` reads `turn_accepted`; `buildDebaterContext` adds `curveball_injected` (hard rule).
+In a `last_word_v1` debate a visitor's challenge and its answer were said in the room, so both views carry them; §22 lists what neither may see.
 Genre hints (§16/§20) and persona memory (§21) are engine-injected **system**-prompt extensions (via `composeSystem`) — never the transcript or judge context, so a debater may see one more labeled block about its own past while the judge sees nothing new.
 
 ## 6. Protocol
@@ -82,14 +83,14 @@ State machine: `pending → running → { completed | failed | aborted }`. Termi
 states are terminal. Per round: `round_started`, then each debater turn, then
 `round_completed`. A turn retries up to `max_retries_per_turn`; each failed
 attempt is a `turn_rejected` with a typed `rejection_reason_code`
-(`empty_output` | `length_exceeded` | `timeout`). If a turn exhausts its
+(`empty_output` | `length_exceeded` | `timeout`, and `unparseable_stance` in §22); a reply the provider cut off at its output limit counts as `length_exceeded`, and a provider `error`/`aborted` stop is thrown, never read as speech. Attempts 2 and later tell the debater why the last one was not accepted (never its text); first attempts carry nothing extra. If a turn exhausts its
 attempts, the debate emits `debate_aborted` and stops. After the rounds, if
 `judge_enabled`, the judge phase runs (one judge, or a panel — §18); a parseable
 valid RFD is `final_result_recorded`, an unparseable/invalid one is
-`judge_evaluation_failed` (typed `error_kind`); either way the debate then emits
+`judge_evaluation_failed` (typed `error_kind`: `parse_error` | `validation_error` | `timeout`); a timed-out moderator call leaves no event. Either way the debate then emits
 `debate_completed`. An uncaught error from any LLM call records a terminal
 `debate_failed` (the error in `reason`) and rethrows, so a debate is never left
-`running`.
+`running`. The one exception is a caller's `signal` (`runDebate` / `resumeDebate`, a runtime argument): it aborts the call in flight, records nothing, and returns `stopped: true` with the debate still `running`, to be resumed. A turn it stopped in, or a crash did, goes on with the attempts it has left; only reopening a terminal debate refills them.
 
 A stopped debate — `running` (crashed), `failed`, or `aborted` — can be resumed:
 the engine reopens a terminal one with `debate_resumed` (`failed|aborted →
@@ -100,7 +101,7 @@ from the position implied by the stream. `completed` debates are not resumable.
 
 `debate_started`, `round_started`, `turn_accepted`, `turn_rejected`,
 `round_completed`, `final_result_recorded`, `judge_evaluation_failed`,
-`debate_completed`, `debate_failed`, `debate_aborted`, `debate_resumed`. Each
+`debate_completed`, `debate_failed`, `debate_aborted`, `debate_resumed`, plus those added in §17–§19 and §22. Each
 has a TypeBox schema (`src/events/schemas/`); payload types derive from the
 schemas via `Static<>`. `validateEvent` dispatches on `event_type` and
 validates the payload; an invalid event never reaches the store.
@@ -111,13 +112,13 @@ See `SCHEMA.md` (generated) for payload shapes.
 
 ## 8. Storage
 
-SQLite (better-sqlite3). `transact(fn)` is the only way to write; `appendEvent` and `setState` demand a transaction handle, so a non-atomic write is unrepresentable. `appendEvent` takes a branded `ValidatedEvent` and asserts registry membership at the boundary, so an unvalidated payload cannot be persisted. `sequence_number` is assigned inside the transaction (one writer, no gaps). CHECK constraints are generated from the enum unions. A `PRAGMA user_version` fingerprint rejects a database created against a different schema.
+SQLite (better-sqlite3). `transact(fn)` is the only way to write; `appendEvent` and `setState` demand a transaction handle, so a non-atomic write is unrepresentable. `appendEvent` takes a branded `ValidatedEvent` and asserts registry membership at the boundary, so an unvalidated payload cannot be persisted. `sequence_number` is assigned inside the transaction (one writer, no gaps). CHECK constraints are generated from the enum unions. A run appends at the position it last saw; if the stream has moved (a second driver), the append is refused with `StreamMovedError` and nothing is written. `PRAGMA user_version` holds a fingerprint of the schema: a database with a known older one is backed up to `<path>.bak-<version>` and rebuilt in one transaction with every row preserved (`src/store/migrate.ts`); an unknown one is rejected.
 
 ## 9. Scoring
 
 Three KPIs per debater — Clash, Impact, Framework Integrity — each an integer
 1–5, summed unweighted. The RFD carries both debaters' KPIs and a rationale. A
-multi-judge panel (`judge_count`, §18) aggregates N judges (mean-rolled KPIs + mechanically joined rationale) into that one RFD, surfaced per-judge in `replay`/`reconstruct`.
+multi-judge panel (`judge_count`, §18) aggregates N judges (mean-rolled KPIs, rounded so the two sums keep the winner or draw of the unrounded totals, + mechanically joined rationale) into that one RFD, surfaced per-judge in `replay`/`reconstruct`.
 
 ## 10. Acceptance criteria
 
@@ -138,7 +139,7 @@ multi-judge panel (`judge_count`, §18) aggregates N judges (mean-rolled KPIs + 
 
 A structured trace seam. An `ObsPort` is injected through `RunDebateParams` /
 `ResumeDebateParams` like the `LlmPort` — a runtime dependency, **not** config,
-never snapshotted. `NoopObs` (default) is off; `JsonlObs` emits one JSON line per transition (CLI `--trace` / `--trace-file`); traces are **metadata only**, **never persisted**, **never visible** to debaters/judge.
+never snapshotted. `NoopObs` (default) is off; `JsonlObs` emits one JSON line per transition (CLI `--trace` / `--trace-file`); traces are **metadata only**, **never persisted**, **never visible** to debaters/judge. A throwing obs or feed sink is caught and warned about once; it never affects the debate.
 
 ## 12. Out of scope (post-gate, separate decisions)
 
@@ -146,28 +147,11 @@ Streaming UI — landed (Phases 10a/10b/10c). The streaming completion primitive
 
 ## 13. Retention (post-gate, now built)
 
-Whole-stream prune is the one sanctioned exception to stream immutability (§1): an
-operator runs `debate prune` (`--max-age-ms` / `--max-count`, `--dry-run`); the
-engine never prunes during a debate's own lifecycle. A debate row and every one of
-its events are deleted together in one `transact` (the same `Tx`-branded handle as
-`appendEvent`/`setState`) — whole-stream only, so no partial delete is
-representable and a survivor keeps contiguous sequence numbers. Operator policy,
-NOT a `ConfigSnapshot` field; a pruned stream is gone (audit is the CLI's plan),
-and there is no `debate_pruned` event / enum / schema / `user_version` change.
+Whole-stream prune is the one sanctioned exception to stream immutability (§1): an operator runs `debate prune` (`--max-age-ms` / `--max-count`, `--dry-run`); the engine never prunes. A debate and its forks (§22) are one family, kept or deleted together: a family is as old as its newest member, and `--max-count` counts families. A debate row and all its events go in one `transact`, so no partial delete is representable and a survivor keeps contiguous sequence numbers. Operator policy, NOT a `ConfigSnapshot` field; no `debate_pruned` event (audit is the CLI's plan).
 
 ## 14. Redaction (post-gate, now built)
 
-A read-time masking layer over the **export** and the **obs trace** — the two
-surfaces where free text leaves the trust boundary. An operator supplies a
-`RedactionPolicy` (ordered patterns; literal default, regex opt-in) via `debate
-export --redact-file <path>` (and `--redact-file` beside `--trace`). No mutation:
-masking builds a *copy*, the stored stream is byte-identical and no write path is
-touched; off by default (no `--redact-file` = the pre-redaction output). Payload
-strings only — structural fields (`debate_id`/`sequence_number`/`event_type`/
-`actor_type`/`actor_id`/`created_at`) are identifiers, not content, and stay
-intact. Operator policy, NOT a `ConfigSnapshot` field; no event / enum / schema /
-`user_version` change; the obs trace is metadata only, so masking its `topic` is
-the sole leak surface.
+A read-time masking layer over the **export** and the **obs trace** — the two surfaces where free text leaves the trust boundary. An operator supplies a `RedactionPolicy` (ordered patterns; literal default, regex opt-in) via `debate export --redact-file <path>` (and `--redact-file` beside `--trace`). Masking builds a *copy*: the stored stream is byte-identical, no write path is touched, and without the flag the output is unredacted. Payload strings only; structural fields (`debate_id`/`sequence_number`/`event_type`/`actor_type`/`actor_id`/`created_at`) stay intact. The trace is metadata only, so its `topic` is the sole leak surface. Operator policy, NOT a `ConfigSnapshot` field.
 
 ## 15. Stats / rollups (post-gate, now built)
 
@@ -179,7 +163,7 @@ Opt-in `ConfigSnapshot` booleans (default off) appending a fixed instruction to 
 
 ## 17. Moderator LLM (post-gate, now built — Phase 8: 8a stall detection, 8b curveball injection, 8c transcript visibility)
 
-Reverses "no moderator LLM in the core": an optional moderator LLM makes *judgment/generation* calls. Phase 8a — stall detection after each accepted turn, gated by `moderator_enabled`, records an engine-authored `stall_detected` event. Phase 8b — when a stall is detected and `question_round_enabled` is on, the moderator authors ONE curveball question targeted at the stalled speaker, recorded as an engine-authored `curveball_injected` event (stall-triggered only; inert without `moderator_enabled`). Phase 8c — the question surfaces to both debaters via `buildDebaterContext` (§5; the judge context stays accepted-turns-only), the one deliberate widening of the visibility rule. The engine remains the moderator — mechanical rejection (empty/length/timeout) and turn order stay plain code; the curveball is running→running and does not change whose turn is next. `moderator` is an LLM-routing role (model + usage bucket), never an actor. A confused verdict/authoring degrades to no event (no fabricated stall or question); a confused verdict's rationale and every curveball rationale stay engine-internal. Each new `EVENT_TYPES` member (`stall_detected`, `curveball_injected`) → `user_version` bumped; a `moderator` bucket joins `usage_summary.by_role`.
+Reverses "no moderator LLM in the core": an optional moderator LLM makes *judgment/generation* calls. Phase 8a — stall detection after each accepted turn, gated by `moderator_enabled`, records an engine-authored `stall_detected` event. Phase 8b — when a stall is detected and `question_round_enabled` is on, the moderator authors ONE curveball question targeted at the stalled speaker, recorded as an engine-authored `curveball_injected` event (stall-triggered only; inert without `moderator_enabled`; no call after the final debater turn, when nobody could answer). Phase 8c — the question surfaces to both debaters via `buildDebaterContext` (§5; the judge context stays accepted-turns-only), the one deliberate widening of the visibility rule. The engine remains the moderator — mechanical rejection (empty/length/timeout) and turn order stay plain code; the curveball is running→running and does not change whose turn is next. `moderator` is an LLM-routing role (model + usage bucket), never an actor. A confused verdict/authoring degrades to no event (no fabricated stall or question); a confused verdict's rationale and every curveball rationale stay engine-internal. Each new `EVENT_TYPES` member (`stall_detected`, `curveball_injected`) → `user_version` bumped; a `moderator` bucket joins `usage_summary.by_role`.
 
 ## 18. Multi-judge (post-gate, now built — Phase 9: 9a panel + per-judge results; 9b finalized aggregate + replay/export surfacing)
 
@@ -196,3 +180,20 @@ Reverses the single-genre dispatch: a debate's two debaters may run under differ
 ## 21. Persona memory (post-gate wave 2 — Phase C)
 
 Reverses "a debater has no cross-debate memory": `persona_memory_enabled` (default off) appends a labeled digest of a persona's OWN prior debates — topic, genre, which side, and outcome (won/lost/drew by the §9 KPI-sum winner rule; mechanical, no LLM synthesis) — to that debater's **system** prompt only, after the genre/flag parts (§16 order). It is resolved read-time at CLI start from the store (`buildPersonaDigest`, bounded to the 3 most-recent adjudicated debates matching `personas.<role>.slug`; `null` when none — own-history-only, never the opponent's or the judge's history) and snapshotted into the new **required-nullable** `debate_started.persona_memory` (`{debater_a,debater_b}|null`), so a later debate cannot change a past or resumed one; both reopeners (`resume`, `rejudge`) re-apply the snapshot rather than re-querying. The engine hot path never reads across debates. The digest rides `composeSystem`, never the transcript or judge context (§5 unchanged — the judge sees nothing new), so a default run stores `persona_memory: null` and is byte-identical off. Config + payload only: the `persona_memory_enabled` boolean (the one wave-2 config-field add → config meta-test) + the nullable payload add — no new event/enum/`SCHEMA_DDL`/`user_version`.
+
+## 22. Format `last_word_v1`
+
+An opt-in shape for a debate, snapshotted into the OPTIONAL `debate_started.format` (`{id, sides:{label,stance}, cards}`; the key is omitted for a classic debate, whose prompts and payloads are, for the same config, byte-identical to those of 15d2a62, the commit before the format; compared with 9b2a771 the default model and the retry feedback changed on purpose). It needs `max_rounds: 4`, `judge_count: 1` and the moderator flags off, else it is refused before any call. Its texts are versioned constants in `src/format/lastWord.ts`; `docs/renaissance/CONTRACT.md` has the full contract.
+
+- **Flow:** openings → `floor_prepared` (moderator role: one verbatim sentence per speaker and two awkward cases; a speaker left without a usable one gets one repeat call that says what was wrong, and what is still missing is left out) → rounds 2–4, one task per turn → one sealed five-word `final_line_recorded` per speaker (one retry, then taken as it is) → judge. A speech over 1.5x its word target is `length_exceeded`, except on the last attempt. With the runtime param `stopAtFloor` a run returns `awaiting: 'move'` at the floor; resuming without it is a pass.
+- **Challenge:** `forkWithChallenge` copies the start and round 1 (accepted turns only) into a new stream and appends `debate_forked` and `challenge_raised` (actor `audience`) in one transaction; the parent is never written. The fork first runs `challenge_answered`: an ordinary turn whose first line must be a stance marker (`stand` | `narrow` | `withdraw`). A fork counts only its own usage; stats and persona memory ignore forks. Its `debate_started` copies the parent's, config included, unless `forkWithChallenge` is given a config: then the fork is started, and later resumed, with that one. `resumeDebate` takes a config too, for that run only. A speech by another model than `debate_started.config` names carries an optional `model`.
+- **Verdict:** `final_result_recorded.epilogue` holds the judge's words; a quote that is not verbatim is null, never a failed verdict. A reply that cannot be read gets one repeat call that says what was wrong. The §9 winner rule stands; the named winner only breaks a tie, for the viewer, `stats` and persona memory alike. The judge reads the debate twice, each speaker being ONE once and TWO once, because the model favours the name TWO; the scores are averaged, and a tie goes to a winner both readings name, else (also when only one can be used) to nobody. The words to the loser come from a reading that agrees with the outcome, or are null; the crux names no winner, so any reading may supply it. When a call of one reading throws, the other is cut off before the failure is stored. The verdict event, or `judge_evaluation_failed`, carries the optional `usage` and `calls` of the judge, so a resume counts them.
+- **Visibility:** no debater or judge sees a stance marker, the floor, a sealed line or an epilogue; each speech is shown to models and viewers as one line, so none can pose as another; an opponent's instruction and card stay private; the judge knows the speakers as ONE and TWO. `projectPublic` / `projectLibrary` (`src/format/projection.ts`) are the only viewer output.
+
+## 23. `debate play` and `debate record`
+
+- **Server** (`src/server/play-server.ts`): one page and a JSON API (CONTRACT.md, "Viewer API") on 127.0.0.1 over `recordings/*.json` and the database, through §22's projection only. It checks Host on every request and Origin, content type and size (4 KB) on every POST.
+- **Spending:** without `--live` no port object and no database file is created, and a POST that needs a model is 403. With it, a debate stops at the floor, a challenge to a recorded debate first imports that debate, a case that already has a timeline returns it, and a GET never starts a run. A challenge or a pass runs with this server's own models and limits, never with those of the recorded or stored debate, whose events stay as they are. `POST /api/debates` takes an optional `requestId` (8 to 64 of `[A-Za-z0-9-]`): sent again to the same running server it returns the same debate id and starts nothing (the last 1000 are kept, in memory). An unfinished debate nobody drives is shown as `failed` until a `pass` or the same challenge continues it; a `pass` with `pickup: true` does only that, and never gives away a move that is waiting.
+- **Lock** (`src/store/lock.ts`): `play --live` and `record` first create `<db>.lock` with their pid, and a second one on the same database stops with a plain sentence; `resume` and `rejudge` stop too while the lock is held, but take none themselves. `run` and `live` only ever drive a debate of their own, so they need no lock. The lock goes when the command ends, also by SIGINT or SIGTERM; one whose process is gone is taken over. A file with a second name (a hard link) is refused, because SQLite would keep two logs for it. Reading commands and `:memory:` need none.
+- **Calls** (`src/play/limiter.ts`): at most two in flight per process, the rest in order. The limiter's deadline (120 s) starts with the call; the snapshotted `turn_timeout_ms` (15 min) also covers the wait. Shutdown aborts the runs (§6 `signal`).
+- **Recordings:** one file per debate, `{streams}` with the uninterrupted one first; each event is validated on load, and a file that is broken, unfinished or lacks a speech or a quoted sentence is reported and skipped. A file is written whole and then moved into place. An export replaces the raw reason of an earlier failure by a fixed sentence. `record` works from its own database, so a rerun continues what is unfinished and asks for nothing twice; cases that differ only in capitals or spacing are one.

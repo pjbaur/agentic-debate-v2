@@ -5,6 +5,7 @@ import type {
   Kpis,
 } from '../events/types.js';
 import { deriveState, type UsageSummary } from '../replay/reconstruct.js';
+import { isFork } from '../format/lastWord.js';
 import type { SqliteStore, StoredEvent } from '../store/sqlite.js';
 
 /**
@@ -76,14 +77,19 @@ export function kpiSum(k: Kpis): number {
 
 /**
  * The winner of an RFD by the unweighted KPI-sum rule (SPEC §9): higher sum wins,
- * equal sums draw. The single winner rule the read side shares — `computeDebateStats`
- * and the persona-memory digest (`src/memory/digest.ts`) both call it, so there is
- * exactly one copy of "who won".
+ * equal sums draw. The read side (stats, persona memory, the viewer) asks
+ * `winnerOfResult`, so there is exactly one copy of "who won".
  */
 export function winnerOf(rfd: { debater_a: Kpis; debater_b: Kpis }): Winner {
   const sa = kpiSum(rfd.debater_a);
   const sb = kpiSum(rfd.debater_b);
   return sa > sb ? 'debater_a' : sb > sa ? 'debater_b' : 'draw';
+}
+
+/** The winner a stored verdict names: by the scores, and at equal scores whoever the judge named (SPEC §22). */
+export function winnerOfResult({ rfd, epilogue }: Pick<FinalResultRecordedPayload, 'rfd' | 'epilogue'>): Winner {
+  const byScore = winnerOf(rfd);
+  return byScore === 'draw' ? (epilogue?.named_winner ?? 'draw') : byScore;
 }
 
 /**
@@ -114,8 +120,9 @@ export function computeDebateStats(events: StoredEvent[]): DebateStats {
   let kpi_sums: { debater_a: number; debater_b: number } | null = null;
   let kpis: { debater_a: Kpis; debater_b: Kpis } | null = null;
   if (rfdEvent) {
-    const rfd = (rfdEvent.payload as FinalResultRecordedPayload).rfd;
-    winner = winnerOf(rfd);
+    const result = rfdEvent.payload as FinalResultRecordedPayload;
+    const { rfd } = result;
+    winner = winnerOfResult(result);
     kpi_sums = { debater_a: kpiSum(rfd.debater_a), debater_b: kpiSum(rfd.debater_b) };
     kpis = { debater_a: rfd.debater_a, debater_b: rfd.debater_b };
   }
@@ -233,10 +240,15 @@ export function aggregate(items: DebateStats[]): Stats {
  * Read-only cross-debate rollup over a store: every debate row's stream →
  * `computeDebateStats` → `aggregate`. Never enters `transact`; reads only. The
  * stored streams are untouched and remain byte-identical.
+ *
+ * Forks are left out: they repeat their parent's speakers and opening, so counting
+ * them would let one debate vote several times.
  */
 export function rollup(store: SqliteStore): Stats {
   const items = store
     .listDebates()
-    .map((row) => computeDebateStats(store.readStream(row.id)));
+    .map((row) => store.readStream(row.id))
+    .filter((events) => !isFork(events))
+    .map(computeDebateStats);
   return aggregate(items);
 }

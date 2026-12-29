@@ -14,6 +14,8 @@ export interface CannedResponse {
    *  byte-identical whether or not it is set (a test wanting batch and stream to
    *  agree sets `text` to `chunks.join('')`). */
   chunks?: string[];
+  /** Report the reply as cut off by the provider's output limit. */
+  truncated?: true;
 }
 
 export type CannedScript = Partial<Record<RoleKey, CannedResponse[]>>;
@@ -51,6 +53,7 @@ export class CannedLlm implements LlmPort {
     return {
       text: response.text,
       usage: response.usage ?? { input_tokens: 0, output_tokens: 0 },
+      ...(response.truncated ? { truncated: true as const } : {}),
     };
   }
 
@@ -86,6 +89,7 @@ export class CannedLlm implements LlmPort {
       result: {
         text,
         usage: response.usage ?? { input_tokens: 0, output_tokens: 0 },
+        ...(response.truncated ? { truncated: true as const } : {}),
       },
     };
   }

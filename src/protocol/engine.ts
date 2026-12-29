@@ -1,11 +1,26 @@
-import { DEBATER_ROLE_KEYS, type DebateState, type DebaterRoleKey } from '../events/enums.js';
-import type { ConfigSnapshot, DebateStartedPayload, JudgeResultFailedPayload, JudgeResultRecordedPayload, PersonaSnapshot, UsageTotals } from '../events/types.js';
-import { collectStream, type LlmPort } from '../llm/port.js';
+import { DEBATER_ROLE_KEYS, type DebateState, type DebaterRoleKey, type EventType } from '../events/enums.js';
+import type { ConfigSnapshot, DebateEvent, DebateStartedPayload, FloorPreparedPayload, FormatSnapshot, JudgeResultFailedPayload, JudgeResultRecordedPayload, PersonaSnapshot, TurnRejectedPayload, UsageTotals } from '../events/types.js';
+import { collectStream, type CompletionRequest, type CompletionResult, type LlmPort } from '../llm/port.js';
 import { NOOP_FEED, type FeedPort } from '../obs/feed.js';
+import { isolateFeed, isolateObs } from '../obs/isolate.js';
 import { NOOP_OBS, type ObsPort } from '../obs/port.js';
-import type { SqliteStore } from '../store/sqlite.js';
-import { buildDebaterContext, buildJudgeContext } from '../visibility/contexts.js';
-import { buildDebaterRequest, resolvePromptFlags } from '../roles/debater.js';
+import { assertFormatConfig, BEATS, countWords, FINAL_LINE_ATTEMPTS, FINAL_LINE_WORDS, FLOOR_AFTER_ROUND, FLOOR_ATTEMPTS, HELD_WORDS, isFork, oneLine, wordCap } from '../format/lastWord.js';
+import { FINAL_LINE_MAX } from '../events/schemas/common.js';
+import { StreamMovedError, type SqliteStore, type StoredEvent } from '../store/sqlite.js';
+import { buildDebaterContext, buildJudgeContext, roomLines } from '../visibility/contexts.js';
+import { buildDebaterRequest, resolvePromptFlags, type RetryReason } from '../roles/debater.js';
+import {
+  buildBeatRequest,
+  buildFinalLineRequest,
+  buildFloorRequest,
+  buildHeldRequest,
+  buildVerdictRequest,
+  parseFloorReply,
+  parseHeldReply,
+  mergeVerdicts,
+  parseVerdictReply,
+  type SpeakerParams,
+} from '../roles/lastWord.js';
 import { aggregateRfd, buildJudgeRequest, parseJudgeResponse } from '../roles/judge.js';
 import {
   buildCurveballRequest,
@@ -13,9 +28,9 @@ import {
   parseCurveballResult,
   parseStallDetectionResult,
 } from '../roles/moderator.js';
-import { classifyTurn, runWithDeadline, TurnTimeoutError } from './limits.js';
-import { persistEvent, persistStart } from './persist.js';
-import { currentAttempt, eventsInCurrentAttempt, nextAction, rebuildUsage } from './resume.js';
+import { classifyTurn, DebateStoppedError, runWithDeadline, TurnTimeoutError } from './limits.js';
+import { persistEvent, persistStart, type StreamCursor } from './persist.js';
+import { currentAttempt, eventsInCurrentAttempt, nextAction, rebuildUsage, trailingRejections } from './resume.js';
 import { UsageTracker } from './usage.js';
 
 export interface RunDebateParams {
@@ -31,6 +46,9 @@ export interface RunDebateParams {
    *  off → no prompt change. When non-empty, appended to the debater + judge
    *  system prompts and snapshotted into `debate_started.genre_hints`. */
   genreHints?: string | null;
+  /** The debate format (`last_word_v1`). Absent = the classic protocol, with
+   *  byte-identical prompts and payloads. Snapshotted into `debate_started.format`. */
+  format?: FormatSnapshot;
   /** Per-role debater genres (Phase B cross-genre). Absent/`null` ⇒ single-genre
    *  (both debaters run `genre`, the nominal/judge genre) — the byte-identical
    *  default. When a debater runs a different genre this carries both debaters'
@@ -62,12 +80,38 @@ export interface RunDebateParams {
    *  the batch run (10a `done`-equivalence). Off → `runTurn` uses `port.complete`
    *  exactly as pre-10b (byte-identical). */
   feed?: FeedPort;
+  /** Return once the floor is prepared instead of running on (`last_word_v1`
+   *  only). A runtime choice like `feed`: never snapshotted. */
+  stopAtFloor?: boolean;
+  /** Stops the run (a server shutting down): the call in flight is aborted, nothing
+   *  is recorded for it, and the debate stays `running`, to be resumed. A runtime
+   *  argument like `feed`: never snapshotted. */
+  signal?: AbortSignal;
 }
 
 export interface DebateOutcome {
   debate_id: string;
   state: DebateState;
+  /** The debate waits for the visitor: resume it to pass, or fork it to challenge. */
+  awaiting?: 'move';
+  /** `signal` ended the run before the debate was over. */
+  stopped?: true;
 }
+
+/** A run in progress: its params plus the point in the stream it has reached. */
+type Run = RunDebateParams & {
+  cursor: StreamCursor;
+  /** The models in `debate_started`, when the run has a config of its own. */
+  startedWith?: ConfigSnapshot['model'];
+};
+
+/** Names the writer of a speech when `debate_started` names another. */
+const writtenBy = ({ config, startedWith }: Run, role: DebaterRoleKey): { model?: string } =>
+  startedWith && startedWith[role] !== config.model[role] ? { model: config.model[role] } : {};
+
+/** Every append of a run goes through its cursor, so a second driver is noticed. */
+const persist = <E extends EventType>(run: Run, state: DebateState, event: DebateEvent<E>): DebateState =>
+  persistEvent(run.store, state, event, run.cursor);
 
 /**
  * Run a debate end to end. The engine is the moderator: it owns turn order,
@@ -76,8 +120,10 @@ export interface DebateOutcome {
  * LLM call before opening a (synchronous) transaction.
  */
 export async function runDebate(params: RunDebateParams): Promise<DebateOutcome> {
-  const obs = params.obs ?? NOOP_OBS;
-  const feed = params.feed ?? NOOP_FEED;
+  const obs = isolateObs(params.obs ?? NOOP_OBS);
+  const feed = isolateFeed(params.feed ?? NOOP_FEED);
+  if (params.format) assertFormatConfig(params.config);
+  const cursor: StreamCursor = { start: '', last: 0 };
   const state = persistStart(params.store, {
     debate_id: params.debateId,
     event_type: 'debate_started',
@@ -90,12 +136,15 @@ export async function runDebate(params: RunDebateParams): Promise<DebateOutcome>
       debater_genres: params.debaterGenres ?? null,
       debater_genre_hints: params.debaterGenreHints ?? null,
       persona_memory: params.personaMemory ?? null,
+      ...(params.format ? { format: params.format } : {}),
     },
-  });
+  }, cursor);
   const started = { kind: 'debate_started' as const, debate_id: params.debateId, topic: params.topic, genre: params.genre };
   if (obs.enabled) obs.trace(started);
-  if (feed.enabled) feed.emit(started);
-  return runToTerminal(params, obs, feed, new UsageTracker(), state);
+  // The feed (not the trace) also names the speakers, for a client to show.
+  const speakers = { debater_a: params.personas.debater_a.name, debater_b: params.personas.debater_b.name };
+  if (feed.enabled) feed.emit({ ...started, speakers });
+  return runToTerminal({ ...params, cursor }, obs, feed, new UsageTracker(), state);
 }
 
 export interface ResumeDebateParams {
@@ -108,6 +157,13 @@ export interface ResumeDebateParams {
    *  default. A runtime transport, not debate state — a resumed run gets whatever
    *  feed is injected here (it is never rehydrated from the stream). */
   feed?: FeedPort;
+  /** Run with this config instead of the one in `debate_started`, which stays as it
+   *  is. A runtime argument like `feed`; a speech by another model says so. */
+  config?: ConfigSnapshot;
+  /** As in `RunDebateParams`. Resuming a waiting debate without it is a "pass". */
+  stopAtFloor?: boolean;
+  /** As in `RunDebateParams`. */
+  signal?: AbortSignal;
 }
 
 export class ResumeError extends Error {
@@ -124,9 +180,9 @@ export class ResumeError extends Error {
  * the whole run, then drives to a terminal state via the same loop as a fresh
  * run. Refuses a completed debate or an unknown id.
  */
-export async function resumeDebate({ store, port, debateId, obs: injectedObs, feed: injectedFeed }: ResumeDebateParams): Promise<DebateOutcome> {
-  const obs = injectedObs ?? NOOP_OBS;
-  const feed = injectedFeed ?? NOOP_FEED;
+export async function resumeDebate({ store, port, debateId, obs: injectedObs, feed: injectedFeed, config, stopAtFloor, signal }: ResumeDebateParams): Promise<DebateOutcome> {
+  const obs = isolateObs(injectedObs ?? NOOP_OBS);
+  const feed = isolateFeed(injectedFeed ?? NOOP_FEED);
   const events = store.readStream(debateId);
   const started = events.find((e) => e.event_type === 'debate_started');
   const current = store.readState(debateId);
@@ -136,11 +192,14 @@ export async function resumeDebate({ store, port, debateId, obs: injectedObs, fe
   if (current === 'completed') {
     throw new ResumeError(`debate ${debateId} is already completed`);
   }
+  // Before a stopped debate is reopened: that would be recorded.
+  if (signal?.aborted) return { debate_id: debateId, state: current, stopped: true };
 
   const sp = started.payload as DebateStartedPayload;
-  const params: RunDebateParams = {
-    store, port, debateId,
-    topic: sp.topic, genre: sp.genre, config: sp.config,
+  if (config && sp.format) assertFormatConfig(config);
+  const params: Run = {
+    store, port, debateId, cursor: { start: store.startOf(debateId)!, last: events.at(-1)!.sequence_number },
+    topic: sp.topic, genre: sp.genre, config: config ?? sp.config, startedWith: sp.config.model,
     personas: sp.personas,
     judgePrompt: { path: sp.judge_prompt.path, body: sp.judge_prompt.body },
     genreHints: sp.genre_hints ?? null,
@@ -151,11 +210,14 @@ export async function resumeDebate({ store, port, debateId, obs: injectedObs, fe
     // Phase C: re-apply the persona-memory snapshot so a resumed memory-enabled
     // debate replays the digest resolved at start — never a fresh cross-debate query.
     personaMemory: sp.persona_memory ?? null,
+    format: sp.format,
+    stopAtFloor,
+    signal,
   };
 
   let state: DebateState = current;
   if (current === 'failed' || current === 'aborted') {
-    state = persistEvent(store, state, {
+    state = persist(params, state, {
       debate_id: debateId,
       event_type: 'debate_resumed',
       actor_type: 'engine',
@@ -202,8 +264,8 @@ export class RejudgeError extends Error {
  * terminal summary covers the whole debate.
  */
 export async function rejudgeDebate({ store, port, debateId, obs: injectedObs, feed: injectedFeed }: RejudgeDebateParams): Promise<DebateOutcome> {
-  const obs = injectedObs ?? NOOP_OBS;
-  const feed = injectedFeed ?? NOOP_FEED;
+  const obs = isolateObs(injectedObs ?? NOOP_OBS);
+  const feed = isolateFeed(injectedFeed ?? NOOP_FEED);
   const events = store.readStream(debateId);
   const started = events.find((e) => e.event_type === 'debate_started');
   const current = store.readState(debateId);
@@ -230,8 +292,8 @@ export async function rejudgeDebate({ store, port, debateId, obs: injectedObs, f
     throw new RejudgeError(`debate ${debateId} is still ${current}; resume it before re-judging`);
   }
 
-  const params: RunDebateParams = {
-    store, port, debateId,
+  const params: Run = {
+    store, port, debateId, cursor: { start: store.startOf(debateId)!, last: events.at(-1)!.sequence_number },
     topic: sp.topic, genre: sp.genre, config: sp.config,
     personas: sp.personas,
     judgePrompt: { path: sp.judge_prompt.path, body: sp.judge_prompt.body },
@@ -244,11 +306,12 @@ export async function rejudgeDebate({ store, port, debateId, obs: injectedObs, f
     // Phase C: re-apply the persona-memory snapshot on rejudge too (same rationale
     // as Phase B's fields — the reopened params stay complete and query-free).
     personaMemory: sp.persona_memory ?? null,
+    format: sp.format,
   };
 
   // Reopen the terminated debate for a fresh judge attempt (current → running).
   // The transition guard enforces `from ∈ TERMINAL_STATES`.
-  const state = persistEvent(store, current, {
+  const state = persist(params, current, {
     debate_id: debateId,
     event_type: 'debate_rejudged',
     actor_type: 'engine',
@@ -265,7 +328,7 @@ export async function rejudgeDebate({ store, port, debateId, obs: injectedObs, f
  *  records a terminal debate_failed and rethrows — the lifecycle is never left
  *  'running'. Shared by fresh runs and resumes. */
 async function runToTerminal(
-  params: RunDebateParams,
+  params: Run,
   obs: ObsPort,
   feed: FeedPort,
   usage: UsageTracker,
@@ -274,9 +337,10 @@ async function runToTerminal(
   try {
     return await drive(params, obs, feed, usage, state);
   } catch (error) {
+    if (error instanceof DebateStoppedError) return { debate_id: params.debateId, state: 'running', stopped: true };
     const message = error instanceof Error ? error.message : String(error);
     try {
-      persistEvent(params.store, state, {
+      persist(params, state, {
         debate_id: params.debateId,
         event_type: 'debate_failed',
         actor_type: 'engine',
@@ -297,7 +361,7 @@ async function runToTerminal(
  *  next step, performs it, and repeats until a terminal event. Each step strictly
  *  advances the stream, so the loop terminates. Fresh and resumed runs share it. */
 async function drive(
-  params: RunDebateParams,
+  params: Run,
   obs: ObsPort,
   feed: FeedPort,
   usage: UsageTracker,
@@ -311,11 +375,18 @@ async function drive(
   let state = startState;
 
   for (;;) {
-    const action = nextAction(store.readStream(debateId), config);
+    const events = store.readStream(debateId);
+    // Checked before the step as well as on append: the step may cost money.
+    if (events.at(-1)?.sequence_number !== params.cursor.last || store.startOf(debateId) !== params.cursor.start) throw new StreamMovedError(debateId);
+    const action = nextAction(events, config);
+    if (params.stopAtFloor && params.format && !isFork(events) && action.kind === 'start_round' && action.round === FLOOR_AFTER_ROUND + 1) {
+      return { debate_id: debateId, state, awaiting: 'move' };
+    }
+    if (params.signal?.aborted) throw new DebateStoppedError();
     switch (action.kind) {
       case 'start_round': {
         const roundStarted = { kind: 'round_started' as const, debate_id: debateId, round: action.round };
-        state = persistEvent(store, state, {
+        state = persist(params, state, {
           debate_id: debateId, event_type: 'round_started', actor_type: 'engine', actor_id: null,
           payload: { round: action.round, speaker_order: [...DEBATER_ROLE_KEYS] },
         });
@@ -323,12 +394,15 @@ async function drive(
         if (feed.enabled) feed.emit(roundStarted);
         break;
       }
-      case 'run_turn': {
-        const turn = await runTurn(params, obs, feed, usage, speakerNames, state, action.round, action.roleKey);
+      case 'run_turn':
+      case 'answer_challenge': {
+        const held = action.kind === 'answer_challenge';
+        const round = held ? FLOOR_AFTER_ROUND : action.round;
+        const turn = await runTurn(params, obs, feed, usage, speakerNames, state, round, action.roleKey, held);
         state = turn.state;
         if (!turn.accepted) {
-          const reason = `retry_exhausted: ${action.roleKey} failed all ${config.max_retries_per_turn} attempt(s) in round ${action.round}`;
-          state = persistEvent(store, state, {
+          const reason = `retry_exhausted: ${action.roleKey} failed all ${config.max_retries_per_turn} attempt(s) ${held ? 'to answer the challenge' : `in round ${round}`}`;
+          state = persist(params, state, {
             debate_id: debateId, event_type: 'debate_aborted', actor_type: 'engine', actor_id: null,
             payload: { reason, usage_summary: usage.summary() },
           });
@@ -341,7 +415,7 @@ async function drive(
       }
       case 'complete_round': {
         const roundCompleted = { kind: 'round_completed' as const, debate_id: debateId, round: action.round };
-        state = persistEvent(store, state, {
+        state = persist(params, state, {
           debate_id: debateId, event_type: 'round_completed', actor_type: 'engine', actor_id: null,
           payload: { round: action.round },
         });
@@ -349,13 +423,19 @@ async function drive(
         if (feed.enabled) feed.emit(roundCompleted);
         break;
       }
+      case 'prepare_floor':
+        state = await prepareFloor(params, obs, feed, usage, speakerNames, state);
+        break;
+      case 'final_line':
+        state = await runFinalLine(params, obs, feed, usage, speakerNames, state, action.roleKey);
+        break;
       case 'run_judge':
-        state = await runJudge(params, obs, feed, usage, speakerNames, state);
+        state = await (params.format ? runVerdict : runJudge)(params, obs, feed, usage, speakerNames, state);
         break;
       case 'complete_debate': {
         const usageSummary = usage.summary();
         const completed = { kind: 'debate_completed' as const, debate_id: debateId, usage_summary: usageSummary };
-        state = persistEvent(store, state, {
+        state = persist(params, state, {
           debate_id: debateId, event_type: 'debate_completed', actor_type: 'engine', actor_id: null,
           payload: { usage_summary: usageSummary },
         });
@@ -376,9 +456,13 @@ async function drive(
  * attempt rebuilds the transcript from accepted turns only, calls the port under
  * the turn deadline, and either accepts (returns) or persists a typed rejection.
  * Returns accepted:false when every attempt failed.
+ *
+ * `held` (`last_word_v1`): the turn answers a visitor's challenge. Same loop and
+ * same rules, plus one: the reply must open with a stance marker, which is kept in
+ * the event and cut from the speech.
  */
 async function runTurn(
-  params: RunDebateParams,
+  params: Run,
   obs: ObsPort,
   feed: FeedPort,
   usage: UsageTracker,
@@ -386,6 +470,7 @@ async function runTurn(
   startState: DebateState,
   round: number,
   roleKey: DebaterRoleKey,
+  held = false,
 ): Promise<{ accepted: boolean; state: DebateState }> {
   const { store, port, debateId, topic, config, personas, genreHints } = params;
   // Phase 7 prompt flags: resolved from config (not a separately threaded param),
@@ -398,26 +483,36 @@ async function runTurn(
   // Phase C persona memory: this debater's own-history digest, from the snapshot
   // (resolved once at CLI start). Absent (flag off) → null, byte-identical.
   const rolePersonaMemory = params.personaMemory?.[roleKey] ?? null;
+  // Only a format has a word cap; the classic protocol knows characters alone.
+  const maxWords = params.format ? wordCap(held ? HELD_WORDS : BEATS[round - 1]![roleKey].words) : Infinity;
   let state = startState;
+  // A turn that was stopped half-way goes on with the attempts it has left.
+  const earlier = trailingRejections(store.readStream(debateId));
+  // Told to the next attempt, so a retry is not an identical request.
+  let retryReason = storedRetryReason(earlier.at(-1), config, maxWords);
 
-  for (let attempt = 1; attempt <= config.max_retries_per_turn; attempt++) {
+  for (let attempt = earlier.length + 1; attempt <= config.max_retries_per_turn; attempt++) {
     const turnStarted = { kind: 'turn_started' as const, debate_id: debateId, round, role_key: roleKey, attempt };
     if (obs.enabled) obs.trace(turnStarted);
     if (feed.enabled) feed.emit(turnStarted);
-    const transcript = buildDebaterContext(store.readStream(debateId), speakerNames);
-    const request = buildDebaterRequest({
-      persona: personas[roleKey],
-      roleKey,
-      topic,
-      transcript,
-      model: config.model[roleKey],
-      genreHints: roleGenreHint,
-      strictCoreText: flags.strictCoreText,
-      modernContext: flags.modernContext,
-      personaMemory: rolePersonaMemory,
-    });
+    const events = store.readStream(debateId);
+    const request: CompletionRequest = params.format
+      ? (held ? buildHeldRequest : buildBeatRequest)({ ...speakerParams(params, speakerNames, events, roleKey), round, retryReason })
+      : buildDebaterRequest({
+          persona: personas[roleKey],
+          roleKey,
+          topic,
+          transcript: buildDebaterContext(events, speakerNames),
+          model: config.model[roleKey],
+          genreHints: roleGenreHint,
+          strictCoreText: flags.strictCoreText,
+          modernContext: flags.modernContext,
+          personaMemory: rolePersonaMemory,
+          retryReason,
+        });
 
     let text: string;
+    let truncated = false;
     let turnUsage: UsageTotals;
     // Phase 10b: when a live feed is attached, stream the turn (`port.stream` +
     // `collectStream`) so the feed can surface accepted-turn text deltas; the
@@ -429,12 +524,14 @@ async function runTurn(
     const deltas: string[] = [];
     try {
       const result = await runWithDeadline(
-        feed.enabled
-          ? collectStream(port.stream(request), (d) => deltas.push(d))
-          : port.complete(request),
+        (signal) => feed.enabled
+          ? collectStream(port.stream(request, signal), (d) => deltas.push(d))
+          : port.complete(request, signal),
         config.turn_timeout_ms,
+        params.signal,
       );
       text = result.text;
+      truncated = result.truncated === true;
       // Single normalization site: a port that omits cost (CannedLlm, or any
       // unpriced model) becomes an explicit null at the event boundary.
       turnUsage = {
@@ -447,7 +544,7 @@ async function runTurn(
         // Deltas (if any arrived before the deadline) are discarded — never
         // emitted — so a timed-out attempt leaks nothing to the feed.
         usage.recordCallOnly();
-        state = persistEvent(store, state, {
+        state = persist(params, state, {
           debate_id: debateId,
           event_type: 'turn_rejected',
           actor_type: 'debater',
@@ -457,31 +554,60 @@ async function runTurn(
         const rejected = { kind: 'turn_rejected' as const, debate_id: debateId, round, role_key: roleKey, attempt, rejection_reason_code: 'timeout' as const };
         if (obs.enabled) obs.trace(rejected);
         if (feed.enabled) feed.emit(rejected);
+        retryReason = { kind: 'too_slow', timeoutMs: config.turn_timeout_ms };
         continue;
       }
       throw error;
     }
 
     usage.record(roleKey, turnUsage);
-    const verdict = classifyTurn(text, config.max_turn_length);
+    // A reply the provider cut off at its output limit is not a finished turn,
+    // whatever its length: reject it under the length code and retry.
+    let verdict = truncated
+      ? ({ accepted: false, code: 'length_exceeded' } as const)
+      : classifyTurn(text, config.max_turn_length);
+    const answer = held && verdict.accepted ? parseHeldReply(text) : null;
+    if (held && verdict.accepted && !answer) verdict = { accepted: false, code: 'unparseable_stance' };
+    const words = countWords(answer?.text ?? text);
+    const tooManyWords = verdict.accepted && words > maxWords && attempt < config.max_retries_per_turn;
+    if (tooManyWords) verdict = { accepted: false, code: 'length_exceeded' };
     if (verdict.accepted) {
       // Emit the accepted-turn deltas (the provider's chunking) BEFORE the
       // turn_accepted marker — the text streams out, then the turn is marked
-      // accepted. deltas were buffered only because the feed is on; their join
-      // equals `text` (the authoritative done.result.text).
-      if (feed.enabled) {
-        for (const d of deltas) {
+      // accepted — but only once the turn is stored: a driver that lost the stream
+      // must not show a speech that is not in it. deltas were buffered only because
+      // the feed is on; their join equals `text` (the authoritative done.result.text).
+      const emitText = (): void => {
+        if (!feed.enabled) return;
+        // A format shows a speech as its projection does: on one line, and an answer
+        // without its marker. So not as the provider chunked it.
+        for (const d of params.format ? [oneLine(answer?.text ?? text)] : deltas) {
           feed.emit({ kind: 'turn_delta', debate_id: debateId, round, role_key: roleKey, text: d });
         }
+      };
+      if (answer) {
+        state = persist(params, state, {
+          debate_id: debateId,
+          event_type: 'challenge_answered',
+          actor_type: 'debater',
+          actor_id: roleKey,
+          payload: { role_key: roleKey, ...answer, usage: turnUsage, ...writtenBy(params, roleKey) },
+        });
+        const answered = { kind: 'challenge_answered' as const, debate_id: debateId, role_key: roleKey, attempt, usage: turnUsage };
+        emitText();
+        if (obs.enabled) obs.trace(answered);
+        if (feed.enabled) feed.emit(answered);
+        return { accepted: true, state };
       }
-      state = persistEvent(store, state, {
+      state = persist(params, state, {
         debate_id: debateId,
         event_type: 'turn_accepted',
         actor_type: 'debater',
         actor_id: roleKey,
-        payload: { role_key: roleKey, round, text, usage: turnUsage },
+        payload: { role_key: roleKey, round, text, usage: turnUsage, ...writtenBy(params, roleKey) },
       });
       const accepted = { kind: 'turn_accepted' as const, debate_id: debateId, round, role_key: roleKey, attempt, usage: turnUsage };
+      emitText();
       if (obs.enabled) obs.trace(accepted);
       if (feed.enabled) feed.emit(accepted);
       // Phase 8a moderator stall detection: an OPTIONAL judgment call after each
@@ -496,7 +622,9 @@ async function runTurn(
         // question targeted at the stalled speaker. The engine still owns turn
         // order — the curveball is an engine-authored intervention that does not
         // change whose turn is next. Off by default → byte-identical to pre-8b.
-        if (check.stalled && config.question_round_enabled) {
+        // None after the final turn: no debater call is left to carry it.
+        const finalTurn = round === config.max_rounds && roleKey === DEBATER_ROLE_KEYS.at(-1);
+        if (check.stalled && config.question_round_enabled && !finalTurn) {
           state = await runModeratorCurveball(params, obs, feed, usage, speakerNames, state, round, roleKey, check.rationale);
         }
       }
@@ -504,7 +632,12 @@ async function runTurn(
     }
 
     // Rejected (empty / length): buffered deltas are discarded — never emitted.
-    state = persistEvent(store, state, {
+    if (truncated) retryReason = { kind: 'cut_off', limit: config.max_turn_length };
+    else if (tooManyWords) retryReason = { kind: 'too_many_words', words, limit: maxWords };
+    else if (verdict.code === 'empty_output') retryReason = { kind: 'empty' };
+    else if (verdict.code === 'unparseable_stance') retryReason = { kind: 'no_stance' };
+    else retryReason = { kind: 'too_long', length: text.length, limit: config.max_turn_length };
+    state = persist(params, state, {
       debate_id: debateId,
       event_type: 'turn_rejected',
       actor_type: 'debater',
@@ -517,6 +650,34 @@ async function runTurn(
   }
 
   return { accepted: false, state };
+}
+
+/** What the next attempt is told about a rejection known only from the stream, which
+ *  has its code but not its length. */
+function storedRetryReason(rejected: TurnRejectedPayload | undefined, config: ConfigSnapshot, maxWords: number): RetryReason | null {
+  switch (rejected?.rejection_reason_code) {
+    case undefined:
+      return null;
+    case 'empty_output':
+      return { kind: 'empty' };
+    case 'timeout':
+      return { kind: 'too_slow', timeoutMs: config.turn_timeout_ms };
+    case 'unparseable_stance':
+      return { kind: 'no_stance' };
+    case 'length_exceeded':
+      return { kind: 'over_limit', limit: config.max_turn_length, words: Number.isFinite(maxWords) ? maxWords : null };
+  }
+}
+
+/** A judge or moderator call under the per-call deadline (`turn_timeout_ms`);
+ *  `null` when it timed out. Any other failure still throws. */
+async function completeWithDeadline({ port, config, signal: stop }: Run, request: CompletionRequest): Promise<CompletionResult | null> {
+  try {
+    return await runWithDeadline((signal) => port.complete(request, signal), config.turn_timeout_ms, stop);
+  } catch (error) {
+    if (error instanceof TurnTimeoutError) return null;
+    throw error;
+  }
 }
 
 /**
@@ -532,18 +693,19 @@ async function runTurn(
  * `judge_result_failed`; after the Nth judge, the successes are folded
  * (`aggregateRfd`) into one `final_result_recorded`. A failed judge is non-fatal;
  * only when ALL N fail does the engine emit `judge_evaluation_failed` (acceptance
- * #11 preserved — the debate still completes). A provider throw from any judge
+ * #11 preserved — the debate still completes). A call that outlives the deadline
+ * is a judge failure (`error_kind: 'timeout'`). A provider throw from any judge
  * call propagates to runToTerminal's catch (debate_failed), as before.
  */
 async function runJudge(
-  params: RunDebateParams,
+  params: Run,
   obs: ObsPort,
   feed: FeedPort,
   usage: UsageTracker,
   speakerNames: Record<DebaterRoleKey, string>,
   startState: DebateState,
 ): Promise<DebateState> {
-  const { store, port, debateId, topic, config, judgePrompt, genreHints } = params;
+  const { store, debateId, topic, config, judgePrompt, genreHints } = params;
   const flags = resolvePromptFlags(config);
   const transcript = buildJudgeContext(store.readStream(debateId), speakerNames);
   const request = buildJudgeRequest({
@@ -582,7 +744,7 @@ async function runJudge(
     if (successes.length >= 1) {
       if (obs.enabled) obs.trace({ kind: 'judge_completed', debate_id: debateId, ok: true });
       if (feed.enabled) feed.emit({ kind: 'judge_completed', debate_id: debateId, ok: true });
-      return persistEvent(store, startState, {
+      return persist(params, startState, {
         debate_id: debateId,
         event_type: 'final_result_recorded',
         actor_type: 'judge',
@@ -595,7 +757,7 @@ async function runJudge(
     const first = (failures[0]!.payload as JudgeResultFailedPayload);
     if (obs.enabled) obs.trace({ kind: 'judge_completed', debate_id: debateId, ok: false, error_kind: first.error_kind });
     if (feed.enabled) feed.emit({ kind: 'judge_completed', debate_id: debateId, ok: false, error_kind: first.error_kind });
-    return persistEvent(store, startState, {
+    return persist(params, startState, {
       debate_id: debateId,
       event_type: 'judge_evaluation_failed',
       actor_type: 'judge',
@@ -609,18 +771,21 @@ async function runJudge(
   }
 
   // Run the next panel judge (index = doneCount within this attempt). One port
-  // call, no deadline.
+  // call, under the deadline.
   const judgeIndex = doneCount;
   if (obs.enabled) obs.trace({ kind: 'judge_started', debate_id: debateId });
   if (feed.enabled) feed.emit({ kind: 'judge_started', debate_id: debateId });
-  const result = await port.complete(request);
+  const result = await completeWithDeadline(params, request);
   const judgeUsage: UsageTotals = {
-    input_tokens: result.usage.input_tokens,
-    output_tokens: result.usage.output_tokens,
-    cost: result.usage.cost ?? null,
+    input_tokens: result?.usage.input_tokens ?? 0,
+    output_tokens: result?.usage.output_tokens ?? 0,
+    cost: result?.usage.cost ?? null,
   };
-  usage.record('judge', judgeUsage);
-  const parsed = parseJudgeResponse(result.text);
+  if (result) usage.record('judge', judgeUsage);
+  else usage.recordCallOnly();
+  const parsed = result
+    ? parseJudgeResponse(result.text)
+    : ({ ok: false, error_kind: 'timeout', error_message: `judge call exceeded turn_timeout_ms=${config.turn_timeout_ms}` } as const);
 
   // judge_count === 1 fast path: byte-identical to pre-Phase-9. Emit the
   // aggregate straight from the single judge's result; no per-judge detail event.
@@ -628,7 +793,7 @@ async function runJudge(
     if (parsed.ok) {
       if (obs.enabled) obs.trace({ kind: 'judge_completed', debate_id: debateId, ok: true });
       if (feed.enabled) feed.emit({ kind: 'judge_completed', debate_id: debateId, ok: true });
-      return persistEvent(store, startState, {
+      return persist(params, startState, {
         debate_id: debateId,
         event_type: 'final_result_recorded',
         actor_type: 'judge',
@@ -638,7 +803,7 @@ async function runJudge(
     }
     if (obs.enabled) obs.trace({ kind: 'judge_completed', debate_id: debateId, ok: false, error_kind: parsed.error_kind });
     if (feed.enabled) feed.emit({ kind: 'judge_completed', debate_id: debateId, ok: false, error_kind: parsed.error_kind });
-    return persistEvent(store, startState, {
+    return persist(params, startState, {
       debate_id: debateId,
       event_type: 'judge_evaluation_failed',
       actor_type: 'judge',
@@ -654,7 +819,7 @@ async function runJudge(
     if (obs.enabled) {
       obs.trace({ kind: 'judge_completed', debate_id: debateId, ok: true });
     }
-    return persistEvent(store, startState, {
+    return persist(params, startState, {
       debate_id: debateId,
       event_type: 'judge_result_recorded',
       actor_type: 'judge',
@@ -665,7 +830,7 @@ async function runJudge(
   if (obs.enabled) {
     obs.trace({ kind: 'judge_completed', debate_id: debateId, ok: false, error_kind: parsed.error_kind });
   }
-  return persistEvent(store, startState, {
+  return persist(params, startState, {
     debate_id: debateId,
     event_type: 'judge_result_failed',
     actor_type: 'judge',
@@ -680,13 +845,13 @@ async function runJudge(
  * The call's usage is always recorded (it spent tokens); a `stall_detected`
  * event is persisted only when the verdict is a genuine stall with a rationale.
  * A confused/unparseable verdict degrades to "no stall" (roles/moderator parser)
- * and produces no event. Like the judge, the call has no deadline; a provider
+ * and produces no event, and so does a call that outlives the deadline. A provider
  * throw propagates to runToTerminal's catch (debate_failed). Returns the new
  * state plus the stall verdict + rationale so the caller (Phase 8b) can decide
  * whether to author a curveball.
  */
 async function runModeratorStallCheck(
-  params: RunDebateParams,
+  params: Run,
   obs: ObsPort,
   feed: FeedPort,
   usage: UsageTracker,
@@ -695,7 +860,7 @@ async function runModeratorStallCheck(
   round: number,
   roleKey: DebaterRoleKey,
 ): Promise<{ state: DebateState; stalled: boolean; rationale: string }> {
-  const { store, port, debateId, topic, config } = params;
+  const { store, debateId, topic, config } = params;
   const transcript = buildDebaterContext(store.readStream(debateId), speakerNames);
   const request = buildStallDetectionRequest({
     topic,
@@ -707,7 +872,13 @@ async function runModeratorStallCheck(
   });
   if (obs.enabled) obs.trace({ kind: 'moderator_started', debate_id: debateId, round, role_key: roleKey });
   if (feed.enabled) feed.emit({ kind: 'moderator_started', debate_id: debateId, round, role_key: roleKey });
-  const result = await port.complete(request);
+  const result = await completeWithDeadline(params, request);
+  if (!result) {
+    usage.recordCallOnly();
+    if (obs.enabled) obs.trace({ kind: 'moderator_completed', debate_id: debateId, stalled: false });
+    if (feed.enabled) feed.emit({ kind: 'moderator_completed', debate_id: debateId, stalled: false });
+    return { state, stalled: false, rationale: '' };
+  }
   const modUsage: UsageTotals = {
     input_tokens: result.usage.input_tokens,
     output_tokens: result.usage.output_tokens,
@@ -719,7 +890,7 @@ async function runModeratorStallCheck(
   if (obs.enabled) obs.trace({ kind: 'moderator_completed', debate_id: debateId, stalled: verdict.stalled });
   if (feed.enabled) feed.emit({ kind: 'moderator_completed', debate_id: debateId, stalled: verdict.stalled });
   if (verdict.stalled && verdict.rationale.trim().length > 0) {
-    const next = persistEvent(store, state, {
+    const next = persist(params, state, {
       debate_id: debateId,
       event_type: 'stall_detected',
       actor_type: 'engine',
@@ -737,13 +908,13 @@ async function runModeratorStallCheck(
  * targeted at the stalled speaker. Usage is always recorded; a
  * `curveball_injected` event is persisted only when a non-blank question comes
  * back. A confused/unparseable result degrades to no event (no fabricated
- * question). No deadline; a provider throw propagates to runToTerminal's catch
- * (debate_failed). The engine still owns turn order — this carries information
+ * question), as does a timed-out call. A provider throw propagates to
+ * runToTerminal's catch (debate_failed). The engine still owns turn order — this carries information
  * only (running → running); the question surfaces to the debaters via
  * buildDebaterContext (Phase 8c) but never to the judge context.
  */
 async function runModeratorCurveball(
-  params: RunDebateParams,
+  params: Run,
   obs: ObsPort,
   feed: FeedPort,
   usage: UsageTracker,
@@ -753,7 +924,7 @@ async function runModeratorCurveball(
   roleKey: DebaterRoleKey,
   stallRationale: string,
 ): Promise<DebateState> {
-  const { store, port, debateId, topic, config } = params;
+  const { store, debateId, topic, config } = params;
   const transcript = buildDebaterContext(store.readStream(debateId), speakerNames);
   const request = buildCurveballRequest({
     topic,
@@ -766,7 +937,13 @@ async function runModeratorCurveball(
   });
   if (obs.enabled) obs.trace({ kind: 'curveball_started', debate_id: debateId, round, role_key: roleKey });
   if (feed.enabled) feed.emit({ kind: 'curveball_started', debate_id: debateId, round, role_key: roleKey });
-  const result = await port.complete(request);
+  const result = await completeWithDeadline(params, request);
+  if (!result) {
+    usage.recordCallOnly();
+    if (obs.enabled) obs.trace({ kind: 'curveball_completed', debate_id: debateId, injected: false });
+    if (feed.enabled) feed.emit({ kind: 'curveball_completed', debate_id: debateId, injected: false });
+    return state;
+  }
   const modUsage: UsageTotals = {
     input_tokens: result.usage.input_tokens,
     output_tokens: result.usage.output_tokens,
@@ -778,7 +955,7 @@ async function runModeratorCurveball(
   if (obs.enabled) obs.trace({ kind: 'curveball_completed', debate_id: debateId, injected: parsed.question !== null });
   if (feed.enabled) feed.emit({ kind: 'curveball_completed', debate_id: debateId, injected: parsed.question !== null });
   if (parsed.question !== null && parsed.question.trim().length > 0) {
-    return persistEvent(store, state, {
+    return persist(params, state, {
       debate_id: debateId,
       event_type: 'curveball_injected',
       actor_type: 'engine',
@@ -787,4 +964,211 @@ async function runModeratorCurveball(
     });
   }
   return state;
+}
+
+/** What every `last_word_v1` speaker request is built from. */
+function speakerParams(
+  params: Run,
+  names: Record<DebaterRoleKey, string>,
+  events: StoredEvent[],
+  roleKey: DebaterRoleKey,
+): SpeakerParams {
+  const flags = resolvePromptFlags(params.config);
+  return {
+    format: params.format!,
+    roleKey,
+    topic: params.topic,
+    names,
+    lines: roomLines(events),
+    model: params.config.model[roleKey],
+    extensions: [
+      params.debaterGenreHints?.[roleKey] ?? params.genreHints,
+      flags.strictCoreText,
+      flags.modernContext,
+      params.personaMemory?.[roleKey],
+    ],
+  };
+}
+
+const usageOf = (result: CompletionResult | null): UsageTotals => ({
+  input_tokens: result?.usage.input_tokens ?? 0,
+  output_tokens: result?.usage.output_tokens ?? 0,
+  cost: result?.usage.cost ?? null,
+});
+
+function addUsage(total: UsageTotals, call: UsageTotals): void {
+  total.input_tokens += call.input_tokens;
+  total.output_tokens += call.output_tokens;
+  if (call.cost !== null) total.cost = (total.cost ?? 0) + call.cost;
+}
+
+/**
+ * `last_word_v1`: one moderator call that picks a sentence of each speaker and two
+ * awkward cases for it. For the viewer only. If a speaker is left without an
+ * option the call is made once more, saying what was unusable. The event is
+ * recorded even when the floor stays empty: it is what lets the debate move on.
+ * It carries the usage of both calls, and their number.
+ */
+async function prepareFloor(
+  params: Run,
+  obs: ObsPort,
+  feed: FeedPort,
+  usage: UsageTracker,
+  names: Record<DebaterRoleKey, string>,
+  state: DebateState,
+): Promise<DebateState> {
+  const { store, debateId, topic, config } = params;
+  const lines = roomLines(store.readStream(debateId));
+  const floorUsage = usageOf(null);
+  const found: FloorPreparedPayload['options'] = [];
+  let problems: string[] = [];
+  let calls = 0;
+  for (let attempt = 1; attempt <= FLOOR_ATTEMPTS && (attempt === 1 || problems.length > 0); attempt++) {
+    const request = buildFloorRequest({ format: params.format!, topic, names, lines, model: config.model.moderator, problems });
+    const result = await completeWithDeadline(params, request);
+    calls += 1;
+    const callUsage = usageOf(result);
+    usage.record('moderator', callUsage);
+    addUsage(floorUsage, callUsage);
+    const reply = result ? parseFloorReply(result.text, lines) : { options: [], problems: ['it took too long'] };
+    found.push(...reply.options);
+    problems = reply.problems;
+  }
+  // Speaker by speaker, so one good half of each reply still makes a whole floor.
+  const options = DEBATER_ROLE_KEYS.flatMap((role) => found.find((o) => o.role_key === role) ?? []);
+  const next = persist(params, state, {
+    debate_id: debateId, event_type: 'floor_prepared', actor_type: 'engine', actor_id: null,
+    payload: { options, usage: floorUsage, ...(calls > 1 ? { calls } : {}) },
+  });
+  const prepared = { kind: 'floor_prepared' as const, debate_id: debateId, options: options.length, usage: floorUsage };
+  if (obs.enabled) obs.trace(prepared);
+  if (feed.enabled) feed.emit(prepared);
+  return next;
+}
+
+/**
+ * `last_word_v1`: one speaker's sealed line. A line that is not five words is
+ * asked for again, up to three times, and then the nearest is taken, so it can never
+ * abort a debate.
+ * The event carries the usage of all tries, and their number.
+ */
+async function runFinalLine(
+  params: Run,
+  obs: ObsPort,
+  feed: FeedPort,
+  usage: UsageTracker,
+  names: Record<DebaterRoleKey, string>,
+  state: DebateState,
+  roleKey: DebaterRoleKey,
+): Promise<DebateState> {
+  const { store, debateId } = params;
+  const speaker = speakerParams(params, names, store.readStream(debateId), roleKey);
+  const spent = usageOf(null);
+  let line = '';
+  let retryReason: RetryReason | null = null;
+  let calls = 0;
+  for (let attempt = 1; attempt <= FINAL_LINE_ATTEMPTS; attempt++) {
+    const result = await completeWithDeadline(params, buildFinalLineRequest({ ...speaker, retryReason }));
+    calls += 1;
+    const callUsage = usageOf(result);
+    usage.record(roleKey, callUsage);
+    addUsage(spent, callUsage);
+    const text = oneLine(result?.text ?? '').slice(0, FINAL_LINE_MAX);
+    const words = countWords(text);
+    // The nearest to five so far: a later try can be worse than an earlier one.
+    if (text.length > 0 && (line === '' || Math.abs(words - FINAL_LINE_WORDS) < Math.abs(countWords(line) - FINAL_LINE_WORDS))) line = text;
+    if (words === FINAL_LINE_WORDS) break;
+    retryReason = { kind: 'wrong_word_count', words, wanted: FINAL_LINE_WORDS };
+  }
+  const next = persist(params, state, {
+    debate_id: debateId, event_type: 'final_line_recorded', actor_type: 'debater', actor_id: roleKey,
+    payload: { role_key: roleKey, text: line, usage: spent, ...(calls > 1 ? { calls } : {}), ...writtenBy(params, roleKey) },
+  });
+  const recorded = { kind: 'final_line_recorded' as const, debate_id: debateId, role_key: roleKey, usage: spent };
+  if (obs.enabled) obs.trace(recorded);
+  if (feed.enabled) feed.emit(recorded);
+  return next;
+}
+
+/**
+ * `last_word_v1`: the judge, who also writes the epilogue. The judge reads the
+ * debate twice, each speaker being called ONE once and TWO once, and the readings
+ * are merged; if only one can be read, it stands alone. Failures are recorded
+ * as in `runJudge`, and either event carries the usage and number of the calls. When
+ * a call of one reading throws, the other reading is cut off and starts no other.
+ */
+async function runVerdict(
+  params: Run,
+  obs: ObsPort,
+  feed: FeedPort,
+  usage: UsageTracker,
+  names: Record<DebaterRoleKey, string>,
+  state: DebateState,
+): Promise<DebateState> {
+  const { store, debateId, topic, config } = params;
+  const flags = resolvePromptFlags(config);
+  const events = store.readStream(debateId);
+  const lines = roomLines(events);
+  const spent = usageOf(null);
+  let calls = 0;
+  const broken = new AbortController();
+  const signal = AbortSignal.any([broken.signal, ...(params.signal ? [params.signal] : [])]);
+  const ask = async (one: DebaterRoleKey, problem: string | null = null): Promise<ReturnType<typeof parseVerdictReply>> => {
+    const request = buildVerdictRequest({
+      judgeSystem: params.judgePrompt.body, topic, format: params.format!, lines, model: config.model.judge,
+      extensions: [params.genreHints, flags.strictCoreText, flags.modernContext], one, problem,
+    });
+    if (signal.aborted) throw new DebateStoppedError();
+    calls += 1;
+    let result: CompletionResult | null;
+    try {
+      result = await completeWithDeadline({ ...params, signal }, request);
+    } catch (error) {
+      usage.recordCallOnly();
+      throw error;
+    }
+    const callUsage = usageOf(result);
+    usage.record('judge', callUsage);
+    addUsage(spent, callUsage);
+    return result
+      ? parseVerdictReply(result.text, lines, names, one)
+      : { ok: false, error_kind: 'timeout', error_message: `judge call exceeded turn_timeout_ms=${config.turn_timeout_ms}` };
+  };
+
+  if (obs.enabled) obs.trace({ kind: 'judge_started', debate_id: debateId });
+  if (feed.enabled) feed.emit({ kind: 'judge_started', debate_id: debateId });
+  const read = async (one: DebaterRoleKey) => {
+    const first = await ask(one);
+    // A long argument should not end without a verdict over one stray quotation mark.
+    return first.ok || first.error_kind === 'timeout' ? first : ask(one, first.error_message);
+  };
+  let failure: { error: unknown } | null = null;
+  const settled = await Promise.all(DEBATER_ROLE_KEYS.map((one) => read(one).catch((error: unknown) => {
+    // The first one counts; what the other throws after it is only its being cut off.
+    failure ??= { error };
+    broken.abort();
+    return null;
+  })));
+  if (failure) throw (failure as { error: unknown }).error;
+  const readings = settled.flatMap((r) => r ?? []);
+  const usable = readings.flatMap((r) => (r.ok ? [r.verdict] : []));
+  const failed = readings.find((r) => !r.ok);
+  const reply = usable.length === 0 && failed ? failed : { ok: true as const, verdict: mergeVerdicts(usable) };
+
+  const attempt = currentAttempt(events);
+  const lastFields = { usage: spent, ...(calls > 1 ? { calls } : {}), ...(attempt > 1 ? { attempt } : {}) };
+  const completed = { kind: 'judge_completed' as const, debate_id: debateId, ok: reply.ok, ...(reply.ok ? {} : { error_kind: reply.error_kind }) };
+  if (obs.enabled) obs.trace(completed);
+  if (feed.enabled) feed.emit(completed);
+  if (reply.ok) {
+    const { rfd, epilogue } = reply.verdict;
+    return persist(params, state, {
+      debate_id: debateId, event_type: 'final_result_recorded', actor_type: 'judge', actor_id: 'judge',
+      payload: { rfd, epilogue, ...lastFields },
+    });
+  }
+  return persist(params, state, {
+    debate_id: debateId, event_type: 'judge_evaluation_failed', actor_type: 'judge', actor_id: 'judge',
+    payload: { error_kind: reply.error_kind, error_message: reply.error_message, ...lastFields },
+  });
 }

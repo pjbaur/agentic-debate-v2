@@ -2,7 +2,44 @@ import type { DebaterRoleKey } from '../events/enums.js';
 import type { PersonaSnapshot } from '../events/types.js';
 import type { CompletionRequest } from '../llm/port.js';
 
+/** Why the previous attempt at this turn was rejected. Numbers and a kind only:
+ *  there is deliberately no field that could carry the rejected text (SPEC §5). */
+export type RetryReason =
+  | { kind: 'empty' }
+  | { kind: 'too_long'; length: number; limit: number }
+  | { kind: 'cut_off'; limit: number }
+  /** One of the length reasons, known only from the stream after a resume. */
+  | { kind: 'over_limit'; limit: number; words: number | null }
+  | { kind: 'too_slow'; timeoutMs: number }
+  | { kind: 'too_many_words'; words: number; limit: number }
+  | { kind: 'no_stance' }
+  | { kind: 'wrong_word_count'; words: number; wanted: number };
+
+export function retryNote(reason: RetryReason): string {
+  const lead = 'Your previous attempt was not accepted: ';
+  switch (reason.kind) {
+    case 'empty':
+      return `${lead}it was empty. Reply with your turn as plain text.`;
+    case 'too_long':
+      return `${lead}it was ${reason.length} characters long and the limit is ${reason.limit}. Reply with a shorter turn.`;
+    case 'cut_off':
+      return `${lead}it was cut off before it finished. The limit is ${reason.limit} characters. Reply with a shorter, complete turn.`;
+    case 'over_limit':
+      return `${lead}it was too long. The limit is ${reason.limit} characters${reason.words === null ? '' : ` and ${reason.words} words`}. Reply with a shorter, complete turn.`;
+    case 'too_slow':
+      return `${lead}it was too slow (the time limit is ${reason.timeoutMs} ms). Reply more briefly.`;
+    case 'too_many_words':
+      return `${lead}it was ${reason.words} words long and the limit is ${reason.limit}. Reply with a shorter turn.`;
+    case 'no_stance':
+      return `${lead}its first line was not exactly one of the three words STAND, NARROW or WITHDRAW, followed by your reply on a new line.`;
+    case 'wrong_word_count':
+      return `${lead}it had ${reason.words} words. Write exactly ${reason.wanted} words and nothing else.`;
+  }
+}
+
 export interface DebaterTurnParams {
+  /** Set on attempts 2 and later; absent leaves the request byte-identical. */
+  retryReason?: RetryReason | null;
   persona: PersonaSnapshot;
   roleKey: DebaterRoleKey;
   topic: string;
@@ -32,7 +69,7 @@ export interface DebaterTurnParams {
  * decision replaces the predecessor's session state with.
  */
 export function buildDebaterRequest(params: DebaterTurnParams): CompletionRequest {
-  const { persona, roleKey, topic, transcript, model, genreHints, strictCoreText, modernContext, personaMemory } = params;
+  const { persona, roleKey, topic, transcript, model, genreHints, strictCoreText, modernContext, personaMemory, retryReason } = params;
   const opening = transcript.length === 0;
   const prompt = [
     `The debate topic is: ${topic}`,
@@ -40,6 +77,7 @@ export function buildDebaterRequest(params: DebaterTurnParams): CompletionReques
       ? 'You speak first. Open the debate with your position.'
       : `The debate so far:\n\n${transcript}\n\nRespond with your next turn.`,
     'Speak in your own voice. Do not narrate stage directions or label your own name.',
+    ...(retryReason ? [retryNote(retryReason)] : []),
   ].join('\n\n');
   return {
     role: roleKey,

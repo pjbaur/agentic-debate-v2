@@ -6,7 +6,13 @@
  *                  reopens a judge_evaluation_failed debate for a fresh attempt
  *   live <topic> — run a debate and stream it live over a local SSE server
  *                  (spends money); open the printed URL or `curl -N <url>feed`
+ *   play         — open Last Word in the browser: recorded and stored debates;
+ *                  writes new ones only with --live (spends money)
+ *   record <file> — record dilemmas and every question on their floor into
+ *                  recordings/ (spends money); resumable
  *   replay <id>  — reconstruct and print a stored debate's transcript and result
+ *   list         — one line per stored debate: id, date, state, speakers,
+ *                  winner, topic (tab-separated; read-only)
  *   export <id>  — print a stored debate's full event stream as JSON
  *   prune        — delete whole debate streams aged out of retention (operator
  *                  action; --max-age-ms / --max-count, --dry-run)
@@ -14,31 +20,35 @@
  *                  read-only, pure over the stored streams (--json for machine)
  *
  * A file-backed store (default ./debates.db, --db to override) persists a run so
- * a later replay/export can read it. Only `run`/`resume`/`live` touch the network;
+ * a later replay/export can read it. Only `run`/`resume`/`rejudge`/`live`/`record` and
+ * `play --live` touch the network;
  * the read paths and `prune`/`stats` are pure over the stored stream.
  */
 import { randomUUID } from 'node:crypto';
-import { appendFileSync, readdirSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { cac } from 'cac';
 import { validateConfig } from './config/validate.js';
 import type { ModelConfig, RawConfig } from './config/defaults.js';
 import { parseDebatePreset, type DebatePreset } from './config/preset.js';
-import type { ConfigSnapshot, PersonaSnapshot } from './events/types.js';
+import type { ConfigSnapshot, DebateForkedPayload, DebateStartedPayload, PersonaSnapshot } from './events/types.js';
 import { loadPersona } from './personas/loader.js';
 import { runDebate, resumeDebate, rejudgeDebate } from './protocol/engine.js';
 import { currentAttempt } from './protocol/resume.js';
 import { buildPersonaDigest } from './memory/digest.js';
-import { PiLlm } from './llm/pi.js';
+import { modelProblem, PiLlm } from './llm/pi.js';
 import { JsonlObs, NOOP_OBS, RedactingObs, type ObsPort } from './obs/port.js';
 import { NOOP_FEED, SseFeed, type FeedPort } from './obs/feed.js';
+import { openBrowser, startPlay } from './play/play.js';
+import { loadDilemmas, recordDilemmas } from './play/record.js';
 import { serveFeed } from './server/feed-server.js';
+import { lockDatabase } from './store/lock.js';
 import { openStore, type SqliteStore } from './store/sqlite.js';
 import { prune, selectForPrune, type RetentionPolicy } from './protocol/retention.js';
 import { parseRedactionPolicy, type RedactionPolicy } from './protocol/redaction.js';
 import { reconstruct, type DebateReplay } from './replay/reconstruct.js';
 import { buildExport, toJson } from './export/toJson.js';
-import { rollup, type Stats } from './protocol/stats.js';
+import { computeDebateStats, rollup, type Stats } from './protocol/stats.js';
 
 const DEFAULT_DB = './debates.db';
 const DEFAULT_GENRE = 'philosophy';
@@ -405,6 +415,7 @@ export function formatReplay(r: DebateReplay): string {
     '',
     '--- transcript ---',
     r.transcript.length > 0 ? r.transcript : '(no accepted turns)',
+    ...(r.final_lines ? ['', '--- sealed last lines ---', ...r.final_lines.map((l) => `${l.name}: ${l.text}`)] : []),
     '',
     '--- result ---',
   ];
@@ -416,6 +427,10 @@ export function formatReplay(r: DebateReplay): string {
     lines.push(formatKpis('debater_a', r.result.rfd.debater_a));
     lines.push(formatKpis('debater_b', r.result.rfd.debater_b));
     lines.push(`  rationale: ${r.result.rfd.rationale}`);
+    const e = r.result.epilogue;
+    if (e?.turning_point) lines.push(`  turning point: "${e.turning_point.quote}" (${e.turning_point.effect})`);
+    if (e?.best_line) lines.push(`  best line: "${e.best_line.quote}"`);
+    if (e?.to_the_loser) lines.push(`  to the loser: ${e.to_the_loser}`);
   } else if (r.result.kind === 'judge_failed') {
     lines.push(`judge evaluation failed (${r.result.error_kind}): ${r.result.error_message}`);
   } else {
@@ -429,11 +444,47 @@ export function formatReplay(r: DebateReplay): string {
   return lines.join('\n');
 }
 
-/** Open the store, reconstruct the debate, format it, and close. Read-only. */
+const unknownDebate = (id: string, dbPath: string): Error => new Error(`no debate with id ${id} in ${dbPath}`);
+
+/** Open the store, reconstruct the debate, format it, and close. Read-only: a
+ *  missing database file is reported, never created. */
 export function runReplay(dbPath: string, id: string): string {
+  if (!existsSync(dbPath)) throw unknownDebate(id, dbPath);
   const store = openStore(dbPath);
   try {
-    return formatReplay(reconstruct(store.readStream(id)));
+    const events = store.readStream(id);
+    if (!events.some((e) => e.event_type === 'debate_started')) throw unknownDebate(id, dbPath);
+    return formatReplay(reconstruct(events));
+  } finally {
+    store.close();
+  }
+}
+
+/** One tab-separated line per stored debate, oldest first: id, date, state,
+ *  speakers, winner (a name, `draw`, or `-` when unadjudicated), topic.
+ *  Read-only: a missing database file is not created. */
+export function runList(dbPath: string): string {
+  const empty = `no debates in ${dbPath}`;
+  if (!existsSync(dbPath)) return empty;
+  const store = openStore(dbPath);
+  try {
+    const lines = store.listDebates().map((row) => {
+      const events = store.readStream(row.id);
+      const { state, topic, winner } = computeDebateStats(events);
+      const started = events.find((e) => e.event_type === 'debate_started')!;
+      const { personas } = started.payload as DebateStartedPayload;
+      const fork = events.find((e) => e.event_type === 'debate_forked');
+      const won = winner === null ? '-' : winner === 'draw' ? 'draw' : personas[winner].name;
+      return [
+        row.id,
+        row.created_at,
+        state,
+        `${personas.debater_a.name} vs ${personas.debater_b.name}`,
+        `winner: ${won}`,
+        topic.replace(/\s+/g, ' ') + (fork ? ` (challenge to ${(fork.payload as DebateForkedPayload).parent_id})` : ''),
+      ].join('\t');
+    });
+    return lines.length > 0 ? lines.join('\n') : empty;
   } finally {
     store.close();
   }
@@ -448,7 +499,7 @@ export function runExport(dbPath: string, id: string, policyPath?: string): stri
   try {
     const events = store.readStream(id);
     if (!events.some((e) => e.event_type === 'debate_started')) {
-      throw new Error(`no debate with id ${id} in ${dbPath}`);
+      throw unknownDebate(id, dbPath);
     }
     return toJson(buildExport(id, events, policy));
   } finally {
@@ -585,6 +636,7 @@ export async function resumeDebateCommand(
   opts: { id: string; db?: string; trace?: boolean; traceFile?: string; redactFile?: string; feed?: boolean; feedFile?: string },
 ): Promise<{ debate_id: string; state: string }> {
   const dbPath = opts.db ?? DEFAULT_DB;
+  lockDatabase(dbPath)(); // refuse while `play --live` or `record` may be paying for this debate
   const store = openStore(dbPath);
   try {
     return await resumeDebate({ store, port: new PiLlm(), obs: buildObs(opts), feed: buildFeed(opts), debateId: opts.id });
@@ -604,6 +656,7 @@ export async function rejudgeDebateCommand(
   opts: { id: string; db?: string; trace?: boolean; traceFile?: string; redactFile?: string; feed?: boolean; feedFile?: string },
 ): Promise<{ debate_id: string; state: string; attempt: number }> {
   const dbPath = opts.db ?? DEFAULT_DB;
+  lockDatabase(dbPath)(); // refuse while `play --live` or `record` may be paying for this debate
   const store = openStore(dbPath);
   try {
     const outcome = await rejudgeDebate({ store, port: new PiLlm(), obs: buildObs(opts), feed: buildFeed(opts), debateId: opts.id });
@@ -611,6 +664,12 @@ export async function rejudgeDebateCommand(
   } finally {
     store.close();
   }
+}
+
+/** The static client page `live` serves at `/`. Resolved from this module, so it
+ *  does not depend on the working directory. */
+export function loadFeedPage(): string {
+  return readFileSync(fileURLToPath(new URL('./server/feed.html', import.meta.url)), 'utf-8');
 }
 
 /**
@@ -631,7 +690,7 @@ export async function runLiveCommand(
   const eff = resolveRun(opts, preset);
   const genre = eff.genre;
   const judgeBody = readFileSync(fileURLToPath(new URL(`../prompts/${genre}/judge.md`, import.meta.url)), 'utf-8');
-  const html = readFileSync(fileURLToPath(new URL('../server/feed.html', import.meta.url)), 'utf-8');
+  const html = loadFeedPage();
   const port = Number(opts.port ?? '8787');
   const server = await serveFeed({
     port,
@@ -878,10 +937,81 @@ function buildCli() {
     });
 
   cli
+    .command('play', 'Open Last Word in the browser: recorded and stored debates, free and without a key')
+    .option('--port <n>', 'HTTP port (this computer only)', { default: '8790' })
+    .option('--db <path>', 'SQLite file with your own debates (created only with --live)', { default: DEFAULT_DB })
+    .option('--live', 'Also write new debates and answers with a real LLM (spends money)')
+    .option('--model <provider/model>', 'Model for every role of a new debate')
+    .option('--no-open', 'Do not open the browser')
+    .action(async (opts: Record<string, unknown>) => {
+      try {
+        const live = opts.live === true;
+        const server = await startPlay(
+          { port: Number(opts.port), db: String(opts.db), live, model: opts.model as string | undefined },
+          { createPort: () => new PiLlm(), modelProblem },
+        );
+        console.log(`Last Word: ${server.url} (live writing is ${live ? 'on and spends money' : 'off'}; Ctrl-C stops)`);
+        // Exit at once: a call still in flight would keep the process alive for minutes.
+        const stop = () => void server.close().then(() => process.exit(0));
+        process.once('SIGINT', stop).once('SIGTERM', stop);
+        if (opts.open !== false) openBrowser(server.url);
+      } catch (error) {
+        console.error(error instanceof Error ? error.message : String(error));
+        process.exitCode = 1;
+      }
+    });
+
+  cli
+    .command('record <file>', 'Record dilemmas with every question on their floor, for `play` (spends money)')
+    .option('--out <dir>', 'Where the recordings go, one file per dilemma', { default: 'recordings/' })
+    .option('--only <ids>', 'Record these dilemma ids only (comma-separated)')
+    .option('--db <path>', 'SQLite file to work in; rerun with the same one to continue', { default: './recordings.db' })
+    .option('--model <provider/model>', 'Model for every role; each call to it spends money')
+    .action(async (file: string, opts: Record<string, unknown>) => {
+      try {
+        const dilemmas = loadDilemmas(file);
+        const model = opts.model as string | undefined;
+        const problem = await modelProblem(model);
+        if (problem) throw new Error(problem);
+        const store = openStore(String(opts.db), { exclusive: true });
+        console.error('WARNING: `record` calls a real LLM and spends money.');
+        try {
+          const complete = await recordDilemmas({
+            dilemmas, only: opts.only === undefined ? undefined : String(opts.only).split(','), outDir: String(opts.out),
+            store, port: new PiLlm(), model, log: (line) => console.log(line),
+          });
+          if (!complete) throw new Error('Not everything was finished. Run the same command again to continue.');
+        } finally {
+          store.close();
+        }
+      } catch (error) {
+        console.error(error instanceof Error ? error.message : String(error));
+        process.exitCode = 1;
+      }
+    });
+
+  cli
     .command('replay <id>', 'Reconstruct and print a stored debate')
     .option('--db <path>', 'SQLite file to read from', { default: DEFAULT_DB })
     .action((id: string, opts: Record<string, unknown>) => {
-      console.log(runReplay(opts.db as string, id));
+      try {
+        console.log(runReplay(opts.db as string, id));
+      } catch (error) {
+        console.error(error instanceof Error ? error.message : String(error));
+        process.exitCode = 1;
+      }
+    });
+
+  cli
+    .command('list', 'List stored debates: id, date, state, speakers, winner, topic (read-only)')
+    .option('--db <path>', 'SQLite file to read from', { default: DEFAULT_DB })
+    .action((opts: Record<string, unknown>) => {
+      try {
+        console.log(runList(opts.db as string));
+      } catch (error) {
+        console.error(error instanceof Error ? error.message : String(error));
+        process.exitCode = 1;
+      }
     });
 
   cli
@@ -901,7 +1031,7 @@ function buildCli() {
     .command('prune', 'Delete whole debate streams that aged out of retention (operator action)')
     .option('--db <path>', 'SQLite file to prune', { default: DEFAULT_DB })
     .option('--max-age-ms <n>', 'Prune debates older than this many ms (by created_at)')
-    .option('--max-count <n>', 'Keep at most the newest N debates; prune the rest')
+    .option('--max-count <n>', 'Keep at most the newest N debates, each with its forks; prune the rest')
     .option('--dry-run', 'List what would be pruned without deleting anything')
     .action((opts: Record<string, unknown>) => {
       try {
@@ -939,6 +1069,14 @@ function buildCli() {
       }
     });
 
+  cli.on('command:*', () => {
+    // Also fires for `<command> <arg> --help`, which is not an unknown command.
+    if (cli.options.help) return;
+    console.error(`error: unknown command "${cli.args[0]}"`);
+    cli.outputHelp();
+    process.exitCode = 1;
+  });
+
   cli.help();
   return cli;
 }
@@ -948,6 +1086,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const cli = buildCli();
   try {
     cli.parse();
+    if (!cli.matchedCommand && cli.args.length === 0 && !cli.options.help) cli.outputHelp();
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     process.exitCode = 1;

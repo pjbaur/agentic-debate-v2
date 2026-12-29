@@ -14,7 +14,8 @@ import type { TraceEvent } from './port.js';
  * The feed reuses every {@link TraceEvent} lifecycle kind verbatim (round / turn /
  * judge / moderator / curveball / debate transitions) and adds exactly one
  * text-carrying kind, `turn_delta` — the sole, auditable leak surface. Lifecycle
- * markers share one source of truth with the trace (no shape drift).
+ * markers share one source of truth with the trace (no shape drift); the feed's
+ * `debate_started` alone also carries the speakers' display names, for the page.
  *
  * `turn_delta` carries an accepted-turn text fragment. Deltas for a turn are
  * emitted ONLY after the engine classifies the turn as accepted — a rejected
@@ -27,7 +28,10 @@ import type { TraceEvent } from './port.js';
  * they are text-free in the trace.
  */
 export type FeedEvent =
-  | TraceEvent
+  | Exclude<TraceEvent, { kind: 'debate_started' }>
+  | (Extract<TraceEvent, { kind: 'debate_started' }> & {
+      speakers?: { debater_a: string; debater_b: string };
+    })
   | {
       kind: 'turn_delta';
       debate_id: string;
@@ -96,6 +100,6 @@ export class SseFeed implements FeedPort {
   }
 
   emit(event: FeedEvent): void {
-    this.sink(feedFrame(event));
+    return this.sink(feedFrame(event)); // a promise of an async sink has to reach whoever guards it
   }
 }

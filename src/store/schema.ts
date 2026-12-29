@@ -1,4 +1,6 @@
+import { accessSync, constants } from 'node:fs';
 import type Database from 'better-sqlite3';
+import { migrate, LEGACY_SCHEMA_VERSIONS } from './migrate.js';
 import { ACTOR_TYPES, DEBATE_STATES, EVENT_TYPES } from '../events/enums.js';
 
 /**
@@ -79,18 +81,27 @@ export const SCHEMA_VERSION: number = schemaFingerprint(SCHEMA_DDL);
  * the database was created against a different SCHEMA_DDL — most likely an
  * enum in events/enums.ts gained or lost a member since the database was
  * created — and its CHECK constraints no longer match what this build
- * expects. A full migration story is out of scope, so rather than run
- * against stale constraints and silently desync the DB from the types, this
- * fails loudly instead.
+ * expects. Versions listed in `LEGACY_SCHEMA_VERSIONS` are migrated instead
+ * (see migrate.ts); for any other, rather than run against stale constraints
+ * and silently desync the DB from the types, this fails loudly.
  */
 export class SchemaDriftError extends Error {
   constructor(expected: number, found: number) {
     super(
       `Schema drift detected: database was created against schema version ${found}, ` +
         `but this build expects ${expected}. The database was created against a ` +
-        `different schema and this core does not migrate.`,
+        `different schema that this build does not know how to migrate.`,
     );
     this.name = 'SchemaDriftError';
+  }
+}
+
+function writable(path: string): boolean {
+  try {
+    accessSync(path, constants.W_OK);
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -102,22 +113,32 @@ export class SchemaDriftError extends Error {
  *
  * PRAGMA user_version is stamped with SCHEMA_VERSION, a fingerprint of
  * SCHEMA_DDL, so that a database created against a different (older or
- * newer) schema is detected and rejected rather than silently run against
- * stale CHECK constraints — see SchemaDriftError.
+ * newer) schema is migrated when it is known, and otherwise rejected rather
+ * than silently run against stale CHECK constraints — see SchemaDriftError.
  */
 export function applySchema(db: Database.Database): void {
   db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');
 
-  const found = db.pragma('user_version', { simple: true }) as number;
-
-  if (found !== 0 && found !== SCHEMA_VERSION) {
-    throw new SchemaDriftError(SCHEMA_VERSION, found);
+  // Another process may change the file at any moment. So what to do is decided on
+  // one reading, and that reading is checked again under the write lock.
+  const version = (): number => db.pragma('user_version', { simple: true }) as number;
+  const found = version();
+  if (LEGACY_SCHEMA_VERSIONS.has(found)) {
+    // A file nobody may write cannot be upgraded. Its rows are legal as they are, so it opens for reading.
+    if (!db.memory && !writable(db.name)) return;
+    migrate(db, found, { ddl: SCHEMA_DDL, version: SCHEMA_VERSION });
+  } else if (found === 0) {
+    db.transaction(() => {
+      if (version() !== 0) return;
+      db.exec(SCHEMA_DDL);
+      db.pragma(`user_version = ${SCHEMA_VERSION}`);
+    }).immediate();
   }
 
+  const now = version();
+  if (now !== SCHEMA_VERSION) {
+    throw new SchemaDriftError(SCHEMA_VERSION, now);
+  }
   db.exec(SCHEMA_DDL);
-
-  if (found === 0) {
-    db.pragma(`user_version = ${SCHEMA_VERSION}`);
-  }
 }

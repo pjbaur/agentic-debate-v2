@@ -12,12 +12,13 @@
     "test": "vitest",
     "test:run": "vitest run",
     "typecheck": "tsc --noEmit --pretty false",
+    "check:page": "node scripts/browser/check.mjs",
     "smoke": "tsx scripts/smoke.ts",
     "gen:schema": "tsx scripts/gen-schema.ts",
     "debate": "tsx src/cli.ts"
   },
   "dependencies": {
-    "@earendil-works/pi-ai": "^0.80.10",
+    "@earendil-works/pi-ai": "^1.10.0",
     "@sinclair/typebox": "^0.34.49",
     "better-sqlite3": "^11.8.1",
     "cac": "^6.7.14"

@@ -48,6 +48,27 @@ describe('PiLlm.complete (injected completion fn — no network)', () => {
     expect(Object.keys(result.usage).sort()).toEqual(['cost', 'input_tokens', 'output_tokens']);
   });
 
+  it('asks pi-ai to retry a rate-limited or failed request, on both paths', async () => {
+    const seen: unknown[] = [];
+    const message = { role: 'assistant', content: [{ type: 'text', text: 'x' }], usage: { input: 1, output: 1, cost: { total: 0 } }, stopReason: 'stop' };
+    const llm = new PiLlm({
+      completeFn: (async (_m: unknown, _c: unknown, options: unknown) => (seen.push(options), message)) as never,
+      streamFn: (async function* (_m: unknown, _c: unknown, options: unknown) { seen.push(options); yield { type: 'done', message }; }) as never,
+      modelResolver: (() => ({})) as never,
+    });
+    const request = { role: 'judge' as const, model: 'm', system: 's', prompt: 'p' };
+    await llm.complete(request);
+    for await (const _chunk of llm.stream(request)) void _chunk;
+    expect(seen).toEqual([{ maxRetries: 5 }, { maxRetries: 5 }]);
+
+    // The abort signal is one more option, on both paths.
+    seen.length = 0;
+    const { signal } = new AbortController();
+    await llm.complete(request, signal);
+    for await (const _chunk of llm.stream(request, signal)) void _chunk;
+    expect(seen.map((o) => (o as { signal?: AbortSignal }).signal === signal)).toEqual([true, true]);
+  });
+
   it('throws a clear error when the model resolver finds nothing', async () => {
     const fakeComplete = async () => {
       throw new Error('should not be called');

@@ -1,5 +1,6 @@
 import type { DebaterRoleKey } from '../events/enums.js';
-import type { CurveballInjectedPayload, TurnAcceptedPayload } from '../events/types.js';
+import type { ChallengeAnsweredPayload, ChallengeRaisedPayload, CurveballInjectedPayload, TurnAcceptedPayload } from '../events/types.js';
+import { formatOf, oneLine } from '../format/lastWord.js';
 import type { StoredEvent } from '../store/sqlite.js';
 
 /**
@@ -18,6 +19,10 @@ import type { StoredEvent } from '../store/sqlite.js';
  *   question text surfaces — the curveball rationale and every stall_detected
  *   rationale stay engine-internal.
  *
+ * A visitor's challenge and its answer (`last_word_v1`) were said in the room, so
+ * both views carry them. The stance marker, the floor options, the sealed final
+ * lines and the epilogue appear in neither.
+ *
  * Both functions filter by event_type rather than trusting callers to pass a
  * pre-filtered stream; this is the enforcement point for the visibility rule.
  */
@@ -28,20 +33,50 @@ interface TranscriptLine {
   text: string;
 }
 
-/** Accepted-turn lines: `<speaker>: <text>`, in sequence order. */
-function acceptedLines(
+/** One thing said in the room, by a debater or by a visitor. */
+export type RoomLine =
+  | { kind: 'turn'; seq: number; role_key: DebaterRoleKey; round: number; text: string }
+  | { kind: 'challenge'; seq: number; role_key: DebaterRoleKey; quote: string; case: string; text: string }
+  | { kind: 'answer'; seq: number; role_key: DebaterRoleKey; text: string };
+
+/**
+ * Everything a debater or the judge may know was said, in stream order. In a
+ * formatted debate each speech is one line, so that none can carry a line that looks
+ * like the next speech. A classic debate keeps its text as it is.
+ */
+export function roomLines(events: readonly StoredEvent[]): RoomLine[] {
+  const said = formatOf(events) ? oneLine : (text: string): string => text;
+  return events.flatMap((event): RoomLine[] => {
+    const seq = event.sequence_number;
+    switch (event.event_type) {
+      case 'turn_accepted': {
+        const { role_key, round, text } = event.payload as TurnAcceptedPayload;
+        return [{ kind: 'turn', seq, role_key, round, text: said(text) }];
+      }
+      case 'challenge_raised': {
+        const { role_key, ...raised } = event.payload as ChallengeRaisedPayload;
+        const [quote, text] = [said(raised.quote), said(raised.text)];
+        return [{ kind: 'challenge', seq, role_key, quote, case: text, text: `You said "${quote}" ${text}` }];
+      }
+      case 'challenge_answered': {
+        const { role_key, text } = event.payload as ChallengeAnsweredPayload;
+        return [{ kind: 'answer', seq, role_key, text: said(text) }];
+      }
+      default:
+        return [];
+    }
+  });
+}
+
+/** Spoken lines: `<speaker>: <text>`, in sequence order. */
+function spokenLines(
   events: StoredEvent[],
   speakerNames: Record<DebaterRoleKey, string>,
 ): TranscriptLine[] {
-  return events
-    .filter((event) => event.event_type === 'turn_accepted')
-    .map((event) => {
-      const payload = event.payload as TurnAcceptedPayload;
-      return {
-        seq: event.sequence_number,
-        text: `${speakerNames[payload.role_key]}: ${payload.text}`,
-      };
-    });
+  return roomLines(events).map((line) => {
+    const name = speakerNames[line.role_key];
+    return { seq: line.seq, text: `${line.kind === 'challenge' ? `A reader, to ${name}` : name}: ${line.text}` };
+  });
 }
 
 /**
@@ -80,13 +115,13 @@ export function buildDebaterContext(
   events: StoredEvent[],
   speakerNames: Record<DebaterRoleKey, string>,
 ): string {
-  return render([...acceptedLines(events, speakerNames), ...curveballLines(events, speakerNames)]);
+  return render([...spokenLines(events, speakerNames), ...curveballLines(events, speakerNames)]);
 }
 
-/** The context the judge evaluates: the accepted-turn transcript only. */
+/** The context the judge evaluates: what was said in the room, nothing else. */
 export function buildJudgeContext(
   events: StoredEvent[],
   speakerNames: Record<DebaterRoleKey, string>,
 ): string {
-  return render(acceptedLines(events, speakerNames));
+  return render(spokenLines(events, speakerNames));
 }

@@ -1,6 +1,7 @@
 import Database from 'better-sqlite3';
 import type { DebateState } from '../events/enums.js';
 import { assertValidated, type ValidatedEvent } from '../events/validate.js';
+import { lockDatabase } from './lock.js';
 import { applySchema } from './schema.js';
 
 declare const txBrand: unique symbol;
@@ -41,6 +42,19 @@ export interface DebateRow {
   state: string;
   created_at: string;
   updated_at: string | null;
+  /** For a fork, the debate it was copied from (which may have been deleted). */
+  parent_id?: string | null;
+}
+
+/**
+ * Someone else appended to this debate since the caller last looked: a second
+ * process or call is driving it. Nothing was written.
+ */
+export class StreamMovedError extends Error {
+  constructor(debateId: string) {
+    super(`debate ${debateId} is being driven by someone else; nothing was written`);
+    this.name = 'StreamMovedError';
+  }
 }
 
 interface EventRow {
@@ -57,7 +71,7 @@ export class SqliteStore {
   private readonly db: Database.Database;
   private inTransaction = false;
 
-  constructor(db: Database.Database) {
+  constructor(db: Database.Database, private readonly onClose: () => void = () => {}) {
     this.db = db;
   }
 
@@ -79,7 +93,9 @@ export class SqliteStore {
         this.inTransaction = false;
       }
     });
-    return runner(fn);
+    // IMMEDIATE takes the write lock before the first read, so a second process
+    // waits its turn instead of reading a stream that is about to move.
+    return runner.immediate(fn);
   }
 
   private assertInTransaction(): void {
@@ -108,16 +124,22 @@ export class SqliteStore {
    * type alone is not enough, so the runtime registry is what makes "no
    * unvalidated event reaches the database" true rather than aspirational.
    *
+   * `after` is where the caller believes the stream ends: its last sequence number,
+   * and how it starts (`startOf`), because an id can be used again after a prune.
+   * When given, the append is refused (StreamMovedError) if the stream has
+   * moved past it or is another one.
+   *
    * @returns the assigned sequence number
    */
-  appendEvent(_tx: Tx, event: ValidatedEvent): number {
+  appendEvent(_tx: Tx, event: ValidatedEvent, after?: { readonly start: string; readonly last: number }): number {
     this.assertInTransaction();
     assertValidated(event);
     const row = this.db
       .prepare(
-        'SELECT COALESCE(MAX(sequence_number), 0) + 1 AS next FROM events WHERE debate_id = ?',
+        `SELECT COALESCE(MAX(sequence_number), 0) + 1 AS next FROM events WHERE debate_id = ?`,
       )
       .get(event.debate_id) as { next: number };
+    if (after && (row.next !== after.last + 1 || this.startOf(event.debate_id) !== after.start)) throw new StreamMovedError(event.debate_id);
 
     this.db
       .prepare(
@@ -136,6 +158,15 @@ export class SqliteStore {
       );
 
     return row.next;
+  }
+
+  /** What tells a stream from a later one under the same id: when its first event was
+   *  written, which can be the same millisecond, and what that event says. */
+  startOf(debateId: string): string | null {
+    const first = this.db
+      .prepare('SELECT created_at, payload FROM events WHERE debate_id = ? AND sequence_number = 1')
+      .get(debateId) as { created_at: string; payload: string } | undefined;
+    return first ? `${first.created_at} ${first.payload}` : null;
   }
 
   setState(_tx: Tx, id: string, state: DebateState): void {
@@ -162,7 +193,12 @@ export class SqliteStore {
    */
   listDebates(): DebateRow[] {
     return this.db
-      .prepare('SELECT id, state, created_at, updated_at FROM debates ORDER BY created_at ASC')
+      .prepare(
+        `SELECT id, state, created_at, updated_at,
+                (SELECT json_extract(payload, '$.parent_id') FROM events
+                  WHERE debate_id = debates.id AND event_type = 'debate_forked') AS parent_id
+           FROM debates ORDER BY created_at ASC`,
+      )
       .all() as DebateRow[];
   }
 
@@ -194,16 +230,23 @@ export class SqliteStore {
 
   close(): void {
     this.db.close();
+    this.onClose();
   }
 }
 
-export function openStore(path: string): SqliteStore {
-  const db = new Database(path);
+/** Open a database. Whoever may spend money on it asks for `exclusive`: a second one
+ *  is refused with a plain sentence (see `lock.ts`) until this store is closed. */
+export function openStore(file: string, { exclusive = false }: { exclusive?: boolean } = {}): SqliteStore {
+  const path = file.trim(); // as the driver does, so that the lock is on the file it opens
+  const release = exclusive ? lockDatabase(path) : () => {};
+  let db: Database.Database | undefined;
   try {
+    db = new Database(path);
     applySchema(db);
   } catch (error) {
-    db.close();
+    db?.close();
+    release();
     throw error;
   }
-  return new SqliteStore(db);
+  return new SqliteStore(db, release);
 }

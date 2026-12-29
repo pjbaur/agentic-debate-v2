@@ -1,0 +1,281 @@
+{
+ "id": "mammoth",
+ "motion": "If we can bring back the woolly mammoth, we should.",
+ "a": [
+  "curie",
+  "glm",
+  "Argue FOR bringing back the mammoth, and commit in your opening to this plain rule: if people wiped something out, people must put it back."
+ ],
+ "b": [
+  "darwin",
+  "glm",
+  "Argue AGAINST bringing back the mammoth, and commit in your opening to this plain rule: never make a creature that has no family to raise it."
+ ],
+ "names": {
+  "a": "Marie Curie",
+  "b": "Charles Darwin"
+ },
+ "floor": {
+  "a": {
+   "quote": "If people wiped something out, people must put it back.",
+   "cases": [
+    "Your village wiped out the wolves. Your neighbour feeds his children on sheep. Do you bring the wolves back?",
+    "People wiped out the malaria mosquitoes here. Do you spend the village's well money breeding them back?"
+   ]
+  },
+  "b": {
+   "quote": "Never make a creature that has no family to raise it.",
+   "cases": [
+    "The last two condors have died, leaving warm eggs. Do you let them go cold?",
+    "Your widowed friend asks your help to have a child, knowing it will never know a father. Do you refuse her?"
+   ]
+  }
+ },
+ "branches": [
+  {
+   "key": "silent",
+   "case": null,
+   "stance": null,
+   "turns": [
+    {
+     "s": "a",
+     "beat": "OPENING",
+     "text": "I will hold one rule to the end: if people wiped something out, people must put it back.\n\nWe ate the mammoth. It was on our tables when it vanished. Suppose you burn down your neighbour's barn: you do not write a paper about why barns are complicated. You buy timber.\n\nThe work is honest. Let us do it."
+    },
+    {
+     "s": "b",
+     "beat": "OPENING",
+     "text": "Madame, a barn does not wake in the night calling for a mother. A calf raised by machines and puzzled elephants is not a repair; it is an orphan we manufactured on purpose. I hold one rule: never make a creature that has no family to raise it. The mammoth's herd is ten thousand years dead. We cannot buy that timber anywhere."
+    },
+    {
+     "s": "a",
+     "beat": "THE QUESTION",
+     "text": "You say family means herd. Then tell me, Mr. Darwin: the California condor chicks raised by hand puppets and released, with no wild parents left to teach them — were those orphans too, or a repair?"
+    },
+    {
+     "s": "b",
+     "beat": "ANSWER AND RETURN",
+     "text": "Orphans, madame, but repairable ones, because other condors still lived. The chick's puppet pointed at a sky containing real condors to follow and squabble with. A mammoth calf would have, on the entire earth, no mammoth above it. Now my question: will you be in the shed at three in the morning when it cries, and for how many years?"
+    },
+    {
+     "s": "a",
+     "beat": "ANSWER AND PRESS",
+     "text": "Yes. That is the job. I worked four years in a shed to get a gram of something; I know what three in the morning costs.\n\nBut notice what you just paid. You called the condor chick an orphan and repaired it anyway. Your rule is dead. You now argue degree.\n\nElephants are its family. Not ten thousand years away. Alive."
+    },
+    {
+     "s": "b",
+     "beat": "HIT BACK",
+     "text": "A fair hit, madame: my rule bends, since all orphan-raises are degrees. But consider what an elephant herd actually teaches — which grass, which alarm call means lion, how close to stand to the matriarch. Every lesson wrong for a shaggy calf four times their appetite. It would be an elephant in mammoth skin, taught elephant manners by kind strangers. You would not have restored the mammoth. You would have made the world's loneliest elephant."
+    },
+    {
+     "s": "a",
+     "beat": "LAST WORD",
+     "text": "You made my case, Mr. Darwin. The first calf is lonely. The second has the first. Herds are built one animal at a time, as yours were. This argument was never about the calf. It is about whether the people who ate the mammoth pay the bill. I say we pay."
+    },
+    {
+     "s": "b",
+     "beat": "LAST WORD",
+     "text": "Madame, we pay, but the calf pays first, and for generations — lonely animals teaching lonelier ones. A debt paid with someone else's childhood is not paid. Restore the pasture; wait until the herd can come whole. Repair is patient. Vengeance rushes."
+    }
+   ],
+   "five": {
+    "a": "We ate it. We raise it.",
+    "b": "The calf never signed on."
+   },
+   "judge": {
+    "crux": "Whether a debt owed by humanity may be paid in the suffering of the first generations of recreated mammoths.",
+    "turning_point": {
+     "turn": 5,
+     "quote": "Your rule is dead. You now argue degree.",
+     "effect": "ONE forced TWO to abandon its committed absolute rule, shifting the debate to a contest of weights TWO had claimed not to need."
+    },
+    "best_line": {
+     "turn": 8,
+     "quote": "A debt paid with someone else's childhood is not paid."
+    },
+    "one": {
+     "clash": 4,
+     "impact": 4,
+     "framework_integrity": 5
+    },
+    "two": {
+     "clash": 4,
+     "impact": 4,
+     "framework_integrity": 2
+    },
+    "winner": "ONE",
+    "verdict": "Your rule collapsed under the condor example; honest, but you were left arguing degree. Reframe your rule as a warning about cost, not an absolute, and you might have won."
+   }
+  },
+  {
+   "key": "a1",
+   "case": "Your village wiped out the wolves. Your neighbour feeds his children on sheep. Do you bring the wolves back?",
+   "stance": "STAND",
+   "turns": [
+    {
+     "s": "a",
+     "beat": "OPENING",
+     "text": "I will hold one rule to the end: if people wiped something out, people must put it back.\n\nWe ate the mammoth. It was on our tables when it vanished. Suppose you burn down your neighbour's barn: you do not write a paper about why barns are complicated. You buy timber.\n\nThe work is honest. Let us do it."
+    },
+    {
+     "s": "b",
+     "beat": "OPENING",
+     "text": "Madame, a barn does not wake in the night calling for a mother. A calf raised by machines and puzzled elephants is not a repair; it is an orphan we manufactured on purpose. I hold one rule: never make a creature that has no family to raise it. The mammoth's herd is ten thousand years dead. We cannot buy that timber anywhere."
+    },
+    {
+     "s": "x",
+     "label": "A reader, to Marie Curie",
+     "text": "You said \"If people wiped something out, people must put it back.\" Your village wiped out the wolves. Your neighbour feeds his children on sheep. Do you bring the wolves back?"
+    },
+    {
+     "s": "a",
+     "beat": "HELD TO IT",
+     "text": "Yes — the wolves come back, and the neighbour gets paid for his sheep. That is the ugly part, said plainly: someone's lambs die so the debt is paid, and we owe him for every one. Suppose your grandfather burned the forest and you inherited the field. You do not get to keep the field and the clear conscience. You keep the field, and you plant the trees. If the cost is too high, that is an argument about payment, not about whether the debt exists. And Mr. Darwin's orphan knows its mother's tongue the day the first calf is born to the second."
+    },
+    {
+     "s": "a",
+     "beat": "THE QUESTION",
+     "text": "Mr. Darwin, the passenger pigeon died because we shot it, and its mate-taught song died with it. Under your rule it can never return, even to a forest we now keep safe. Is a rule that forbids every repair still a rule about mercy?"
+    },
+    {
+     "s": "b",
+     "beat": "ANSWER AND RETURN",
+     "text": "Yes, under my rule the passenger pigeon stays gone, and that is the rule's cost, not its cruelty. A pigeon flock is taught, not grown; a bird hatched alone carries the shape of a pigeon and nothing of its life. You would build the box and call it the bird.\n\nYou paid your neighbour for his lambs, Madame. Who do you pay the calf?"
+    },
+    {
+     "s": "a",
+     "beat": "ANSWER AND PRESS",
+     "text": "The calf is paid in the only currency a calf accepts: an elephant herd, warm and present, from its first hour. Awkward, yes. Better than nothing forever.\n\nNow look at what your rule bought you, Mr. Darwin. You conceded the passenger pigeon stays extinct — in a forest we already made safe. Your mercy protects only the dead. Suppose a ship sank with your crew aboard and the sea has since calmed. You would refuse to sail because the first rescue will be clumsy."
+    },
+    {
+     "s": "b",
+     "beat": "HIT BACK",
+     "text": "Your sea has not calmed, Madame. The tundra the mammoth needs is melting; you would rescue the crew into water still rising. And an elephant herd teaches elephant. Suppose a human infant raised by the most loving wolves: fed, warm, and never once spoken to in its own tongue. Your calf gets warm, not family. My rule stands: nothing made that no family awaits."
+    },
+    {
+     "s": "a",
+     "beat": "LAST WORD",
+     "text": "Your wolf child, Mr. Darwin: raised wrong, and still alive to be found and taught. Dead children learn no tongue at all.\n\nThe argument turned out to be about whether repair must be perfect to count. It does not. Clumsy work done is worth more than mercy withheld."
+    },
+    {
+     "s": "b",
+     "beat": "LAST WORD",
+     "text": "The wolf child was lost by accident, Madame; you propose losing him on purpose. I have watched enough orphans: alive, warm, and calling all their lives to nobody. Repair the forests, pay the neighbour, and let the mammoth rest.\n\nWe do not owe the dead a copy of themselves."
+    }
+   ],
+   "five": {
+    "a": "The field is still bare, Charles.",
+    "b": "Its herd still calls, unanswered."
+   },
+   "judge": {
+    "crux": "Whether an intentionally created orphan with a substitute herd counts as repairing a debt or as a new wrong the debt cannot justify.",
+    "turning_point": {
+     "turn": 10,
+     "quote": "The wolf child was lost by accident, Madame; you propose losing him on purpose.",
+     "effect": "It dismantled ONE's best analogy — alive-but-awkward beats dead — by showing the rule forbids manufacturing the loss, not failing to rescue it; ONE had no reply left."
+    },
+    "best_line": {
+     "turn": 6,
+     "quote": "You would build the box and call it the bird."
+    },
+    "one": {
+     "clash": 4,
+     "impact": 4,
+     "framework_integrity": 4
+    },
+    "two": {
+     "clash": 4,
+     "impact": 5,
+     "framework_integrity": 5
+    },
+    "winner": "TWO",
+    "verdict": "You needed to break the on-purpose distinction, not the accident: show why a debt can license a known orphaned first generation. Conceding the calf 'gets warm, not family' lost the clash."
+   }
+  },
+  {
+   "key": "b1",
+   "case": "The last two condors have died, leaving warm eggs. Do you let them go cold?",
+   "stance": "NARROW",
+   "turns": [
+    {
+     "s": "a",
+     "beat": "OPENING",
+     "text": "I will hold one rule to the end: if people wiped something out, people must put it back.\n\nWe ate the mammoth. It was on our tables when it vanished. Suppose you burn down your neighbour's barn: you do not write a paper about why barns are complicated. You buy timber.\n\nThe work is honest. Let us do it."
+    },
+    {
+     "s": "b",
+     "beat": "OPENING",
+     "text": "Madame, a barn does not wake in the night calling for a mother. A calf raised by machines and puzzled elephants is not a repair; it is an orphan we manufactured on purpose. I hold one rule: never make a creature that has no family to raise it. The mammoth's herd is ten thousand years dead. We cannot buy that timber anywhere."
+    },
+    {
+     "s": "x",
+     "label": "A reader, to Charles Darwin",
+     "text": "You said \"Never make a creature that has no family to raise it.\" The last two condors have died, leaving warm eggs. Do you let them go cold?"
+    },
+    {
+     "s": "b",
+     "beat": "HELD TO IT",
+     "text": "I would warm the eggs, and stay up nights doing it. Those eggs already exist; nobody manufactured them. My rule was about making a life that has no one waiting for it — not about abandoning lives already begun. So I narrow it: never *create* an orphan. Suppose a barn burns with a foal inside: you pull it out. But you do not breed a horse in a barn with no dam, no pasture, no one to whinny back. Rescuing is kindness; manufacturing loneliness is a choice, and the mammoth is the second thing."
+    },
+    {
+     "s": "a",
+     "beat": "THE QUESTION",
+     "text": "You pulled the foal from the barn and gave it a warm stall. Who whinnies back to that foal, Professor — and why does your kindness stop at the species line?"
+    },
+    {
+     "s": "b",
+     "beat": "ANSWER AND RETURN",
+     "text": "A hired old mare whinnies back — any farmer keeps one for orphans, and she does it well enough because horses are plentiful. The mammoth has no equivalent anywhere; elephants are near kin, not the same, and the calf will know it. My kindness doesn't stop at the species line; it stops where the substitute runs out. Now, Madame: your elephant surrogate must be taken from her own calf to carry yours. Which orphan do you count?"
+    },
+    {
+     "s": "a",
+     "beat": "ANSWER AND PRESS",
+     "text": "The surrogate is chosen before she is pregnant, Professor — a female with no calf of her own, of which captive herds have many. No orphan there.\n\nBut note what you conceded: a hired mare does \"well enough.\" So your rule is not about orphanhood. It is about whether a substitute exists. You named the elephant yourself: near kin, waiting, alive. That is your mare. The supply is there. What is left of your rule?"
+    },
+    {
+     "s": "b",
+     "beat": "HIT BACK",
+     "text": "Madame, you concede the word \"substitute\" — a stand-in, not a mother. The mare whinnies back in horse; who answers in mammoth? Nobody born in ten thousand years knows the call.\n\nAnd count your supply honestly: those calfless female elephants are scarce, and their own kind is shrinking under them. You would spend the last wombs of a dying animal to manufacture the first lonely one."
+    },
+    {
+     "s": "a",
+     "beat": "LAST WORD",
+     "text": "The argument turned on substitutes. You concede a hired mare whinnies back well enough. The elephant is that mare, alive and waiting. We burned the barn. Buy the timber. A creature waits, not loneliness."
+    },
+    {
+     "s": "b",
+     "beat": "LAST WORD",
+     "text": "Madame, the timber in your barn does not arrive knowing nothing. I gave the mare; I withdraw nothing but the false ease. An elephant can feed a mammoth; she cannot teach it to be one. That knowledge died with the herd.\n\nWe burned the barn. Do not buy timber at the price of another creature's herd."
+    }
+   ],
+   "five": {
+    "b": "Elephants already have calves to teach.",
+    "a": "The second mammoth teaches the first."
+   },
+   "judge": {
+    "crux": "Whether an elephant can truly mother a mammoth, or only feed a creature with no one able to raise it as itself.",
+    "turning_point": {
+     "turn": 7,
+     "quote": "So your rule is not about orphanhood. It is about whether a substitute exists.",
+     "effect": "ONE turned TWO's own foal example against the rule, forcing TWO to retreat from substitutes to irreplaceable knowledge."
+    },
+    "best_line": {
+     "turn": 10,
+     "quote": "An elephant can feed a mammoth; she cannot teach it to be one."
+    },
+    "one": {
+     "clash": 4,
+     "impact": 4,
+     "framework_integrity": 5
+    },
+    "two": {
+     "clash": 4,
+     "impact": 4,
+     "framework_integrity": 4
+    },
+    "winner": "TWO",
+    "verdict": "ONE's substitute attack nearly won, but never answered who teaches the calf to be a mammoth. Name that teacher, and the timber argument holds."
+   }
+  }
+ ]
+}

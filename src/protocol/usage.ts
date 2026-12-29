@@ -31,9 +31,9 @@ export class UsageTracker {
   };
   private callCount = 0;
 
-  /** Record a completed call's usage against a role. */
-  record(role: RoleKey, usage: CallUsage): void {
-    this.callCount += 1;
+  /** Record the usage of a completed call, or the sum of several, against a role. */
+  record(role: RoleKey, usage: CallUsage, calls = 1): void {
+    this.callCount += calls;
     this.byRole[role].input_tokens += usage.input_tokens;
     this.byRole[role].output_tokens += usage.output_tokens;
     this.byRole[role].cost += usage.cost ?? 0;
