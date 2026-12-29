@@ -1,6 +1,6 @@
 # STATE - recovery checkpoint
 
-**Loop 5 of 5 (hard maximum, project-wide).** Never reset by compaction, restarts, model or worktree changes. UI hill climbing happens inside these five loops.
+**CLOSED. Five of five loops are used (hard maximum, project-wide): there is no sixth.** Never reset by compaction, restarts, model or worktree changes. UI hill climbing happens inside these five loops.
 
 - Branch `renaissance/product-experiment` (from `main` 9b2a771), main checkout. No pushes, no merge to `main`, no paid application calls (`run`, `live`, `resume`, `rejudge`, `smoke`) without the owner's approval.
 - Scratch root `$S`: /private/tmp/claude-501/-Users-paulbaur-projects-agentic-debate-v2/844d6e01-2000-48f9-89e3-ddca686e5447/scratchpad
@@ -37,6 +37,8 @@ Suite 945 passed at b85e6b1, tsc clean, schema unchanged, page checks passed.
 ## Loop 4: closed (tag `renaissance-loop-4`)
 Fewer steps, one vocabulary, answers that fit, eleven page faults, old read-only databases, returning visitor, live crash test. Median 7.64 (Claude 7.78, GLM 7.50) for 31ecdeb, before the last fixes.
 
-## Loop 5: running. The last one. FEATURE FREEZE
-No new features. 1. Final code review (GPT, fresh thread) of 9b2a771..HEAD; fix what it proves. 2. Whole suite, tsc, gen:schema, page checks, one live journey. 3. Council of three (Claude, GLM, GPT) on the final version, pairs. Fix defects only.
-4. README, SPEC, ISSUES, BACKLOG; FINAL-REPORT.md (section 16 of the assignment), ui-council/retrospective.md and the visual comparison. 5. Remove worktrees made for this project. No push, no merge to `main`.
+## Loop 5: closed (tag `renaissance-loop-5`)
+Final council median 8.02 (Claude 7.84, GLM 8.02, GPT 8.11) for 0b24112; all three prefer it to loop 3 and to the original. Final code review
+(GPT): 11 findings, all fixed in de5de00, each with a test. 955 tests, 85 page checks, one live debate with a crash in the middle.
+Report: FINAL-REPORT.md. Visual comparison: ui-council/retrospective.md. What is left: BACKLOG.md, "After loop 5", and docs/ISSUES.md.
+Waiting for the owner: merge to `main`, push, or not. The branches of finished delegate threads are kept.

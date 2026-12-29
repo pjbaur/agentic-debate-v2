@@ -175,3 +175,22 @@ ground 16 times. In four of the nine dilemmas one side still wins every time (sl
 | Returning visitor | Recorded library with six endings heard, one debate half finished; and everything heard | "Continue", the running record and the squares are right. Changed: a debate of your own comes first (it was at the very bottom), known ones go last, a branch nobody argued no longer counts as "a way this went" |
 
 One run each. This is the Director's own test, not user research.
+
+## Loop 5: the final version, live
+
+`play --live` with glm-5.4 at de5de00, own question typed in the browser: "If you look good in the group photo, post it."
+(Socrates: Post it; Curie: Ask first). 8x page speed, times from the start of the script.
+
+| Moment | Result |
+|---|---|
+| Your move | after 33 s |
+| Answer to the question | after 43 s: "Socrates gives ground", bet lost |
+| SIGKILL of the server in the middle of a speech, 14 s down | "The line went dead", then "It stopped there. ... Next, Socrates speaks." One press on "Pick it up", and the speech was there 4 s later |
+| Five words, sealed lines | after 86 s and 111 s: "Madame, my mother heard yes." / "You asked your mother, Socrates." |
+| Verdict | Curie, with a reason that names the argument; poster and record right |
+
+Two faults of the test script, not of the page: it pressed a button a few milliseconds after a new screen, which the page ignores on
+purpose (350 ms at normal speed, 44 ms at 8x). So a first attempt ended at the bet, and in the second the vote was given in a new browser on
+the same database. One case the model offered in the first attempt was about a violent husband: dark, for a question about a group photo.
+
+Tests on the same version: 955 passed, tsc clean, SCHEMA.md unchanged, 85 page checks passed.

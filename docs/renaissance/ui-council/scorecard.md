@@ -16,6 +16,9 @@ Weighted overall computed by the Director from the category scores and the weigh
 | Loop 3 application | glm-5.4 (zai) | yes | 8.14 | Four debates to the end at 12x speed; mouse, keyboard, touch, 320 to 1920 px |
 | Loop 4 application | claude-opus-5-6 (claudeAgent) | yes | 7.78 | Four debates to the end; mouse, touch, keyboard; real pace checked |
 | Loop 4 application | glm-5.4 (zai) | yes | 7.50 | Four debates to the end at 6x speed. One "critical" fault was made by its own test script, see loop 4 |
+| Loop 5 application | claude-opus-5-6 (claudeAgent) | yes | 7.84 | Three debates to the end; mouse, touch, keyboard; one opening at real pace |
+| Loop 5 application | glm-5.4 (zai) | yes | 8.02 | Four debates to the end, two by keyboard alone; contrast and overflow measured |
+| Loop 5 application | gpt-6.3-astra (codex) | yes | 8.11 | Three debates to the end at three sizes, both reading modes |
 
 Baseline median: 3.46.
 
@@ -193,3 +196,38 @@ Preserve: the rule in heavy bars and its closing walls, the three sealed lines, 
 
 - Regression (claude-sonnet-5-6): eight classic scenarios against 9b2a771 identical apart from intended changes; two low findings, fixed or documented.
 - Page (claude-opus-5-6): eleven faults, two of them major ("Mr." ended a sentence; a double click bet or voted on the next screen). All fixed in 56d3db5, each with a page check where one was possible.
+
+## Loop 5: feature freeze (reviewed at 0b24112)
+
+Median 8.02 (8.02, 8.11, 7.84): up 0.23 on loop 3, the best before, and 4.56 on the baseline. The scores span 0.27, the narrowest
+of any loop with three reviewers. The lowest single category mark is 7.0 (GLM, ease of first use). GPT marked one "critical" fault, which was
+not accepted (see the table). **The Director's own targets were not all met: a median of 9.0 (8.02) and no category below 8.0.** The clear
+preference over the original was.
+
+| Pair | Claude | GLM | GPT |
+|---|---|---|---|
+| Loop 5 against original | loop 5, overwhelming | loop 5, overwhelming | loop 5, overwhelming |
+| Loop 5 against loop 3 | loop 5, slight (all three questions) | loop 5, slight (all three questions) | loop 5, clear (all three questions) |
+| First screen against The Pudding | The Pudding, slight ("understand" went to ours) | The Pudding, slight ("understand" and "made" went to ours) | The Pudding, slight ("understand" went to ours) |
+
+Reading: the first loop in which every judge preferred the new version on every question. GLM, which had preferred loop 3 to
+loop 4, changed its vote after the marked lines and the record came back. The Claude pair judge again reported having seen the
+project's notes and commit titles, and that they suggested which side was newer: its vote on loop 3 counts for less.
+
+| Finding | Raised by | Class | Decision |
+|---|---|---|---|
+| On a 320x568 phone the bar at the foot covers "Give ground" | Claude | defect | Fixed f2dd52a, with a page check. The older check at 320 px had opened neither the move nor the bet |
+| Six words fill five boxes, as five would | Claude; GLM found the boxes unlabelled | defect | A crossed sixth box, f2dd52a |
+| A phone keeps only one earlier sentence | Claude | defect | Two when they fit, 24b3e85 |
+| The scores run off a 320 px screen when opened | GPT | defect | Fixed de5de00, with a page check |
+| 54 s of openings before the first choice | Claude, GLM (also in loop 4) | consensus | "To your move" in the bar during every finished opening, de5de00. The pace itself stays |
+| "Another night could end differently" promises what recordings cannot do | GPT | accepted | Reworded, de5de00 |
+| The wedding answer is scored as giving ground although Socrates refuses false praise ("critical") | GPT | not accepted, noted | In that answer Socrates says "But I narrow the rule so". The call is the speaker's, not the game's. That a visitor cannot dispute it is in the backlog |
+| The verdict page is long; the poster sits low; one next step should lead | all three | consensus | Backlog: a rearrangement, not a defect |
+| Dialogue leans on aphorisms and leaves things out | Claude, GPT | consensus, content | Backlog: needs new recordings |
+| Bars and side choices do not look like buttons | Claude, GLM | conflict: GPT says choosing a side "feels obvious" | Backlog |
+| "Whole turns" is easy to overlook | GPT | accepted | Backlog |
+| A click in the first third of a second is ignored | GLM | kept on purpose | It stops a double click from betting on the next screen |
+| Colour is the side, not the person | Claude | taste | Kept |
+
+The fixes came after the scores and were not scored again: five loops are the limit.

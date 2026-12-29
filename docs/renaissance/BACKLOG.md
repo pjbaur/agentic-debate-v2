@@ -18,7 +18,23 @@ The scores are the director's judgement, not user research.
 | The Swing (when did you move) | 6 | 6 | 6 | 6 | 7 | 8 | 10 | 6.5 | med | - |
 | Whisper / Cornerman | 6 | 6 | 6 | 7 | 6 | 6 | 5 | 6.1 | low | - |
 
-## Must fix (found in loop 1)
+## After loop 5
+Open, in the order the Director would take them.
+
+1. **Plainer speeches.** Two reviewers in every loop: maxims, sentences that need decoding, a judge who writes in shorthand. Needs new recordings.
+2. **A shorter ending.** Verdict, reason, poster and one next step on the first screen, history below (all three reviewers, loop 5).
+3. **Watch five people play.** Nobody but machines has judged this.
+4. More dilemmas, and motions both sides can win: in four of nine the same side always does.
+5. Let the visitor dispute a bet when the answer is borderline (GPT, loop 5).
+6. A plain choice between "runs by itself" and "read at your own pace" in the first speech (GPT, loop 5).
+7. Bars and sides that look more like buttons (Claude, GLM).
+8. Safari, Firefox, a real phone, a screen reader. Typefaces ship with macOS only; elsewhere the page falls back.
+9. Live cases can turn dark for a light motion: one asked about a violent husband under a question on group photos.
+10. The other formats below: Secret Orders, Masked Thinkers, Petty Court.
+
+Smaller technical items: docs/ISSUES.md.
+
+## Must fix (found in loop 1; all fixed)
 1. `debate live` cannot start: wrong page path. 2. Live page merges turns and hides names and verdict.
 3. Panel rounding can hand a unanimous loser the win. 4. `SchemaDriftError` makes any new event type lock out old databases.
 5. Two runners on one debate corrupt it. 6. Judge and moderator calls have no deadline.

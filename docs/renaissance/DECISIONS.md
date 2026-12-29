@@ -21,6 +21,10 @@
 | 17 | The halfway vote is gone; the visitor's five words are written there and opened at the end | Reviewers counted eight small rituals. Nobody praised the halfway vote; the long second half still needs one move | It told a nice story ("went over halfway, and came back") |
 | 18 | Ruling an answer fair or a dodge is the way on, not a control beside it | One act instead of two, and its effect is stated | A visitor can no longer go on without ruling |
 | 19 | Bet and outcome share two phrases: "stand by it", "give ground" | Two reviewers: three terms for one idea | "Takes it back" was stronger; it is now the line below |
+| 20 | A database somebody added columns or views to is not upgraded, but refused | Rebuilding the tables would drop what they added; the backup alone is not a warning | - |
+| 21 | Nothing is ever paid for without a press: a saved place may open a screen, never start a run | Found twice by code review, on two paths | - |
+| 22 | The stance is the speaker's own word, also when a reader would call it otherwise | A second model as referee could be wrong too, and would cost a call and a wait at the best moment | GPT: a scored concession should be provable |
+| 23 | "To your move" is offered in every finished opening, also the first | Two reviewers in two loops; the rule is shown again at the move | Whoever skips misses the openings, which carry the argument |
 
 Rejected ideas: tournaments, leaderboards, audience voting for one person, argument maps, automatic grudges, avatars,
 more judges, persona marketplace, accounts, side-by-side diff of timelines.
