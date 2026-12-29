@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { Type } from '@sinclair/typebox';
 import { Value } from '@sinclair/typebox/value';
-import type { DebateEvent } from '../events/types.js';
+import type { DebateEvent, DebateStartedPayload } from '../events/types.js';
 import { validateEvent, type ValidatedEvent } from '../events/validate.js';
 import { BEATS, FLOOR_AFTER_ROUND } from '../format/lastWord.js';
 import { projectPublic, type PublicDebate } from '../format/projection.js';
@@ -110,12 +110,14 @@ export function loadRecordings(dir: string = RECORDINGS_DIR, warn: (message: str
   return all;
 }
 
-/** Copy a recorded stream into a database, so it can be forked there. Does nothing
- *  when the debate is there already. */
+/** Copy a recorded stream into a database, so it can be forked there. Its start is
+ *  marked `imported`; nothing else changes. Does nothing when the debate is there already. */
 export function importStream(store: SqliteStore, events: StoredEvent[]): void {
   const id = events[0]!.debate_id;
   if (store.readState(id) !== null) return;
-  const copies = events.map(revalidate);
+  const copies = events.map((e) => revalidate(
+    e.event_type === 'debate_started' ? { ...e, payload: { ...(e.payload as DebateStartedPayload), imported: true } } : e,
+  ));
   store.transact((tx) => {
     store.createDebate(tx, id, 'pending');
     for (const event of copies) store.appendEvent(tx, event);

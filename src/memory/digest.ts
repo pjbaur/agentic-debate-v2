@@ -1,7 +1,7 @@
 import { DEBATER_ROLE_KEYS, type DebaterRoleKey } from '../events/enums.js';
 import type { DebateStartedPayload, FinalResultRecordedPayload } from '../events/types.js';
 import type { SqliteStore } from '../store/sqlite.js';
-import { isFork } from '../format/lastWord.js';
+import { countsAsDebate } from '../format/lastWord.js';
 import { winnerOfResult, type Winner } from '../protocol/stats.js';
 
 /**
@@ -74,7 +74,7 @@ export function buildPersonaDigest(
     const events = store.readStream(row.id);
     const started = events.find((e) => e.event_type === 'debate_started');
     if (!started) continue;
-    if (isFork(events)) continue; // the same debate again; its parent counts
+    if (!countsAsDebate(events)) continue; // a fork (its parent counts), or a recording from elsewhere
     const rfdEvent = events.find((e) => e.event_type === 'final_result_recorded');
     if (!rfdEvent) continue; // no adjudicated outcome to report
     const sp = started.payload as DebateStartedPayload;

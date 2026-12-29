@@ -548,6 +548,10 @@ schema before it can be persisted.
           }
         }
       }
+    },
+    "imported": {
+      "const": true,
+      "type": "boolean"
     }
   }
 }

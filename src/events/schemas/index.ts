@@ -122,6 +122,10 @@ export const DebateStartedSchema = Type.Object(
     /** Present only for a formatted debate; the key is omitted otherwise, so a
      *  classic debate's payload is byte-identical to before the format existed. */
     format: Type.Optional(FormatSnapshotSchema),
+    /** Present only when the debate was copied in from a recording (`importStream`),
+     *  and in the forks of such a copy: it was not run here, so stats and persona
+     *  memory pass over it. The key is omitted for every debate that was. */
+    imported: Type.Optional(Type.Literal(true)),
   },
   closed,
 );

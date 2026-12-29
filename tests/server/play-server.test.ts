@@ -6,7 +6,9 @@ import { servePlay, type PlayServer } from '@/server/play-server.js';
 import { openStore, type SqliteStore, type StoredEvent } from '@/store/sqlite.js';
 import type { DebateStartedPayload } from '@/events/types.js';
 import { lastWordConfig } from '@/play/start.js';
+import { buildPersonaDigest } from '@/memory/digest.js';
 import { runDebate } from '@/protocol/engine.js';
+import { rollup } from '@/protocol/stats.js';
 import { CASE, FLOOR, forkAtFloor, params, RULE_B, StepLlm, storeWith } from '../format/_helpers.js';
 import { recording, send, until } from '../play/_helpers.js';
 
@@ -196,6 +198,9 @@ describe('the play server, live', () => {
     const { items } = (await get('/api/library')).json;
     expect(items.map((i: { id: string; timelines: { id: string }[] }) => [i.id, i.timelines.map((t) => t.id)])).toEqual([['rec', ['rec', 'rec-b1', id]]]);
     expect(store!.listDebates().map((d) => d.id).sort()).toEqual(['rec', id].sort());
+    // Nobody ran the recorded debate here.
+    expect(rollup(store!).debates).toBe(0);
+    expect(buildPersonaDigest(store!, 'socrates')).toBeNull();
   });
 
   it('runs a challenge to a recording with its own models and limits, and says who wrote what', async () => {
@@ -213,7 +218,7 @@ describe('the play server, live', () => {
     const own = store!.readStream(id)[0]!.payload as DebateStartedPayload;
     expect(own.config).toEqual(lastWordConfig('zai/m'));
     expect(done.cast.b.writtenBy).toBe('x and m');
-    expect(store!.readStream('rec').map((e) => e.payload)).toEqual(strange[0]!.map((e) => e.payload));
+    expect(store!.readStream('rec').map((e) => e.payload)).toEqual(strange[0]!.map((e, i) => (i === 0 ? { ...(e.payload as object), imported: true } : e.payload)));
     expect((await debate('rec')).cast.b.writtenBy).toBe('dear/x');
   });
 
