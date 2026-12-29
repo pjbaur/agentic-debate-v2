@@ -4,8 +4,8 @@
 - **Case 2:** the parent run is closed and reported. This thread took the "endings" part of its backlog item 1 and delivered 19bdb02, which is in `plainer-speech` as 35431a6.
 - **Objective:** Last Word debates (`last_word_v2`) end with two people who still disagree about something real, in plain words, without the endings turning into a formula.
 - **Base:** `plainer-speech` 6d64640. **Branch:** `improve-endings`, worktree `plainer-speech-endings-14d06602eae5c14d`. No push, no merge.
-- **Loop:** 3 of 5 (reserved). **Phase:** two phrases changed by the director; recording the five dilemmas nobody has tuned on.
-- **Best verified revision:** c4c9405 (judge of loop 1, endings of loop 2).
+- **Loop:** 4 of 5 (reserved). **Phase:** back to the original text plus the parts that helped; recording all nine dilemmas.
+- **Best verified revision:** 6d64640 for the speeches; the loop 1 judge (fdf3729) is ahead on four dilemmas and is being checked on the other five.
 - **Do not touch:** `recordings/`, the uncommitted `recordings-v2/` in the main checkout (45 debates; the owner has not decided what ships), v1 texts and their pins.
 - **Live calls:** glm-5.4 on the owner's coding plan only (approved in the parent STATE.md), through the shared lock, small trials; stop at a quota or balance message.
 
@@ -51,5 +51,23 @@ The old text, run twice on the same 45 debates, changes 8 winners and moves the 
 Objective: show that the result holds on dilemmas nobody tuned on (novel, phone, memory, matchmaker, parents), with two small edits: a speaker adds no condition of their own, and the note to the loser has at most five short sentences.
 Drop an edit if it makes things worse.
 
+### Loop 3 result: rejected
+Ten complete debates against ten old ones on the five untouched dilemmas, blind, labels swapped for one reviewer.
+
+| Weighted | Old | New (b1444f1) |
+|---|---|---|
+| Claude | 6.95 | 6.60 |
+| GPT | 8.00 | 7.50 |
+| GLM | 7.35 | 6.80 |
+
+- The second speaker improved (own sleep or conscience: 1, 1, 0 against 4, 4, 3 of 10), the first got worse (5, 6, 6 against 1, 1, 1): the card said "what it does for you".
+- Costs are owned less: the new rule had lost "When an objection hurts, admit that it hurts and stay where you are".
+- Notes repeat the loser or make no sense (5, 3, 3 of 8 against 0 of 10), but give in less (1, 1, 1 of 8 against 4, 3, 6 of 10).
+- Lesson: loops 1 and 2 were tried on the same four dilemmas and looked better than they were.
+
+## Loop 4
+Objective: keep only what helped. Against 6d64640: "tonight" is gone, "not after asking" is in, the second speaker's last card is the one of loop 2, the judge is the one of loop 1.
+Test: all nine dilemmas, two debates each; and the loop 1 judge against the old judge on the same 25 debates of the five dilemmas it was not tuned on.
+
 ## Next action
-Record the five dilemmas, count, then the final blind comparison with all three families.
+Final blind comparison of 18 new and 18 old debates by three families. Keep 6d64640 for every part that does not win or draw.
