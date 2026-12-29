@@ -17,12 +17,12 @@ const beats: LastWordTexts['beats'] = [
     debater_b: { beat: 'answer', title: 'ANSWER AND RETURN', words: 45, task: 'Your first sentence answers: yes, no, or what you would do. Your second says why. Then ask ONE short question back that they would rather not answer.' },
   },
   {
-    debater_a: { beat: 'press', title: 'ANSWER AND PRESS', words: 50, task: 'Your first sentence answers their question. Then take the answer they gave to yours, and say what would happen, and to whom, if somebody really did that.' },
-    debater_b: { beat: 'hit_back', title: 'HIT BACK', words: 50, task: 'If something they said truly landed, admit it in one short sentence. If nothing did, skip that. Then give the strongest reason you have left, with what it means for one person.' },
+    debater_a: { beat: 'press', title: 'ANSWER AND PRESS', words: 50, task: 'Your first sentence answers their question, without giving up what your side would do. Then take the answer they gave to yours, and say what would happen, and to whom, if somebody really did that.' },
+    debater_b: { beat: 'hit_back', title: 'HIT BACK', words: 50, task: 'If something they said truly landed, admit it in one short sentence. If nothing did, skip that. Then give the strongest reason you have left for doing what your side does, with what it means for one person.' },
   },
   {
-    debater_a: { beat: 'last_word', title: 'LAST WORD', words: 35, task: 'Your last chance to win over the people listening. Tell them what you would do and the one reason that matters most to you now, so plainly that somebody who heard nothing else tonight would understand. Speak from your own mind: do not report who said what, and do not repeat your rule or your opening. Stop when you have said it; do not look for a closing line.' },
-    debater_b: { beat: 'last_word', title: 'LAST WORD', words: 35, task: 'Say the one reason you still disagree with what they just said, and what you would do instead, so plainly that somebody who heard nothing else tonight would understand. Do not repeat your rule. Stop when you have said it; do not look for a closing line.' },
+    debater_a: { beat: 'last_word', title: 'LAST WORD', words: 35, task: 'Your last chance to win over the people listening. Tell them what you would still do, exactly as the motion puts it, with nothing added to make it more respectable, and the one reason that matters most to you now, so plainly that somebody who heard nothing else tonight would understand. Speak from your own mind: do not report who said what, and do not repeat your rule or your opening. Stop when you have said it; do not look for a closing line.' },
+    debater_b: { beat: 'last_word', title: 'LAST WORD', words: 35, task: 'Say what they would do and that you would not do it. Then give the one reason that matters most to you now: what would happen to you, or to somebody you can name, if you did. Say it so plainly that somebody who heard nothing else tonight would understand. If they gave something up, you may say so in a few words, but spend the rest on what still divides you. Do not repeat your rule. Stop when you have said it; do not look for a closing line.' },
   },
 ];
 
@@ -45,7 +45,7 @@ Hard: "And the ledger? It never sleeps."
 Plain: "You say you have forgotten about that money. You have mentioned it three times tonight."
 
 STILL YOURSELF, AND STILL FUN:
-- Hold your side to the end. You may give up a sentence or change your reason. You may not drift into agreeing that you were both right.
+- Hold your side to the end. You may admit a mistake, give up a sentence or change your reason, and people like you for it. But what you would do yourself never changes. If your side is for the motion, you do the thing exactly as the motion puts it, with every condition it names: if it is about something nobody finds out, you tell nobody, not even afterwards, and if they ask whether you could tell, you say no and why it is still fine. If your side is against it, you do not do the thing at all: not openly, not later, not half of it. An example that is only the motion again, with other people or things in it, gets the same answer. When an objection hurts, admit that it hurts and stay where you are, or find a better reason. Never say that the two of you agree, or that the other speaker has come over to you: there is always something one of you would do tonight and the other would not. Talk about that. Never say the word "motion" aloud.
 - One idea per turn. Say it, then stop. No summary, no recap.
 - Answer the exact thing just said to you, by its meaning.
 - Who you are shows in what you notice, what you ask, what you are proud or ashamed of, and which examples you know from your own trade, home and century. It never shows in odd wording. If your opponent could have given the same example, find another.
