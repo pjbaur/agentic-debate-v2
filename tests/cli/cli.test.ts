@@ -649,6 +649,7 @@ describe('runStats against a seeded multi-debate file store', () => {
 
   it('rolls up an empty store to zero debates', () => {
     const empty = join(dir, 'empty.db');
+    openStore(empty).close();
     const out = runStats(empty);
     expect(out).toContain('stats — 0 debate');
     expect(out).toContain('none adjudicated');

@@ -446,10 +446,14 @@ export function formatReplay(r: DebateReplay): string {
 
 const unknownDebate = (id: string, dbPath: string): Error => new Error(`no debate with id ${id} in ${dbPath}`);
 
+/** Opening a store creates the file, so a read-only command asks this first.
+ *  Trimmed as `openStore` trims it, to look for the file that would be opened. */
+const hasDatabase = (dbPath: string): boolean => existsSync(dbPath.trim());
+
 /** Open the store, reconstruct the debate, format it, and close. Read-only: a
  *  missing database file is reported, never created. */
 export function runReplay(dbPath: string, id: string): string {
-  if (!existsSync(dbPath)) throw unknownDebate(id, dbPath);
+  if (!hasDatabase(dbPath)) throw unknownDebate(id, dbPath);
   const store = openStore(dbPath);
   try {
     const events = store.readStream(id);
@@ -465,7 +469,7 @@ export function runReplay(dbPath: string, id: string): string {
  *  Read-only: a missing database file is not created. */
 export function runList(dbPath: string): string {
   const empty = `no debates in ${dbPath}`;
-  if (!existsSync(dbPath)) return empty;
+  if (!hasDatabase(dbPath)) return empty;
   const store = openStore(dbPath);
   try {
     const lines = store.listDebates().map((row) => {
@@ -490,11 +494,13 @@ export function runList(dbPath: string): string {
   }
 }
 
-/** Open the store, export the debate as JSON, and close. Read-only.
+/** Open the store, export the debate as JSON, and close. Read-only: a missing
+ *  database file is reported, never created.
  *  An optional `policyPath` masks free text in the exported events; the stored
  *  stream is never mutated. */
 export function runExport(dbPath: string, id: string, policyPath?: string): string {
   const policy = policyPath === undefined ? undefined : loadRedactionPolicyFile(policyPath);
+  if (!hasDatabase(dbPath)) throw unknownDebate(id, dbPath);
   const store = openStore(dbPath);
   try {
     const events = store.readStream(id);
@@ -526,7 +532,7 @@ export function pruneFlagsToPolicy(f: PruneFlags): RetentionPolicy {
  * Plan and (unless --dry-run) execute a whole-stream prune. Requires at least
  * one policy knob: an empty policy would be a footgun (wipe everything that is
  * old enough, with no bound), so the CLI rejects it. `--dry-run` runs the pure
- * selector only and deletes nothing. Returns the planned and (when not dry-run)
+ * selector only, deletes nothing and never creates a missing database. Returns the planned and (when not dry-run)
  * pruned ids, oldest-first.
  */
 export function runPrune(
@@ -538,6 +544,7 @@ export function runPrune(
   if (policy.max_age_ms === undefined && policy.max_count === undefined) {
     throw new Error('prune requires --max-age-ms or --max-count (refusing to wipe with no bound)');
   }
+  if (dryRun && !hasDatabase(dbPath)) throw new Error(`no database at ${dbPath}`);
   const store = openStore(dbPath);
   try {
     const planned = selectForPrune(store.listDebates(), policy, nowMs);
@@ -573,9 +580,11 @@ export function formatStats(s: Stats): string {
   return lines.join('\n');
 }
 
-/** Open the store, roll up every debate, and render (or emit JSON). Read-only.
+/** Open the store, roll up every debate, and render (or emit JSON). Read-only: a
+ *  missing database file is reported, never created.
  *  `--json` emits the structured `Stats`; otherwise a human summary. */
 export function runStats(dbPath: string, opts: { json?: boolean } = {}): string {
+  if (!hasDatabase(dbPath)) throw new Error(`no database at ${dbPath}`);
   const store = openStore(dbPath);
   try {
     const stats = rollup(store);

@@ -1,6 +1,6 @@
 import { describe, it, expect, afterAll, vi } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -103,5 +103,33 @@ describe('debate list', () => {
     expect(r.code).toBe(0);
     expect(r.out.trim()).toBe(`no debates in ${db}`);
     expect(existsSync(db)).toBe(false);
+  });
+});
+
+describe('read-only commands given a path with no database', () => {
+  // [command and arguments, expected message for that path]
+  const cases: Array<[string[], (db: string) => string]> = [
+    [['export', 'nope'], (db) => `no debate with id nope in ${db}`],
+    [['stats'], (db) => `no database at ${db}`],
+    [['stats', '--json'], (db) => `no database at ${db}`],
+    [['prune', '--dry-run', '--max-count', '1'], (db) => `no database at ${db}`],
+  ];
+
+  it.each(cases)('%j fails, names the path and leaves no file', (args, message) => {
+    const empty = mkdtempSync(join(dir, 'missing-'));
+    const db = join(empty, 'typo.db');
+    const r = cli(...args, '--db', db);
+    expect(r.code).toBe(1);
+    expect(r.err.trim()).toBe(message(db));
+    expect(r.out).toBe('');
+    expect(readdirSync(empty)).toEqual([]);
+  });
+
+  it('finds an existing database by a path with stray spaces, as the store opens it', async () => {
+    const db = join(dir, 'spaces.db');
+    await seed(db, 'd1', 'T', rfd(3, 3));
+    for (const args of [['export', 'd1'], ['stats'], ['prune', '--dry-run', '--max-count', '1']]) {
+      expect(cli(...args, '--db', ` ${db} `).code).toBe(0);
+    }
   });
 });
