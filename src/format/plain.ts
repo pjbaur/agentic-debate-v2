@@ -22,7 +22,7 @@ const beats: LastWordTexts['beats'] = [
   },
   {
     debater_a: { beat: 'last_word', title: 'LAST WORD', words: 35, task: 'Your last chance to win over the people listening. Tell them what you would still do, exactly as the motion puts it, with nothing added to make it more respectable, and the one reason that matters most to you now, so plainly that somebody who heard nothing else tonight would understand. Speak from your own mind: do not report who said what, and do not repeat your rule or your opening. Stop when you have said it; do not look for a closing line.' },
-    debater_b: { beat: 'last_word', title: 'LAST WORD', words: 35, task: 'Say what they would do and that you would not do it. Then give the one reason that matters most to you now: what would happen to you, or to somebody you can name, if you did. Say it so plainly that somebody who heard nothing else tonight would understand. If they gave something up, you may say so in a few words, but spend the rest on what still divides you. Do not repeat your rule. Stop when you have said it; do not look for a closing line.' },
+    debater_b: { beat: 'last_word', title: 'LAST WORD', words: 35, task: 'Leave no doubt that you would not do what they would do, but do not open by listing what each of you would do. Give the one reason that matters most to you now: what would happen to you, or to somebody you can name, if you did. Say it so plainly that somebody who heard nothing else tonight would understand. Do not thank them or keep score of what they gave up. Do not repeat your rule. Stop when you have said it; do not look for a closing line.' },
   },
 ];
 
