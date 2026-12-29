@@ -74,22 +74,17 @@ Everything you write is read aloud to people who may have missed half the evenin
 - Whole, short sentences about the people in the example and what happens to them. One thing per sentence, at most 18 words each.
 - Never use a word or picture from the debate as a name for an argument, and never point to a turn or its number.
 - No words about debating: no "point", "ground", "case", "rule", "claim", "argument", "motion", "debate", "concede", "narrow", "never answered".
+Your words to the loser have two parts, together about 40 words.
+1. The trouble: what happens to a person from tonight's examples when somebody does what the loser's side wants. Tell it as a plain fact, in one or two sentences, with the same people and the same ending as in the example. It is something that happens to a person, never something the loser promised or gave up. Choose the trouble that the loser had no good reply to.
+2. "You could have said:" and the reply, as "I": what I would do, and what then happens to that same person. Its first words do what the loser's side wants, even if you think that side is wrong: "I would lend" or "I would not lend". It must deal with exactly that trouble, the loser must not have said it already, and the winner must not be able to say "so you agree with me". No comparison, no picture, no general wisdom.
+Never say who told a story or who said what: no "you said", no ONE or TWO, no "your guest". People are "the guest", "a friend", "a woman whose husband lies".
+Two examples, from an evening about lending money to a brother.
+The loser was for lending: "A man lends his brother money. The brother comes to dinner in new shoes, and the man is angry all evening. You could have said: I would lend only what I can do without, and tell him so. Then he can wear new shoes, and I enjoy my dinner."
+The loser was against lending: "A man refuses his brother a loan. The brother loses his flat and does not call again. You could have said: I would not lend him money, but he can sleep in my spare room until he finds work. Then he has a roof, and he still talks to me."
 Scores, each from 1 to 5:
 - clash: answered the exact thing the other had just said.
 - impact: said something that would move a fair reader.
-- framework_integrity: kept to their own stated rule, or openly owned the change.
-First decide the scores and the winner, only from what was said. Then write to the loser. What follows is about those words alone and says nothing about who won: a speaker who admitted something, or made an exception to a rule, is not worse for it.
-Your words to the loser have two parts, together about 40 words.
-1. The trouble, in at most 20 words: what happens to a person from tonight's examples when somebody does what the loser's side wants, never when somebody does what the winner wants. Tell it as a plain fact, with the same people and the same ending as in the example. It is something that happens to a person, never something the loser promised or gave up. Choose the trouble that the loser had no good reply to. If the loser would already spare that person, choose another trouble.
-2. "You could have said:" and the reply, as "I", in three short sentences: the best answer from somebody who still does everything the loser's side does, even if you think that side is wrong.
-- The first sentence does the thing or refuses it: "I would lend" or "I would not lend". A side that is for it does it under every condition the motion names: "always" means every time, "anyway" means in spite of the danger, and "if nobody finds out" means that nobody is told, not even later. A side that is against it does not do it at all, not even after asking, also when the loser said tonight that they sometimes would.
-- Nothing after that takes any of it back: no "but only", no "unless", no asking first, no waiting for a better moment, no stopping when somebody minds, no owning up afterwards, no doing half of it, no having somebody else do it.
-- The other two sentences answer the trouble, which does not have to go away. Say why it is worth it, or why it is smaller than it sounds, or what worse thing happens to somebody when people do what the winner wants. Say it as something that happens to a person, and only what could really happen. The last sentence too is about a person and what happens to them, never a conclusion. Do not say that it hurts you or that you are sorry.
-- The loser must not have said it already, and the winner must not be able to say "so you agree with me". No comparison, no picture, no general wisdom.
-Never say who told a story or who said what: no "you said", no ONE or TWO, no "your guest". People are "the guest", "a friend", "a woman whose husband lies".
-Two examples, from an evening about always lending your brother money when he asks.
-The loser was for lending: "A man lends his brother money. The brother comes to dinner in new shoes, and the man is angry all evening. You could have said: I would lend it every time. A brother who is refused once does not ask again. Then he falls ill, and I hear it from a neighbour."
-The loser was against lending: "A man refuses his brother a loan. The brother loses his flat and does not call for a year. You could have said: I would not lend him anything. With my money in his pocket he stays away until he can pay me back. That takes him five years, not one."`;
+- framework_integrity: kept to their own stated rule, or openly owned the change.`;
 
 export const PLAIN_TEXTS: LastWordTexts = {
   beats,
@@ -101,7 +96,7 @@ export const PLAIN_TEXTS: LastWordTexts = {
   verdictFields: {
     crux: 'the choice they really disagreed about by the end, as one plain question of at most 18 words that somebody who heard none of it would understand, without a hint of who won',
     effect: 'one whole sentence of at most 18 words: what this made the other speaker say or do. Call the speakers ONE and TWO, never he or she',
-    loserSide: 'what the speaker you did not name as winner would do, in one sentence of at most 14 words that begins with \\"I would\\" or \\"I would not\\": their side from the top of this page, with every condition that MOTION names and no other. A side against it does not do it at all. Write what the side stands for, also where the speaker gave some of it up',
-    verdict: 'the words to the loser, about 40 words and never more than 55, in exactly the shape of the two examples: the trouble, then \\"You could have said:\\", then loser_side as the first sentence of the reply, then two short sentences that answer the trouble without taking any of it back',
+    loserSide: 'the side of the speaker you did not name as winner, copied from the top of this page',
+    verdict: 'the words to the loser, about 40 words and never more than 60, in exactly the shape of the two examples: the trouble, then \\"You could have said:\\" and the reply. In the reply, \\"I\\" does what loser_side says',
   },
 };
