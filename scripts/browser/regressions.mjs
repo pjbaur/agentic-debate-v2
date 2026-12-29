@@ -60,6 +60,23 @@ export const regressions = [
        if(a.end>innerHeight+1||a.wide>${w}||(${h}>=800&&a.page>${h})) bad.push([t.id.slice(0,8),t.stance,a]); if(!seen[t.stance]){ seen[t.stance]=1; await new Promise(r=>setTimeout(r,1300)); const b=m(); if(b.page!==a.page||b.claim!==a.claim) bad.push(['moved',t.id,a,b]); } }
      return {bad,tall}})()`);
    ok(`every answer fits ${w}x${h} (tallest ${r.tall})`,!r.bad.length,JSON.stringify(r.bad)); } }),
+ // the smallest phones: a long answer may scroll, but it says so until its end is in sight; a line that moves on by itself is never under the controls or the quote; words stay whole
+ ...[[375,667],[320,568]].map(([w,h])=>async({page})=>{ await page.send('Emulation.setDeviceMetricsOverride',{width:w,height:h,deviceScaleFactor:1,mobile:true}); await page.goto(U,600);
+  const r=await page.eval(`(async()=>{ const nap=ms=>new Promise(r=>setTimeout(r,ms)), wait=async f=>{const t=Date.now(); while(!f()){ if(Date.now()-t>5000) throw new Error('no screen'); await nap(5); }}, $=s=>document.querySelector(s), box=e=>e.getBoundingClientRect(), out={scroll:0,quiet:[],stuck:[],lines:0,covered:[],clash:[],split:[]};
+    const open=async(at,sel)=>{ app.replaceChildren(); S.at={pos:0,...at}; cold=true; show(); await wait(()=>$(sel)); };
+    const cue=bar=>getComputedStyle(bar,'::before').content.includes('\u2193');
+    const scrolls=async(id,text,bar)=>{ const hidden=box(text).bottom-box(bar).top>4; if(hidden) out.scroll++; if(cue(bar)!==hidden) out.quiet.push(id); scrollTo(0,1e6); await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))); if(cue(bar)||box(text).bottom-box(bar).top>4||box(bar).bottom>innerHeight+1) out.stuck.push(id); };
+    const words=()=>{ const tw=document.createTreeWalker(app,NodeFilter.SHOW_TEXT); for(let n;(n=tw.nextNode());){ if(!n.parentElement.offsetWidth||n.parentElement.closest('.skip')) continue; for(const m of n.data.matchAll(/[\\p{L}\\p{N}’']+/gu)){ const r=document.createRange(); r.setStart(n,m.index); r.setEnd(n,m.index+m[0].length); const t=[...r.getClientRects()].filter(x=>x.width>1); if(t.length>1&&t.at(-1).top-t[0].top>5) out.split.push(m[0]); } } };
+    S.log={}; for(const i of lib) for(const t of i.timelines.filter(t=>t.challenge)){ const at={base:i.id,id:t.id}, L=log(i.id); L.side='a'; L.five[t.id]=''; L.bet[t.id]='stand';
+      S.whole=false; await open({...at,step:'reckon'},'.reckon .pair'); words(); await scrolls('answer '+t.id,$('.answer'),$('.pair'));
+      S.whole=true; await open({...at,step:'held'},'#room'); await scrolls('whole '+t.id,$('#now'),$('.foot')); S.whole=false;
+      for(const step of ['held','rest']){ await open({...at,step},'#room'); for(let k=0;k<70&&$('#now');k++){ const now=$('#now'), said=$('.exhibit .said'), name=$('.stage h1'); if(now.innerText.trim()){ out.lines++; words(); if(box(now).bottom>box($('.foot')).top+1) out.covered.push(now.innerText.slice(0,40));
+        const q=[...document.querySelectorAll('.exhibit > div')].at(-1); if(getComputedStyle($('.exhibit')).display!=='none'&&(box(q).top<box(name).top?box(said).bottom>box(name).top:box(now).bottom>box(q).top||box(said).bottom>box($('.foot')).top+1)) out.clash.push(said.innerText.slice(0,40)); }
+        [...document.querySelectorAll('.moves button')].find(b=>b.innerText==='Next').click(); if(S.at.step!==step) break; } quit(); } await nap(0); }
+    return out; })()`);
+  const few=a=>a.length+' '+JSON.stringify([...new Set(a)].slice(0,3));
+  ok(`an answer that goes on says so ${w}x${h} (${r.scroll} scroll)`,r.scroll>0&&!r.quiet.length,few(r.quiet)); ok(`its end comes clear of the buttons ${w}x${h}`,!r.stuck.length,few(r.stuck));
+  ok(`no spoken line is covered ${w}x${h} (${r.lines})`,r.lines>0&&!r.covered.length,few(r.covered)); ok(`no line runs into the quote ${w}x${h}`,!r.clash.length,few(r.clash)); ok(`no word is split ${w}x${h}`,!r.split.length,few(r.split)); }),
  // found by a tester told to break the page (loop 4)
  async({page,sleep})=>{ await page.view('mobile'); const slow=process.env.APP_URL, one=`localStorage.clear()`; await page.goto(slow,700); await page.eval(one);
   const it=await page.eval(`fetch('/api/library').then(r=>r.json()).then(j=>{const i=j.items[0],q=j.items[1];return {base:i.id,id:i.timelines.find(t=>t.challenge).id,text:i.timelines.find(t=>t.challenge).challenge.text,who:i.timelines.find(t=>t.challenge).challenge.who,b2:q.id,id2:q.timelines[0].id}})`);
