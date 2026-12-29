@@ -220,8 +220,9 @@ only; a resolved item is deleted, not annotated).
   constants in `src/format/lastWord.ts`, builders/parsers are pure in
   `src/roles/lastWord.ts`, viewer output goes through `src/format/projection.ts` only.
   A challenge is a FORK (`src/protocol/fork.ts`): the parent is never written, and
-  stats + persona memory ignore forks. Debaters and judge see the challenge and its
-  answer, never the stance marker, the floor, a sealed line or the epilogue. Every
+  stats + persona memory ignore forks and imported recordings (the optional
+  `debate_started.imported`, set by `importStream`): both ask `countsAsDebate`.
+  Debaters and judge see the challenge and its answer, never the stance marker, the floor, a sealed line or the epilogue. Every
   engine append carries a `StreamCursor`, so a second driver of one debate stops with
   `StreamMovedError`. A `SCHEMA_DDL` change now needs the old fingerprint added to
   `LEGACY_SCHEMA_VERSIONS` (`src/store/migrate.ts`) when only CHECK lists grew.

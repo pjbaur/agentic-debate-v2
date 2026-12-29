@@ -153,6 +153,14 @@ export function formatOf(events: readonly StoredEvent[]): FormatSnapshot | null 
 
 export const isFork = (events: readonly StoredEvent[]): boolean => events.some((e) => e.event_type === 'debate_forked');
 
+/** Copied in from a recording, so it was not run here. */
+const isImported = (events: readonly StoredEvent[]): boolean =>
+  events.some((e) => e.event_type === 'debate_started' && (e.payload as DebateStartedPayload).imported === true);
+
+/** Whether a stream is a debate of this operator's own, for whoever adds debates up. A
+ *  fork is its parent again, and an imported debate is somebody else's. */
+export const countsAsDebate = (events: readonly StoredEvent[]): boolean => !isFork(events) && !isImported(events);
+
 /**
  * Refuse a config this format cannot run under, before any call is made. The
  * shape of the snapshot itself is checked by the event schema, just as early.

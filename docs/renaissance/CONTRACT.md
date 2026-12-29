@@ -35,7 +35,7 @@ accepted turns into a new stream, appends `debate_forked` and `challenge_raised`
 
 ## Visibility
 Debaters and the judge both see the challenge and its answer (it was said in the room). `floor_prepared` reaches nobody but the viewer. The stance marker is never shown to a model.
-The epilogue never reaches a debater. Persona memory and stats ignore forks.
+The epilogue never reaches a debater. Persona memory and stats ignore forks, and debates imported from a recording (`debate_started.imported?`).
 
 ## Migration
 `src/store/migrate.ts`: known legacy fingerprint -> rebuild `events` and `debates` with the new CHECKs inside one transaction, preserve every byte, verify counts and foreign keys, stamp last.
