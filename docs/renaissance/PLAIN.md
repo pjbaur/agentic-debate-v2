@@ -37,19 +37,28 @@ Listeners hear each sentence once and know only what was said before it. A sente
 A **speech** is plain when at most one of its sentences is hard, and not the one its point hangs on.
 The **judge** is plain when none is. Sharp, rude, funny and surprising are all allowed.
 
-## Trial, 29 December 2026
+## Trials, 29 December 2026
 
 Three dilemmas (novel, phone, slice), each without a question and with one, glm-5.4, against the shipped recordings of the same dilemmas with the same questions.
-The new speeches were the second round of the new prompt; the rulings on them the third. glm-5.4 also did the marking: three readings of each debate, which was never
-called old or new. A sentence counts when two of the three readings call it hard. The two openings of a dilemma are counted in both of its debates.
+glm-5.4 also did the marking: three readings of each debate, which was never called old or new. A sentence counts when two of the three call it hard. The two openings of a
+dilemma are counted in both of its debates. "Final" is one recording with exactly the texts of this branch, not the best of several.
 
-| | Old | New |
-|---|---|---|
-| Hard sentences in the speeches | 53 of 258 | 20 of 228 |
-| Speeches that are plain | 36 of 51 | 47 of 51 |
-| Hard sentences per reading | 51, 58, 63 | 22, 32, 19 |
-| Judge's texts that are plain | 8 of 18 | 14 of 16 (one reading) |
-| Words spoken, all six debates | 2,620 | 2,724 |
+| | Old | First trial | Final |
+|---|---|---|---|
+| Hard sentences in the speeches | 53 of 258 | 20 of 228 | 21 of 256 |
+| Hard sentences per reading | 51, 58, 63 | 22, 32, 19 | 28, 20, 25 |
+| Speeches that are plain | 36 of 51 | 47 of 51 | 47 of 51 |
+| Judge's texts that are plain | 8 of 18 | 14 of 16 (one reading) | 17 of 17 |
+| Words spoken, all six debates | 2,620 | 2,724 | 2,767 |
 
-This is one model marking its own writing, and single readings differ by half, so read the direction and not the decimals. It says nothing about whether the
-debates are still fun. It is not user research.
+Between the first trial and the final one, three faults were fixed, found by reading and not by counting:
+
+- **Endings.** Debates ended in "then we agree". Now each speaker keeps doing what their side does, and neither may declare agreement. Final: 6 of 6 end apart. The slice
+  needed "telling nobody" in Darwin's instruction as well, because the motion is about a secret.
+- **Nietzsche.** The card now asks for what people do on a Tuesday, and gives Nietzsche failures of their own to admit.
+- **The judge.** The advice was thin, and a first repair credited stories to the wrong speaker in 4 of 12 rulings. A ruling now tells the trouble and then the reply that would have
+  helped, and names nobody as the source of anything.
+
+Still weak: the judge's reply sometimes gives in to the winner (both slice rulings of the final trial tell Darwin to eat openly). Speakers invent small facts about their lives.
+
+This is one model marking its own writing, and single readings differ by half, so read the direction and not the decimals. The other judgements are the reading of one AI. None of it is user research.
