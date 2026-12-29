@@ -476,8 +476,16 @@ schema before it can be persisted.
       ],
       "properties": {
         "id": {
-          "const": "last_word_v1",
-          "type": "string"
+          "anyOf": [
+            {
+              "const": "last_word_v1",
+              "type": "string"
+            },
+            {
+              "const": "last_word_v2",
+              "type": "string"
+            }
+          ]
         },
         "sides": {
           "additionalProperties": false,

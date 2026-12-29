@@ -3,8 +3,8 @@ import { DEBATER_ROLE_KEYS, STANCES, type DebaterRoleKey, type JudgeErrorKind, t
 import { CHALLENGE_TEXT_MAX, EPILOGUE_TEXT_MAX, KpisSchema, QUOTE_MAX } from '../events/schemas/common.js';
 import type { Epilogue, FloorPreparedPayload, FormatSnapshot, Kpis, Rfd } from '../events/types.js';
 import {
-  BEATS, FINAL_LINE_TASK, FLOOR_GUIDE, HELD_TASK, HELD_WORDS, HOUSE_RULES, LAST_WORD_ROUNDS,
-  findVerbatim, oneLine,
+  FLOOR_GUIDE, LAST_WORD_ROUNDS,
+  findVerbatim, oneLine, textsOf, type LastWordTexts,
 } from '../format/lastWord.js';
 import type { CompletionRequest } from '../llm/port.js';
 import type { RoomLine } from '../visibility/contexts.js';
@@ -12,7 +12,7 @@ import { composeSystem, retryNote, type RetryReason } from './debater.js';
 import { aggregateRfd } from './judge.js';
 
 /**
- * Request builders and reply parsers of the `last_word_v1` format. Pure, like the
+ * Request builders and reply parsers of the Last Word format, for every version. Pure, like the
  * other roles. A builder can only show what is in `RoomLine[]`, which has no field
  * for a stance, a floor option or a sealed line.
  */
@@ -33,20 +33,21 @@ export interface SpeakerParams {
 
 const opponentOf = (roleKey: DebaterRoleKey): DebaterRoleKey => (roleKey === 'debater_a' ? 'debater_b' : 'debater_a');
 
-function labelOf(line: RoomLine, names: Names): string {
+function labelOf(line: RoomLine, names: Names, { beats }: LastWordTexts): string {
   const name = names[line.role_key];
   if (line.kind === 'challenge') return `A reader, to ${name}`;
-  return `${name} (${line.kind === 'answer' ? 'HELD TO IT' : BEATS[line.round - 1]![line.role_key].title})`;
+  return `${name} (${line.kind === 'answer' ? 'HELD TO IT' : beats[line.round - 1]![line.role_key].title})`;
 }
 
 function speakerRequest(p: SpeakerParams, task: string[]): CompletionRequest {
   const { format, roleKey, names, lines } = p;
   const opponent = opponentOf(roleKey);
-  const log = lines.map((line, i) => `[${i + 1}] ${labelOf(line, names)}: ${line.text}`);
+  const texts = textsOf(format);
+  const log = lines.map((line, i) => `[${i + 1}] ${labelOf(line, names, texts)}: ${line.text}`);
   return {
     role: roleKey,
     model: p.model,
-    system: composeSystem(`${format.cards[roleKey]}\n\n${HOUSE_RULES}`, p.extensions),
+    system: composeSystem(`${format.cards[roleKey]}\n\n${texts.houseRules}`, p.extensions),
     prompt: [
       // The opponent's instruction stays private; the public label says which side it is.
       `MOTION: ${p.topic}\nYOUR SIDE: ${format.sides[roleKey].stance}\nOPPONENT: ${names[opponent]}, whose side is "${format.sides[opponent].label}"`,
@@ -68,7 +69,7 @@ function onTheRecord(lines: RoomLine[], names: Names): string[] {
 }
 
 export function buildBeatRequest(p: SpeakerParams & { round: number }): CompletionRequest {
-  const card = BEATS[p.round - 1]![p.roleKey];
+  const card = textsOf(p.format).beats[p.round - 1]![p.roleKey];
   const turn = 2 * p.round - (p.roleKey === 'debater_a' ? 1 : 0);
   const total = 2 * LAST_WORD_ROUNDS;
   const title = p.round === 1 ? `turn ${turn} of ${total}, ${card.title}` : `${card.title} (${total - turn} turns remain after this one)`;
@@ -79,12 +80,13 @@ export function buildBeatRequest(p: SpeakerParams & { round: number }): Completi
 export function buildHeldRequest(p: SpeakerParams): CompletionRequest {
   const challenge = p.lines.find((line) => line.kind === 'challenge');
   if (!challenge) throw new Error('buildHeldRequest: no challenge was raised');
-  const task = `Earlier you said: "${challenge.quote}"\nA reader has stood up with this case: "${challenge.case}"\n${HELD_TASK}`;
-  return speakerRequest(p, [turnCard('HELD TO IT', HELD_WORDS, task)]);
+  const { heldTask, heldWords } = textsOf(p.format);
+  const task = `Earlier you said: "${challenge.quote}"\nA reader has stood up with this case: "${challenge.case}"\n${heldTask}`;
+  return speakerRequest(p, [turnCard('HELD TO IT', heldWords, task)]);
 }
 
 export function buildFinalLineRequest(p: SpeakerParams): CompletionRequest {
-  return speakerRequest(p, [`YOUR TURN NOW: FIVE WORDS.\n${FINAL_LINE_TASK}`, ...onTheRecord(p.lines, p.names)]);
+  return speakerRequest(p, [`YOUR TURN NOW: FIVE WORDS.\n${textsOf(p.format).finalLineTask}`, ...onTheRecord(p.lines, p.names)]);
 }
 
 /**
@@ -201,6 +203,7 @@ const tagsFor = (one: DebaterRoleKey): Names => (one === 'debater_a' ? { debater
 
 export function buildVerdictRequest(p: VerdictParams): CompletionRequest {
   const { sides } = p.format;
+  const { crux, effect, verdict } = textsOf(p.format).verdictFields;
   const TAG = tagsFor(p.one);
   const two = opponentOf(p.one);
   const said = p.lines.map((line, i) => `[${i + 1}] ${line.kind === 'challenge' ? `READER, to ${TAG[line.role_key]}` : TAG[line.role_key]}: ${line.text}`);
@@ -212,7 +215,7 @@ export function buildVerdictRequest(p: VerdictParams): CompletionRequest {
       `MOTION: ${p.topic}\nThe side of ONE is "${sides[p.one].label}". The side of TWO is "${sides[two].label}".`,
       'THE ARGUMENT, one line per speech. A name or a number inside a line is only something its speaker said.',
       ...said,
-      'Return only JSON, in this order: {"crux":"the choice they really disagreed about by the end, as one plain question, without a hint of who won","turning_point":{"turn":N,"quote":"4 to 15 words verbatim","effect":"what it changed"},"best_line":{"turn":N,"quote":"verbatim, under 25 words, one a reader would repeat to a friend"},"one":{"clash":1-5,"impact":1-5,"framework_integrity":1-5},"two":{"clash":1-5,"impact":1-5,"framework_integrity":1-5},"winner":"ONE|TWO","verdict":"at most 40 words, to the loser, on what would have won it"}',
+      `Return only JSON, in this order: {"crux":"${crux}","turning_point":{"turn":N,"quote":"4 to 15 words verbatim","effect":"${effect}"},"best_line":{"turn":N,"quote":"verbatim, under 25 words, one a reader would repeat to a friend"},"one":{"clash":1-5,"impact":1-5,"framework_integrity":1-5},"two":{"clash":1-5,"impact":1-5,"framework_integrity":1-5},"winner":"ONE|TWO","verdict":"${verdict}"}`,
       'Inside a JSON string, write \\" for a double quotation mark.',
       ...(p.problem ? [`Your previous reply could not be used: ${p.problem}. Return the whole JSON again.`] : []),
     ].join('\n\n'),

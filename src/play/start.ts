@@ -2,7 +2,7 @@ import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { validateConfig } from '../config/validate.js';
 import type { ConfigSnapshot } from '../events/types.js';
-import { LAST_WORD_JUDGE_PROMPT, LAST_WORD_ROUNDS } from '../format/lastWord.js';
+import { LAST_WORD_ROUNDS, textsOf } from '../format/lastWord.js';
 import { loadCard, loadPersona } from '../personas/loader.js';
 import type { RunDebateParams } from '../protocol/engine.js';
 
@@ -41,16 +41,19 @@ export const lastWordConfig = (model?: string): ConfigSnapshot =>
     ...(model ? { model: { debater_a: model, debater_b: model, judge: model, moderator: model } } : {}),
   });
 
-/** Everything `runDebate` needs for a `last_word_v1` debate, apart from where it runs. */
+/** The version new debates run under. */
+const FORMAT_ID = 'last_word_v2';
+
+/** Everything `runDebate` needs for a Last Word debate, apart from where it runs. */
 export function lastWordRun(motion: string, a: Side, b: Side, model?: string): Omit<RunDebateParams, 'store' | 'port' | 'debateId'> {
   return {
     topic: motion,
     genre: 'philosophy',
     config: lastWordConfig(model),
     personas: { debater_a: loadPersona(a.slug), debater_b: loadPersona(b.slug) },
-    judgePrompt: LAST_WORD_JUDGE_PROMPT,
+    judgePrompt: textsOf({ id: FORMAT_ID }).judgePrompt,
     format: {
-      id: 'last_word_v1',
+      id: FORMAT_ID,
       sides: { debater_a: { label: a.label, stance: a.stance }, debater_b: { label: b.label, stance: b.stance } },
       cards: { debater_a: loadCard(a.slug), debater_b: loadCard(b.slug) },
     },

@@ -2,12 +2,14 @@ import { ConfigValidationError } from '../config/validate.js';
 import type { DebaterRoleKey } from '../events/enums.js';
 import type { ConfigSnapshot, DebateStartedPayload, FormatSnapshot } from '../events/types.js';
 import type { StoredEvent } from '../store/sqlite.js';
+import { PLAIN_TEXTS } from './plain.js';
 
 /**
- * The `last_word_v1` format: its shape and its words. Constants and pure helpers
- * only. The texts belong to the version: a stored debate names the version, not
- * the text, so a changed text needs a new format id once debates exist that ran
- * under this one.
+ * The Last Word format: its shape, which every version shares, and the words of
+ * `last_word_v1`; those of `last_word_v2` are in `plain.ts`. Constants and pure
+ * helpers only. The texts belong to the version: a stored debate names the
+ * version, not the text, so a changed text needs a new format id once debates
+ * exist that ran under this one. Read them through {@link textsOf}.
  *
  * Rounds: openings / question, answer and return / press, hit back / last words.
  */
@@ -26,7 +28,7 @@ interface BeatCard {
   task: string;
 }
 
-/** The rule each opening must commit to, so that the floor has something to hold. */
+/** v1. The rule each opening must commit to, so that the floor has something to hold. */
 const OPENING_GUIDE = `Somewhere in your opening, say one rule you live by, in words a child could repeat. Start it with "always", "never" or "if". Make it about how people should behave, not about tonight's example. Leave out "usually", "unless" and every other escape. Keep it under fifteen words. You will be held to it.`;
 
 /** One card per round and speaker, in speaking order. */
@@ -145,6 +147,38 @@ Scores, each from 1 to 5:
 - framework_integrity: kept to their own stated rule, or openly owned the change.`,
 };
 
+/** Everything a version says to a model, except the floor guide, which they share. */
+export interface LastWordTexts {
+  /** One card per round and speaker, in speaking order. */
+  beats: readonly Readonly<Record<DebaterRoleKey, BeatCard>>[];
+  houseRules: string;
+  heldWords: number;
+  heldTask: string;
+  finalLineTask: string;
+  judgePrompt: { path: string; body: string };
+  /** What the judge is asked to write, inside a JSON string. */
+  verdictFields: { crux: string; effect: string; verdict: string };
+}
+
+const TEXTS: Readonly<Record<FormatSnapshot['id'], LastWordTexts>> = {
+  last_word_v1: {
+    beats: BEATS,
+    houseRules: HOUSE_RULES,
+    heldWords: HELD_WORDS,
+    heldTask: HELD_TASK,
+    finalLineTask: FINAL_LINE_TASK,
+    judgePrompt: LAST_WORD_JUDGE_PROMPT,
+    verdictFields: {
+      crux: 'the choice they really disagreed about by the end, as one plain question, without a hint of who won',
+      effect: 'what it changed',
+      verdict: 'at most 40 words, to the loser, on what would have won it',
+    },
+  },
+  last_word_v2: PLAIN_TEXTS,
+};
+
+export const textsOf = (format: Pick<FormatSnapshot, 'id'>): LastWordTexts => TEXTS[format.id];
+
 /** The format a stream was started with, or null for a classic debate. */
 export function formatOf(events: readonly StoredEvent[]): FormatSnapshot | null {
   const started = events.find((e) => e.event_type === 'debate_started');
@@ -159,10 +193,10 @@ export const isFork = (events: readonly StoredEvent[]): boolean => events.some((
  */
 export function assertFormatConfig(config: ConfigSnapshot): void {
   const issues: string[] = [];
-  if (config.max_rounds !== LAST_WORD_ROUNDS) issues.push(`last_word_v1 needs max_rounds ${LAST_WORD_ROUNDS}`);
-  if (config.judge_count !== 1) issues.push('last_word_v1 needs judge_count 1');
+  if (config.max_rounds !== LAST_WORD_ROUNDS) issues.push(`Last Word needs max_rounds ${LAST_WORD_ROUNDS}`);
+  if (config.judge_count !== 1) issues.push('Last Word needs judge_count 1');
   if (config.moderator_enabled || config.question_round_enabled) {
-    issues.push('last_word_v1 needs moderator_enabled and question_round_enabled off');
+    issues.push('Last Word needs moderator_enabled and question_round_enabled off');
   }
   if (issues.length > 0) throw new ConfigValidationError(issues);
 }

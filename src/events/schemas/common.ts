@@ -164,7 +164,8 @@ const SideSchema = Type.Object(
  *  its version. `cards` are the short persona bodies, snapshotted like `genre_hints`. */
 export const FormatSnapshotSchema = Type.Object(
   {
-    id: Type.Literal('last_word_v1'),
+    /** The version of the texts. v2 is v1 in plainer words; v1 stays, for the debates that ran under it. */
+    id: Type.Union([Type.Literal('last_word_v1'), Type.Literal('last_word_v2')]),
     sides: Type.Object({ debater_a: SideSchema, debater_b: SideSchema }, { additionalProperties: false }),
     cards: Type.Object(
       { debater_a: Type.String({ minLength: 1 }), debater_b: Type.String({ minLength: 1 }) },

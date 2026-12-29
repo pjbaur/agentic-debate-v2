@@ -58,7 +58,7 @@ describe('last_word_v1 in the engine', () => {
   it('refuses a config the format cannot run under, before anything is stored or called', async () => {
     for (const raw of [{ max_rounds: 3 }, { max_rounds: 4, judge_count: 2 }, { max_rounds: 4, moderator_enabled: true }, { max_rounds: 4, question_round_enabled: true }]) {
       const port = new StepLlm();
-      await expect(runDebate(params(store, port, { config: validateConfig(raw) }))).rejects.toThrow(/last_word_v1 needs/);
+      await expect(runDebate(params(store, port, { config: validateConfig(raw) }))).rejects.toThrow(/Last Word needs/);
       expect(port.calls).toEqual([]);
     }
     const bad = { ...FORMAT, sides: { ...FORMAT.sides, debater_a: { label: '', stance: 's' } } };

@@ -9,6 +9,10 @@ import { importStream, loadRecordings, parseRecording } from '@/play/recordings.
 import { FormatSnapshotSchema } from '@/events/schemas/common.js';
 import { Value } from '@sinclair/typebox/value';
 import { lastWordRun, personaSlugs, stanceFor } from '@/play/start.js';
+import { textsOf } from '@/format/lastWord.js';
+import { projectPublic } from '@/format/projection.js';
+import { runDebate } from '@/protocol/engine.js';
+import { StepLlm } from '../format/_helpers.js';
 import { eventCount, recording } from './_helpers.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'recordings-'));
@@ -88,5 +92,22 @@ describe('a new last_word_v1 debate', () => {
     expect(format!.sides.debater_a.stance).toMatch(/one plain rule/);
     expect(new Set(Object.values(config.model))).toEqual(new Set(['openai/gpt-x']));
     expect(personaSlugs()).toEqual(['curie', 'darwin', 'nietzsche', 'socrates']);
+  });
+
+  it('runs under the plain texts, from the openings to the judge', async () => {
+    const store = openStore(':memory:');
+    const port = new StepLlm();
+    const side = (slug: string) => ({ slug, label: slug, stance: `FOR ${slug}` });
+    const run = lastWordRun('Tell them?', side('socrates'), side('nietzsche'));
+    expect(run.format!.id).toBe('last_word_v2');
+    await runDebate({ ...run, store, port, debateId: 'new' });
+    const texts = textsOf(run.format!);
+    const sent = (role: string) => port.calls.filter((c) => c.role === role);
+    expect(sent('debater_a').every((c) => c.system.includes(texts.houseRules))).toBe(true);
+    expect(sent('debater_b')[0]!.prompt).toContain(texts.beats[0]!.debater_b.task);
+    expect(sent('debater_b').at(-1)!.prompt).toContain(texts.finalLineTask);
+    expect(sent('judge').every((c) => c.system === texts.judgePrompt.body && c.prompt.includes(texts.verdictFields.verdict))).toBe(true);
+    expect(projectPublic(store.readStream('new')).verdict?.winner).toBe('a');
+    store.close();
   });
 });

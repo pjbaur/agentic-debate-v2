@@ -4,7 +4,7 @@ import { collectStream, type CompletionRequest, type CompletionResult, type LlmP
 import { NOOP_FEED, type FeedPort } from '../obs/feed.js';
 import { isolateFeed, isolateObs } from '../obs/isolate.js';
 import { NOOP_OBS, type ObsPort } from '../obs/port.js';
-import { assertFormatConfig, BEATS, countWords, FINAL_LINE_ATTEMPTS, FINAL_LINE_WORDS, FLOOR_AFTER_ROUND, FLOOR_ATTEMPTS, HELD_WORDS, isFork, oneLine, wordCap } from '../format/lastWord.js';
+import { assertFormatConfig, countWords, FINAL_LINE_ATTEMPTS, FINAL_LINE_WORDS, FLOOR_AFTER_ROUND, FLOOR_ATTEMPTS, isFork, oneLine, textsOf, wordCap } from '../format/lastWord.js';
 import { FINAL_LINE_MAX } from '../events/schemas/common.js';
 import { StreamMovedError, type SqliteStore, type StoredEvent } from '../store/sqlite.js';
 import { buildDebaterContext, buildJudgeContext, roomLines } from '../visibility/contexts.js';
@@ -484,7 +484,8 @@ async function runTurn(
   // (resolved once at CLI start). Absent (flag off) → null, byte-identical.
   const rolePersonaMemory = params.personaMemory?.[roleKey] ?? null;
   // Only a format has a word cap; the classic protocol knows characters alone.
-  const maxWords = params.format ? wordCap(held ? HELD_WORDS : BEATS[round - 1]![roleKey].words) : Infinity;
+  const texts = params.format ? textsOf(params.format) : null;
+  const maxWords = texts ? wordCap(held ? texts.heldWords : texts.beats[round - 1]![roleKey].words) : Infinity;
   let state = startState;
   // A turn that was stopped half-way goes on with the attempts it has left.
   const earlier = trailingRejections(store.readStream(debateId));

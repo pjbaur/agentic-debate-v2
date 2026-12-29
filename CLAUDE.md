@@ -212,12 +212,13 @@ only; a resolved item is deleted, not annotated).
   judge sees nothing new). It is the ONE wave-2 config-field add (so it satisfies the
   anti-theater config meta-test), and config + payload only: no new event/enum/
   `SCHEMA_DDL`/`user_version` change.
-- The `last_word_v1` format (SPEC §22) is an opt-in shape, not a config field: it
+- The Last Word format (`last_word_v1`, and `last_word_v2` in plainer words; SPEC §22) is an opt-in shape, not a config field: it
   rides the OPTIONAL `debate_started.format` key, omitted for a classic debate, whose
   prompts and payloads must stay byte-identical (`tests/format/classic-golden.json`,
   recorded at 15d2a62, just before the format existed; never regenerate it; compared
   with 9b2a771 the default model and the retry feedback changed on purpose). Texts are versioned
-  constants in `src/format/lastWord.ts`, builders/parsers are pure in
+  constants read through `textsOf` (v1 in `src/format/lastWord.ts`, v2 in `src/format/plain.ts`;
+  never edit v1, `tests/format/v1-prompts.test.ts` pins it), builders/parsers are pure in
   `src/roles/lastWord.ts`, viewer output goes through `src/format/projection.ts` only.
   A challenge is a FORK (`src/protocol/fork.ts`): the parent is never written, and
   stats + persona memory ignore forks. Debaters and judge see the challenge and its
