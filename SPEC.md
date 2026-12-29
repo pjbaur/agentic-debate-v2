@@ -90,7 +90,7 @@ valid RFD is `final_result_recorded`, an unparseable/invalid one is
 `judge_evaluation_failed` (typed `error_kind`: `parse_error` | `validation_error` | `timeout`); a timed-out moderator call leaves no event. Either way the debate then emits
 `debate_completed`. An uncaught error from any LLM call records a terminal
 `debate_failed` (the error in `reason`) and rethrows, so a debate is never left
-`running`. The one exception is a caller's `signal` (`runDebate` / `resumeDebate`, a runtime argument): it aborts the call in flight, records nothing, and returns `stopped: true` with the debate still `running`, to be resumed. A turn it stopped in, or a crash did, goes on with the attempts it has left; only reopening a terminal debate refills them.
+`running`. The one exception is a caller's `signal` (`runDebate` / `resumeDebate` / `rejudgeDebate`, a runtime argument; `rejudge` sets it on SIGINT / SIGTERM): it aborts the call in flight, records nothing, and returns `stopped: true` with the debate still `running`, to be resumed. A turn it stopped in, or a crash did, goes on with the attempts it has left; only reopening a terminal debate refills them.
 
 A stopped debate — `running` (crashed), `failed`, or `aborted` — can be resumed:
 the engine reopens a terminal one with `debate_resumed` (`failed|aborted →

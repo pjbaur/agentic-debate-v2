@@ -239,6 +239,8 @@ export interface RejudgeDebateParams {
   obs?: ObsPort;
   /** Live client feed sink for the re-judge run. Optional — off by default. */
   feed?: FeedPort;
+  /** As in `RunDebateParams`. A re-judge it stops is finished by `resumeDebate`. */
+  signal?: AbortSignal;
 }
 
 export class RejudgeError extends Error {
@@ -263,7 +265,7 @@ export class RejudgeError extends Error {
  * exactly as `resumeDebate` does, and seeds usage from the stream so the re-run's
  * terminal summary covers the whole debate.
  */
-export async function rejudgeDebate({ store, port, debateId, obs: injectedObs, feed: injectedFeed }: RejudgeDebateParams): Promise<DebateOutcome> {
+export async function rejudgeDebate({ store, port, debateId, obs: injectedObs, feed: injectedFeed, signal }: RejudgeDebateParams): Promise<DebateOutcome> {
   const obs = isolateObs(injectedObs ?? NOOP_OBS);
   const feed = isolateFeed(injectedFeed ?? NOOP_FEED);
   const events = store.readStream(debateId);
@@ -291,6 +293,8 @@ export async function rejudgeDebate({ store, port, debateId, obs: injectedObs, f
   if (current === 'running' || current === 'pending') {
     throw new RejudgeError(`debate ${debateId} is still ${current}; resume it before re-judging`);
   }
+  // Before the debate is reopened: that would be recorded.
+  if (signal?.aborted) return { debate_id: debateId, state: current, stopped: true };
 
   const params: Run = {
     store, port, debateId, cursor: { start: store.startOf(debateId)!, last: events.at(-1)!.sequence_number },
@@ -307,6 +311,7 @@ export async function rejudgeDebate({ store, port, debateId, obs: injectedObs, f
     // as Phase B's fields — the reopened params stay complete and query-free).
     personaMemory: sp.persona_memory ?? null,
     format: sp.format,
+    signal,
   };
 
   // Reopen the terminated debate for a fresh judge attempt (current → running).
