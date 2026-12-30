@@ -1315,6 +1315,10 @@ schema before it can be persisted.
     "advice_model": {
       "minLength": 1,
       "type": "string"
+    },
+    "advice_error": {
+      "minLength": 1,
+      "type": "string"
     }
   }
 }

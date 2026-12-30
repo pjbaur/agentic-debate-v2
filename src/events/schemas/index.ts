@@ -270,6 +270,8 @@ export const FinalResultRecordedSchema = Type.Object(
     rfd: RfdSchema, epilogue: Type.Optional(EpilogueSchema), usage: Type.Optional(UsageSchema), calls: CallsField, attempt: AttemptField,
     /** Who wrote the words to the loser, when it is not the model `debate_started.config` has for them. */
     advice_model: ModelField,
+    /** Why the model of `config.model.advice` did not write them, as its provider put it. */
+    advice_error: Type.Optional(Type.String({ minLength: 1 })),
   },
   closed,
 );

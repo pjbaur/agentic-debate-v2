@@ -34,6 +34,31 @@ type ModelResolver = Models['getModel'];
 // whole debate. Five retries wait about 15 s in all, inside the turn deadline.
 const CALL_OPTIONS = { maxRetries: 5 };
 
+/** What support needs to look into a failed call, and pi-ai leaves out of its error. */
+interface CallTrace {
+  requestId?: string;
+  /** The category of a refusal, or 'none given'. */
+  refusal?: string;
+}
+
+/** Fills `trace` while a call to Anthropic runs, and asks for no summary of the thinking, which nobody here reads. */
+const anthropicHooks = (trace: CallTrace) => ({
+  onPayload: (payload: unknown): unknown => {
+    const { thinking } = payload as { thinking?: { type: string } };
+    return thinking && thinking.type !== 'disabled' ? { ...(payload as object), thinking: { ...thinking, display: 'omitted' } } : undefined;
+  },
+  onResponse: ({ headers }: { headers: Record<string, string> }): void => { trace.requestId = headers['request-id']; },
+  onProviderStreamEvent: (event: unknown): void => {
+    const { delta } = event as { delta?: { stop_reason?: string; stop_details?: { category?: string | null } | null } };
+    if (delta?.stop_reason === 'refusal') trace.refusal = delta.stop_details?.category ?? 'none given';
+  },
+});
+
+const traceText = ({ requestId, refusal }: CallTrace): string => {
+  const parts = [...(refusal ? [`refusal category: ${refusal}`] : []), ...(requestId ? [`request: ${requestId}`] : [])];
+  return parts.length > 0 ? ` (${parts.join(', ')})` : '';
+};
+
 export interface PiLlmDeps {
   completeFn?: CompleteFn;
   streamFn?: StreamFn;
@@ -104,8 +129,9 @@ export class PiLlm implements LlmPort {
 
   async complete(req: CompletionRequest, signal?: AbortSignal): Promise<CompletionResult> {
     const { model, context } = this.resolve(req);
-    const message = await this.completeFn(model, context, await this.options(req, signal));
-    return this.mapResult(message);
+    const trace: CallTrace = {};
+    const message = await this.completeFn(model, context, await this.options(req, trace, signal));
+    return this.mapResult(message, trace);
   }
 
   /**
@@ -118,21 +144,22 @@ export class PiLlm implements LlmPort {
    */
   async *stream(req: CompletionRequest, signal?: AbortSignal): AsyncIterable<CompletionChunk> {
     const { model, context } = this.resolve(req);
-    const events = this.streamFn(model, context, await this.options(req, signal));
+    const trace: CallTrace = {};
+    const events = this.streamFn(model, context, await this.options(req, trace, signal));
     for await (const event of events) {
       if (event.type === 'text_delta') {
         yield { type: 'delta', text: event.delta };
       } else if (event.type === 'done') {
-        yield { type: 'done', result: this.mapResult(event.message) };
+        yield { type: 'done', result: this.mapResult(event.message, trace) };
       } else if (event.type === 'error') {
-        throw new Error(streamErrorMessage(event));
+        throw new Error(streamErrorMessage(event) + traceText(trace));
       }
     }
   }
 
-  private async options(req: CompletionRequest, signal?: AbortSignal) {
-    const signIn = parseModelId(req.model).provider === 'anthropic' ? await this.signIn() : null;
-    return { ...CALL_OPTIONS, signal, ...(req.reasoning ? { reasoning: req.reasoning } : {}), ...signIn };
+  private async options(req: CompletionRequest, trace: CallTrace, signal?: AbortSignal) {
+    const anthropic = parseModelId(req.model).provider === 'anthropic' ? { ...anthropicHooks(trace), ...(await this.signIn()) } : {};
+    return { ...CALL_OPTIONS, signal, ...(req.reasoning ? { reasoning: req.reasoning } : {}), ...anthropic };
   }
 
   /** Resolve the model + build the single-turn pi-ai Context for a request. */
@@ -156,11 +183,11 @@ export class PiLlm implements LlmPort {
    * computed cost (Phase 2) are surfaced verbatim. Throws on an `error` or
    * `aborted` stop reason; a `length` stop sets `truncated`.
    */
-  private mapResult(message: AssistantMessage): CompletionResult {
+  private mapResult(message: AssistantMessage, trace: CallTrace): CompletionResult {
     // The batch path returns a failed call as a message, not a throw; surface it
     // so partial or empty text is never taken for the model's reply.
     if (message.stopReason === 'error' || message.stopReason === 'aborted') {
-      throw new Error(`pi-ai completion error: ${message.errorMessage || message.stopReason}`);
+      throw new Error(`pi-ai completion error: ${message.errorMessage || message.stopReason}${traceText(trace)}`);
     }
     const text = message.content
       .filter((block): block is TextContent => block.type === 'text')

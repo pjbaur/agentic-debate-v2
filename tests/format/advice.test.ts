@@ -103,9 +103,10 @@ describe('the words to the loser of last_word_v2', () => {
       const port = new StepLlm(replies);
       const result = await own(port);
       expect(result).toMatchObject({ epilogue: { to_the_loser: NOTE }, advice_model: 'zai/judge' });
+      if (typeof Object.values(replies)[0] === 'function') expect(result).toMatchObject({ advice_error: 'Your credit balance is too low' });
+      else expect(result).not.toHaveProperty('advice_error');
       expect(writers(port).slice(lost)).toEqual(Array(5).fill('zai/judge'));
       expect(store.readState('root')).toBe('completed');
-      expect(JSON.stringify(store.readStream('root'))).not.toContain('credit balance');
     });
 
     it('are not started again when the debate is stopped meanwhile', async () => {

@@ -60,7 +60,8 @@ describe('debate record', () => {
     const port = new StepLlm({ draft: (req) => { if (req.model.startsWith('anthropic/')) throw new Error('no credit'); return JSON.stringify(DRAFT); } });
     expect(await record(port)).toBe(true);
     expect(lines).toHaveLength(5);
-    expect(lines.every((l) => l.endsWith('calls, words to the loser by zai/glm-5.4'))).toBe(true);
+    expect(lines.every((l) => l.endsWith('calls, words to the loser by zai/glm-5.4, because: no credit'))).toBe(true);
+    expect(readFileSync(join(outDir, '01-novel.json'), 'utf-8')).not.toContain('no credit');
   });
 
   it('asks for nothing twice', async () => {

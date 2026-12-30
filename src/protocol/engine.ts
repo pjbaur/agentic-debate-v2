@@ -1200,7 +1200,7 @@ async function runVerdict(
   const failed = readings.find((r) => !r.ok);
   const reply = usable.length === 0 && failed ? failed : { ok: true as const, verdict: mergeVerdicts(usable) };
   const advice = textsOf(common.format).advice;
-  let adviceModel: { advice_model?: string } = {};
+  const adviceFields: { advice_model?: string; advice_error?: string } = {};
   if (reply.ok && advice && reply.verdict.epilogue.named_winner !== null) {
     const winner = reply.verdict.epilogue.named_winner;
     const loser = winner === 'debater_a' ? 'debater_b' : 'debater_a';
@@ -1217,6 +1217,7 @@ async function runVerdict(
       // the last few words of it: the judge's model writes them then.
       text = await write(model, new AbortController()).catch((error: unknown) => {
         if (params.signal?.aborted) throw error;
+        adviceFields.advice_error = (error instanceof Error && error.message) || String(error);
         return null;
       });
       if (text === null) model = judge;
@@ -1224,7 +1225,7 @@ async function runVerdict(
     text ??= await write(judge, broken);
     reply.verdict.epilogue.to_the_loser = text;
     const planned = params.startedWith ?? config.model;
-    if (text !== null && model !== (planned.advice ?? planned.judge)) adviceModel = { advice_model: model };
+    if (text !== null && model !== (planned.advice ?? planned.judge)) adviceFields.advice_model = model;
   }
 
   const attempt = currentAttempt(events);
@@ -1236,7 +1237,7 @@ async function runVerdict(
     const { rfd, epilogue } = reply.verdict;
     return persist(params, state, {
       debate_id: debateId, event_type: 'final_result_recorded', actor_type: 'judge', actor_id: 'judge',
-      payload: { rfd, epilogue, ...lastFields, ...adviceModel },
+      payload: { rfd, epilogue, ...lastFields, ...adviceFields },
     });
   }
   return persist(params, state, {
