@@ -546,6 +546,20 @@ export function textOption(argv: readonly string[], name: string): string | unde
   return value;
 }
 
+/**
+ * The parser guesses at types: `007` arrives as 7, and `""` as 0, which `prune` reads
+ * as "delete everything". Every option given a number gets back what was typed.
+ */
+export function restoreTyped(options: Record<string, unknown>, argv: readonly string[]): void {
+  const numeric = (v: unknown): boolean => typeof v === 'number' || (Array.isArray(v) && v.some(numeric));
+  for (const [key, value] of Object.entries(options)) {
+    if (key === '--' || !numeric(value)) continue;
+    const kebab = key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
+    const typed = textOption(argv, `--${kebab}`) ?? textOption(argv, `--${key}`);
+    if (typed !== undefined) options[key] = typed;
+  }
+}
+
 /** A sentence before anything is created or paid for, when a model or its key is missing. */
 async function requireModels(config: ConfigSnapshot, roles: readonly RoleKey[]): Promise<void> {
   for (const model of new Set(roles.map((role) => config.model[role]))) {
@@ -846,14 +860,7 @@ function buildCli() {
     .option('--feed', 'Emit the live client feed (SSE) of engine transitions + accepted-turn deltas to stderr')
     .option('--feed-file <path>', 'Write the live client feed (SSE) to a file instead of stderr')
     .action(async (opts: Record<string, unknown>) => {
-      let topic: string | undefined;
-      try {
-        topic = textOption(cli.rawArgs, '--topic');
-      } catch (error) {
-        console.error(error instanceof Error ? error.message : String(error));
-        process.exitCode = 1;
-        return;
-      }
+      const topic = opts.topic === undefined || opts.topic === null ? undefined : String(opts.topic);
       if (topic === undefined && opts.config === undefined) {
         console.error('error: --topic is required (or pass a --config preset with a topic)');
         process.exitCode = 1;
@@ -864,7 +871,7 @@ function buildCli() {
         const outcome = await runDebateCommand({
           topic,
           config: opts.config as string | undefined,
-          db: textOption(cli.rawArgs, '--db'),
+          db: opts.db as string | undefined,
           genre: opts.genre as string | undefined,
           personaA: opts.personaA as string | undefined,
           personaB: opts.personaB as string | undefined,
@@ -891,7 +898,7 @@ function buildCli() {
           feedFile: opts.feedFile as string | undefined,
         });
         console.log(`debate ${outcome.debate_id} — ${outcome.state}`);
-        console.log(`replay it: npm run debate -- replay ${outcome.debate_id} --db ${textOption(cli.rawArgs, '--db') ?? DEFAULT_DB}`);
+        console.log(`replay it: npm run debate -- replay ${outcome.debate_id} --db ${opts.db as string}`);
       } catch (error) {
         console.error(error instanceof Error ? error.message : String(error));
         process.exitCode = 1;
@@ -911,7 +918,7 @@ function buildCli() {
         console.error('WARNING: `resume` calls a real LLM and spends money.');
         const outcome = await resumeDebateCommand({
           id,
-          db: textOption(cli.rawArgs, '--db'),
+          db: opts.db as string | undefined,
           trace: opts.trace as boolean | undefined,
           traceFile: opts.traceFile as string | undefined,
           redactFile: opts.redactFile as string | undefined,
@@ -919,7 +926,7 @@ function buildCli() {
           feedFile: opts.feedFile as string | undefined,
         });
         console.log(`debate ${outcome.debate_id} — ${outcome.state}`);
-        console.log(`replay it: npm run debate -- replay ${outcome.debate_id} --db ${textOption(cli.rawArgs, '--db') ?? DEFAULT_DB}`);
+        console.log(`replay it: npm run debate -- replay ${outcome.debate_id} --db ${opts.db as string}`);
       } catch (error) {
         console.error(error instanceof Error ? error.message : String(error));
         process.exitCode = 1;
@@ -939,7 +946,7 @@ function buildCli() {
         console.error('WARNING: `rejudge` calls a real LLM and spends money.');
         const outcome = await rejudgeDebateCommand({
           id,
-          db: textOption(cli.rawArgs, '--db'),
+          db: opts.db as string | undefined,
           trace: opts.trace as boolean | undefined,
           traceFile: opts.traceFile as string | undefined,
           redactFile: opts.redactFile as string | undefined,
@@ -948,11 +955,11 @@ function buildCli() {
         });
         console.log(`debate ${outcome.debate_id} — ${outcome.state} (judge attempt ${outcome.attempt})`);
         if (outcome.stopped) {
-          console.log(`stopped by ${outcome.interrupted!}; finish it: npm run debate -- resume ${outcome.debate_id} --db ${textOption(cli.rawArgs, '--db') ?? DEFAULT_DB}`);
+          console.log(`stopped by ${outcome.interrupted!}; finish it: npm run debate -- resume ${outcome.debate_id} --db ${opts.db as string}`);
           // Exit at once, as `play` does: an abandoned call must not keep the process alive.
           process.exit(outcome.interrupted === 'SIGINT' ? 130 : 143);
         }
-        console.log(`replay it: npm run debate -- replay ${outcome.debate_id} --db ${textOption(cli.rawArgs, '--db') ?? DEFAULT_DB}`);
+        console.log(`replay it: npm run debate -- replay ${outcome.debate_id} --db ${opts.db as string}`);
       } catch (error) {
         console.error(error instanceof Error ? error.message : String(error));
         process.exitCode = 1;
@@ -997,7 +1004,7 @@ function buildCli() {
         const outcome = await runLiveCommand({
           topic: t,
           config: opts.config as string | undefined,
-          db: textOption(cli.rawArgs, '--db'),
+          db: opts.db as string | undefined,
           genre: opts.genre as string | undefined,
           personaA: opts.personaA as string | undefined,
           personaB: opts.personaB as string | undefined,
@@ -1024,7 +1031,7 @@ function buildCli() {
         });
         console.log(`debate ${outcome.debate_id} — ${outcome.state}`);
         if (outcome.debate_id) {
-          console.log(`replay it: npm run debate -- replay ${outcome.debate_id} --db ${textOption(cli.rawArgs, '--db') ?? DEFAULT_DB}`);
+          console.log(`replay it: npm run debate -- replay ${outcome.debate_id} --db ${opts.db as string}`);
         }
       } catch (error) {
         console.error(error instanceof Error ? error.message : String(error));
@@ -1043,7 +1050,7 @@ function buildCli() {
       try {
         const live = opts.live === true;
         const server = await startPlay(
-          { port: Number(opts.port), db: textOption(cli.rawArgs, '--db') ?? DEFAULT_DB, live, model: opts.model as string | undefined },
+          { port: Number(opts.port), db: opts.db as string, live, model: opts.model as string | undefined },
           { createPort: () => new PiLlm(), modelProblem },
         );
         console.log(`Last Word: ${server.url} (live writing is ${live ? 'on and spends money' : 'off'}; Ctrl-C stops)`);
@@ -1069,7 +1076,7 @@ function buildCli() {
         const model = opts.model as string | undefined;
         const problem = await modelProblem(model);
         if (problem) throw new Error(problem);
-        const store = openStore(textOption(cli.rawArgs, '--db') ?? './recordings.db', { exclusive: true });
+        const store = openStore(String(opts.db), { exclusive: true });
         console.error('WARNING: `record` calls a real LLM and spends money.');
         try {
           const complete = await recordDilemmas({
@@ -1091,7 +1098,7 @@ function buildCli() {
     .option('--db <path>', 'SQLite file to read from', { default: DEFAULT_DB })
     .action((id: string, opts: Record<string, unknown>) => {
       try {
-        console.log(runReplay(textOption(cli.rawArgs, '--db') ?? DEFAULT_DB, id));
+        console.log(runReplay(opts.db as string, id));
       } catch (error) {
         console.error(error instanceof Error ? error.message : String(error));
         process.exitCode = 1;
@@ -1103,7 +1110,7 @@ function buildCli() {
     .option('--db <path>', 'SQLite file to read from', { default: DEFAULT_DB })
     .action((opts: Record<string, unknown>) => {
       try {
-        console.log(runList(textOption(cli.rawArgs, '--db') ?? DEFAULT_DB));
+        console.log(runList(opts.db as string));
       } catch (error) {
         console.error(error instanceof Error ? error.message : String(error));
         process.exitCode = 1;
@@ -1116,7 +1123,7 @@ function buildCli() {
     .option('--redact-file <path>', 'Mask sensitive content in the exported events via a RedactionPolicy JSON file')
     .action((id: string, opts: Record<string, unknown>) => {
       try {
-        console.log(runExport(textOption(cli.rawArgs, '--db') ?? DEFAULT_DB, id, opts.redactFile as string | undefined));
+        console.log(runExport(opts.db as string, id, opts.redactFile as string | undefined));
       } catch (error) {
         console.error(error instanceof Error ? error.message : String(error));
         process.exitCode = 1;
@@ -1135,9 +1142,10 @@ function buildCli() {
           maxAgeMs: opts.maxAgeMs as string | undefined,
           maxCount: opts.maxCount as string | undefined,
         });
-        const dryRun = opts.dryRun === true;
+        // `--dry-run=true` arrives as a string: anything but "false" means look, do not delete.
+        const dryRun = opts.dryRun !== undefined && opts.dryRun !== false && opts.dryRun !== 'false';
         const { planned, pruned } = runPrune(
-          textOption(cli.rawArgs, '--db') ?? DEFAULT_DB,
+          opts.db as string,
           policy,
           Date.now(),
           dryRun,
@@ -1158,7 +1166,7 @@ function buildCli() {
     .option('--json', 'Emit the structured rollup as JSON instead of a human summary')
     .action((opts: Record<string, unknown>) => {
       try {
-        console.log(runStats(textOption(cli.rawArgs, '--db') ?? DEFAULT_DB, { json: opts.json === true }));
+        console.log(runStats(opts.db as string, { json: opts.json === true }));
       } catch (error) {
         console.error(error instanceof Error ? error.message : String(error));
         process.exitCode = 1;
@@ -1181,7 +1189,9 @@ function buildCli() {
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const cli = buildCli();
   try {
-    cli.parse();
+    cli.parse(process.argv, { run: false });
+    if (cli.matchedCommand) restoreTyped(cli.options, cli.rawArgs);
+    await cli.runMatchedCommand();
     if (!cli.matchedCommand && cli.args.length === 0 && !cli.options.help) cli.outputHelp();
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));

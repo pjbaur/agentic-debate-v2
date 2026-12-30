@@ -2,6 +2,12 @@ import { afterAll, describe, expect, it, vi } from 'vitest';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { CannedLlm } from '@/llm/canned.js';
+import { CONFIG_DEFAULTS } from '@/config/defaults.js';
+import { runDebate } from '@/protocol/engine.js';
+import type { PersonaSnapshot } from '@/events/types.js';
 import Database from 'better-sqlite3';
 import { pruneFlagsToPolicy, resumeDebateCommand, rejudgeDebateCommand, runDebateCommand, runList, textOption } from '@/cli.js';
 import { openStore } from '@/store/sqlite.js';
@@ -14,6 +20,7 @@ vi.mock('@/llm/pi.js', () => ({
 
 const dir = mkdtempSync(join(tmpdir(), 'debate-inputs-'));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
+const P = (name: string): PersonaSnapshot => ({ slug: name.toLowerCase(), version: 'v', name, genre: 'philosophy', context: 'c', principles: ['p'], prompt: `You are ${name}.` });
 
 describe('prune bounds', () => {
   it.each(['', ' ', '-1', 'abc', '7d', '1.5', '1e999'])('refuses %j, which would otherwise delete everything or nothing', (value) => {
@@ -64,4 +71,35 @@ describe('a database of something else', () => {
     expect(() => openStore(db)).toThrow(/not a debate database/);
     expect(readFileSync(db).equals(before)).toBe(true);
   });
+});
+
+describe('the command line as typed', () => {
+  const root = fileURLToPath(new URL('../../', import.meta.url));
+  const cli = (...args: string[]) => spawnSync(process.execPath, ['--import', 'tsx', 'src/cli.ts', ...args], { cwd: root, encoding: 'utf-8' });
+  async function seeded(name: string): Promise<string> {
+    const db = join(dir, name);
+    const store = openStore(db);
+    await runDebate({
+      store, debateId: 'd1', topic: 'T', genre: 'philosophy', config: CONFIG_DEFAULTS,
+      port: new CannedLlm({ debater_a: Array(10).fill({ text: 'A' }), debater_b: Array(10).fill({ text: 'B' }), judge: [{ text: 'x' }] }),
+      personas: { debater_a: P('Socrates'), debater_b: P('Nietzsche') }, judgePrompt: { path: 'p', body: 'judge' },
+    });
+    store.close();
+    return db;
+  }
+  const count = (db: string) => runList(db).split('\n').filter((l) => l.startsWith('d1')).length;
+
+  it.each([['--max-count', ''], ['--maxCount', ''], ['--max-age-ms', ' ']])('prune %s %j deletes nothing', async (flag, value) => {
+    const db = await seeded(`blank${flag}.db`);
+    const r = cli('prune', '--db', db, flag, value);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('needs a value');
+    expect(count(db)).toBe(1);
+  }, 60_000);
+
+  it('--dry-run=true deletes nothing', async () => {
+    const db = await seeded('dry.db');
+    expect(cli('prune', '--db', db, '--max-count', '0', '--dry-run=true').stdout).toContain('would prune 1');
+    expect(count(db)).toBe(1);
+  }, 60_000);
 });

@@ -70,10 +70,13 @@ function forExport(e: StoredEvent): StoredEvent {
   return e;
 }
 
-/** How many debates a recording file holds; 0 when there is none to keep. */
-function streamsIn(file: string): number {
+/** How many of this same debate a recording file holds; 0 when it holds another
+ *  one (its motion or model has changed since) or there is none. */
+function keptStreams(file: string, params: ReturnType<typeof lastWordRun>): number {
   try {
-    return (JSON.parse(readFileSync(file, 'utf-8')) as { streams: unknown[] }).streams.length;
+    const { streams } = JSON.parse(readFileSync(file, 'utf-8')) as { streams: StoredEvent[][] };
+    const p = streams[0]![0]!.payload as DebateStartedPayload;
+    return p.topic === params.topic && isDeepStrictEqual([p.format, p.config.model], [params.format, params.config.model]) ? streams.length : 0;
   } catch {
     return 0;
   }
@@ -147,7 +150,12 @@ async function recordOne({ store, port, model, log, outDir }: RecordOptions, dil
   // The debate without a question comes first and carries the rest.
   const done: StoredEvent[][] = [...timelines.keys()].filter((id) => isFinished(view(id))).map((id) => store.readStream(id));
   // A run on a new database can finish less than the file holds: that was paid for too.
-  if (done[0]?.[0]!.debate_id === root && done.length >= streamsIn(file)) {
+  const kept = keptStreams(file, params);
+  if (done.length < kept) {
+    log(`${dilemma.id}: ${file} already holds ${kept} finished debates and this run has ${done.length}: left as it is.`);
+    return false;
+  }
+  if (done[0]?.[0]!.debate_id === root) {
     mkdirSync(outDir, { recursive: true });
     // Written beside it and moved into place, so a half-written file is never read and a link is replaced, not followed.
     const next = `${file}.${randomUUID()}.tmp`;

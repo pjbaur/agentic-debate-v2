@@ -138,11 +138,10 @@ export function applySchema(db: Database.Database): void {
     }).immediate();
   }
 
-  db.pragma('journal_mode = WAL');
-
   const now = version();
   if (now !== SCHEMA_VERSION) {
     throw new SchemaDriftError(SCHEMA_VERSION, now);
   }
+  db.pragma('journal_mode = WAL'); // only now known to be ours to change
   db.exec(SCHEMA_DDL);
 }

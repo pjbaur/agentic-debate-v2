@@ -269,7 +269,7 @@ table { border-collapse: collapse; font-variant-numeric: tabular-nums; } th, td 
 @media (max-width: 380px) { #room .bar:has(.jump) { font-size: .9375rem; gap: .5rem; } table { font-size: .8125rem; } th, td { padding-right: .5rem; } #room.solo:not(.close) .bar .motion { display: none; } }
 @media (max-width: 370px) { .foot .moves { gap: 0 .7rem; justify-content: space-between; } .foot .moves button { font-size: .8125rem; min-width: 0; padding-inline: 0; } }
 /* The smallest phone: the question stays in sight and the line being spoken still clears the controls */
-@media (max-width: 370px) and (max-height: 620px) { .held .stage, .rally .stage { min-height: 0; } #room.held:not(.whole) #now { --fs: 1.4rem; } #room.held:not(.whole) #now.long, #room.rally:not(.whole) #now.long { --fs: 1.25rem; } #room.held:not(.whole) #now.vast { --fs: 1.1rem; } .rally .exhibit .said { --fs: 1.0625rem; } }
+@media (max-width: 370px) and (max-height: 620px) { html { scroll-padding-bottom: 9.5rem; } .held .stage, .rally .stage { min-height: 0; } #room.held:not(.whole) #now { --fs: 1.4rem; } #room.held:not(.whole) #now.long, #room.rally:not(.whole) #now.long { --fs: 1.25rem; } #room.held:not(.whole) #now.vast { --fs: 1.1rem; } .rally .exhibit .said { --fs: 1.0625rem; } }
 /* An answer may be longer than the screen. Until its end is in sight an arrow stands on the bar at the foot, in the margin, where it covers no words */
 .unread::before { content: '\2193'; content: '\2193' / ''; position: absolute; right: 0; bottom: 100%; width: var(--gut); min-width: 1.25rem; background: var(--ink); color: #fff; font: 700 1.125rem/1 var(--house); text-align: center; padding: .5rem 0 .35rem; pointer-events: none; }
 /* A phone on its side: one line has the floor, everything around it steps back */
@@ -441,6 +441,7 @@ async function show() {
     let item = lib.find(i => i.id === at.base);
     if (!item && live) item = (await library(true)).find(i => i.id === at.base);
     if (!item || !SCREENS[at.step]) { S.at = null; save(); if (now()) front(); return; }
+    if (at) enter(); // also when opened at a saved place: Back goes to the front page, not out of the app
     const d = await debate(at.id).catch(e => { if (e.status === 404 && at.id !== at.base) return null; throw e; }); if (!now()) return;
     if (!d) return go({ id: at.base, step: 'floor', pos: 0 }); // that run is gone, the question is not
     if (at.id !== at.base && (d.parentId !== at.base || at.step === 'floor' || at.step === 'bet')) return go({ id: at.base, step: at.step === 'bet' && d.parentId === at.base ? 'bet' : 'floor', pos: 0 }); // a run of another debate, or a move that belongs to the debate it left
@@ -513,7 +514,7 @@ function tallyOf(i) { // one square for each way it can go, filled when you have
 }
 function dilemma(i, tag = 'h3') {
   const d = halted.get(i.id), side = log(i.id).side;
-  if (d) return h('section', { class: 'dil' }, h('header', {}, h(tag, { class: 'mid' }, i.motion), h('p', { class: 'broke' }, h('b', {}, 'This one broke off.'), ` What was said is kept. ${ahead(d)}`)),
+  if (d) return h('section', { class: 'dil', id: `d-${i.id}` }, h('header', {}, h(tag, { class: 'mid' }, i.motion), h('p', { class: 'broke' }, h('b', {}, 'This one broke off.'), ` What was said is kept. ${ahead(d)}`)),
     h('button', { class: 'full you', onclick: () => { enter(); pickUp(place(i.id), d); } }, h('b', {}, 'Pick it up'), h('span', {}, `You are with ${short(i.cast[side])}. ${whereWas(i)}`)), d.id !== i.id && halves(i.motion, i.cast, w => start(i.id, w)));
   return h('section', { class: 'dil', id: `d-${i.id}` }, h('header', {}, h(tag, { class: 'mid' }, i.motion),
     log(i.id).at ? h('button', { class: 'link', onclick: () => resume(i.id) }, 'Continue where you left off') : tallyOf(i)), halves(i.motion, i.cast, w => start(i.id, w)));
@@ -881,7 +882,6 @@ function verdict(d, at, L, item) {
 const SCREENS = { open: room, held: room, rest: room, floor, bet, reckon, sway: five /* a place saved by an older page */, five, reveal, ballot, verdict };
 document.addEventListener('keydown', e => { if (!keys || e.metaKey || e.ctrlKey || e.altKey || e.target.matches('input, textarea, select')) return; if (keys(e) !== false) e.preventDefault(); });
 document.addEventListener('visibilitychange', () => document.hidden ? hush() : wake?.());
-if (S.at) enter(); // opened at a saved place: Back goes to the front page, not out of the app
 show();
 </script>
 </body>
