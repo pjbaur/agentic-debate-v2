@@ -11,7 +11,10 @@ export interface CompletionRequest {
   model: string;
   system: string;
   prompt: string;
-  /** Let the model think before it answers, where it can. Left out: the provider decides. */
+  /**
+   * Let the model think before it answers, where it can. Left out: the provider decides.
+   * The thinking costs tokens and time, and is never part of `text`.
+   */
   reasoning?: 'low' | 'medium' | 'high';
 }
 

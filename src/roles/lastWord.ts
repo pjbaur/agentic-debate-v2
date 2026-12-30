@@ -47,6 +47,8 @@ function speakerRequest(p: SpeakerParams, task: string[]): CompletionRequest {
   return {
     role: roleKey,
     model: p.model,
+    // A retry has to arrive: the first try may have been lost to a deadline while the model was still thinking.
+    ...(texts.thinking && !p.retryReason ? { reasoning: texts.thinking } : {}),
     system: composeSystem(`${format.cards[roleKey]}\n\n${texts.houseRules}`, p.extensions),
     prompt: [
       // The opponent's instruction stays private; the public label says which side it is.
