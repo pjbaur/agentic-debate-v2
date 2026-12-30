@@ -147,6 +147,9 @@ Scores, each from 1 to 5:
 - framework_integrity: kept to their own stated rule, or openly owned the change.`,
 };
 
+/** The three steps of the words to the loser: think of answers, choose one and finish it, pick between two finished ones. */
+export type AdviceTexts = Record<'draft' | 'choose' | 'pick', { system: string; ask: string }>;
+
 /** Everything a version says to a model, except the floor guide, which they share. */
 export interface LastWordTexts {
   /** One card per round and speaker, in speaking order. */
@@ -157,7 +160,9 @@ export interface LastWordTexts {
   finalLineTask: string;
   judgePrompt: { path: string; body: string };
   /** What the judge is asked to write, inside a JSON string. */
-  verdictFields: { crux: string; effect: string; verdict: string; /** Asked just before the verdict to keep it on the loser's side; the reply is not read. */ loserSide?: string };
+  verdictFields: { crux: string; effect: string; verdict: string };
+  /** How the words to the loser are written once the winner is settled (`src/roles/advice.ts`). Without it they are the `verdict` of a reading. */
+  advice?: AdviceTexts;
 }
 
 const TEXTS: Readonly<Record<FormatSnapshot['id'], LastWordTexts>> = {

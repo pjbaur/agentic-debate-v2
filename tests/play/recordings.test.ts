@@ -12,7 +12,7 @@ import { lastWordRun, personaSlugs, stanceFor } from '@/play/start.js';
 import { textsOf } from '@/format/lastWord.js';
 import { projectPublic } from '@/format/projection.js';
 import { runDebate } from '@/protocol/engine.js';
-import { StepLlm } from '../format/_helpers.js';
+import { NOTE, StepLlm } from '../format/_helpers.js';
 import { eventCount, recording } from './_helpers.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'recordings-'));
@@ -106,8 +106,12 @@ describe('a new last_word_v1 debate', () => {
     expect(sent('debater_a').every((c) => c.system.includes(texts.houseRules))).toBe(true);
     expect(sent('debater_b')[0]!.prompt).toContain(texts.beats[0]!.debater_b.task);
     expect(sent('debater_b').at(-1)!.prompt).toContain(texts.finalLineTask);
-    expect(sent('judge').every((c) => c.system === texts.judgePrompt.body && c.prompt.includes(texts.verdictFields.verdict))).toBe(true);
-    expect(projectPublic(store.readStream('new')).verdict?.winner).toBe('a');
+    const [one, two, ...advice] = sent('judge');
+    expect([one, two].every((c) => c!.system === texts.judgePrompt.body && !c!.prompt.includes('"verdict"'))).toBe(true);
+    const { draft, choose, pick } = texts.advice!;
+    expect(advice.map((c) => c.system)).toEqual([draft, draft, choose, choose, pick].map((step) => step.system));
+    expect(advice.every((c) => c.reasoning === 'low')).toBe(true);
+    expect(projectPublic(store.readStream('new')).verdict).toMatchObject({ winner: 'a', toTheLoser: NOTE });
     store.close();
   });
 });
