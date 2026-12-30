@@ -159,6 +159,8 @@ export class RedactingObs implements ObsPort {
       // Returned, so that a promise of an async sink reaches whoever guards it.
       return this.inner.trace({ ...event, topic: redactText(event.topic, this.policy) });
     }
+    // A provider's error may quote the prompt, and with it the topic.
+    if ('reason' in event) return this.inner.trace({ ...event, reason: redactText(event.reason, this.policy) });
     return this.inner.trace(event);
   }
 }

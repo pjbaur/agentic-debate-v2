@@ -9,7 +9,7 @@ import { CONFIG_DEFAULTS } from '@/config/defaults.js';
 import { runDebate } from '@/protocol/engine.js';
 import type { PersonaSnapshot } from '@/events/types.js';
 import Database from 'better-sqlite3';
-import { pruneFlagsToPolicy, resumeDebateCommand, rejudgeDebateCommand, runDebateCommand, runList, textOption } from '@/cli.js';
+import { pruneFlagsToPolicy, resumeDebateCommand, rejudgeDebateCommand, runDebateCommand, restoreTyped, runList, textOption } from '@/cli.js';
 import { openStore } from '@/store/sqlite.js';
 
 const calls = vi.hoisted(() => ({ n: 0 }));
@@ -102,4 +102,14 @@ describe('the command line as typed', () => {
     expect(cli('prune', '--db', db, '--max-count', '0', '--dry-run=true').stdout).toContain('would prune 1');
     expect(count(db)).toBe(1);
   }, 60_000);
+});
+
+describe('one option in two spellings, or after --', () => {
+  it('takes the last one typed, and nothing after --', () => {
+    const argv = ['--max-count', '0', '--maxCount', '100', '--', '--max-count', '0'];
+    expect(textOption(argv, '--max-count', '--maxCount')).toBe('100');
+    const options: Record<string, unknown> = { maxCount: [0, 100] };
+    restoreTyped(options, argv);
+    expect(options.maxCount).toBe('100');
+  });
 });

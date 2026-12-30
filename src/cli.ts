@@ -535,14 +535,19 @@ function wholeNumber(flag: string, value: string): number {
   return Number(value);
 }
 
-/** The text of an option as typed: the parser turns `007` into 7. The last one wins. */
-export function textOption(argv: readonly string[], name: string): string | undefined {
+/** The text of an option as typed: the parser turns `007` into 7. The last one wins,
+ *  under any of its spellings; what follows `--` is not an option. */
+export function textOption(argv: readonly string[], ...names: string[]): string | undefined {
   let value: string | undefined;
+  let typedAs = names[0]!;
   for (const [i, arg] of argv.entries()) {
-    if (arg === name) value = argv[i + 1] ?? '';
-    else if (arg.startsWith(`${name}=`)) value = arg.slice(name.length + 1);
+    if (arg === '--') break;
+    for (const name of names) {
+      if (arg === name) [value, typedAs] = [argv[i + 1] ?? '', name];
+      else if (arg.startsWith(`${name}=`)) [value, typedAs] = [arg.slice(name.length + 1), name];
+    }
   }
-  if (value?.trim() === '') throw new Error(`${name} needs a value`);
+  if (value?.trim() === '') throw new Error(`${typedAs} needs a value`);
   return value;
 }
 
@@ -555,7 +560,7 @@ export function restoreTyped(options: Record<string, unknown>, argv: readonly st
   for (const [key, value] of Object.entries(options)) {
     if (key === '--' || !numeric(value)) continue;
     const kebab = key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
-    const typed = textOption(argv, `--${kebab}`) ?? textOption(argv, `--${key}`);
+    const typed = textOption(argv, ...new Set([`--${kebab}`, `--${key}`]));
     if (typed !== undefined) options[key] = typed;
   }
 }

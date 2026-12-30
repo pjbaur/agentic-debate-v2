@@ -153,7 +153,7 @@ async function recordOne({ store, port, model, log, outDir }: RecordOptions, dil
   const kept = keptStreams(file, params);
   if (done.length < kept) {
     log(`${dilemma.id}: ${file} already holds ${kept} finished debates and this run has ${done.length}: left as it is.`);
-    return false;
+    return done.length === timelines.size; // nothing of this run is missing: running it again changes nothing
   }
   if (done[0]?.[0]!.debate_id === root) {
     mkdirSync(outDir, { recursive: true });
