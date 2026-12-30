@@ -6,15 +6,14 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { lockDatabase } from '@/store/lock.js';
 
-/** Runs just before the lock asks the system about a process; it may throw, as a missing command would. */
-const probe = vi.hoisted(() => ({ before: (_args: readonly string[]): void => {} }));
+/** Runs just before the lock asks the system something; it may throw, as a missing command would, or answer itself. */
+const probe = vi.hoisted(() => ({ before: (_args: readonly string[]): string | void => {} }));
 vi.mock('node:child_process', async (original) => {
   const real = await original<typeof import('node:child_process')>();
   return {
     ...real,
     execFileSync: (file: string, args: string[], options: object) => {
-      probe.before(args);
-      return real.execFileSync(file, args, options);
+      return probe.before(args) ?? real.execFileSync(file, args, options);
     },
   };
 });
@@ -65,6 +64,15 @@ describe('a lock whose pid belongs to a living process', () => {
     expect(existsSync(lock)).toBe(false);
   }, 30_000);
 
+  it.runIf(process.platform === 'darwin')('is taken over after a restart of the computer, too', async () => {
+    const { db, lock } = await leftoverWithReusedPid();
+    // What a restart changes besides the processes: the system gives the boot another id.
+    probe.before = (args) => (args.includes('kern.bootsessionuuid') ? '00000000-0000-4000-8000-000000000000\n' : undefined);
+    const release = lockDatabase(db);
+    expect(readFileSync(lock, 'utf-8').split('\n')[0]).toBe(String(process.pid));
+    release();
+  }, 30_000);
+
   it('is refused while its owner lives, in whatever time zone and language we ask', async () => {
     const db = fresh();
     const owner = await holder(db);
@@ -78,11 +86,11 @@ describe('a lock whose pid belongs to a living process', () => {
     }
   }, 30_000);
 
-  it.runIf(process.platform === 'darwin')('is refused when the lock does not say, in full, when and on which boot its owner started', async () => {
+  it.runIf(process.platform === 'darwin')('is refused when the lock does not say, in full, when and on which computer its owner started', async () => {
     const { db, lock, text } = await leftoverWithReusedPid();
-    const otherBoot = text.replace(/\n[0-9A-F]{8}/, '\n00000000');
-    // As the version before this one wrote it, cut short, from another boot, and with something unknown.
-    for (const doubtful of ['1\n', text.trimEnd().slice(0, -1), otherBoot, '1\nsomething else\n']) {
+    const otherComputer = text.replace(/\n[0-9A-F]{8}/, '\n00000000');
+    // As the version before this one wrote it, cut short, from another computer, and with something unknown.
+    for (const doubtful of ['1\n', text.trimEnd().slice(0, -1), otherComputer, '1\nsomething else\n']) {
       writeFileSync(lock, doubtful);
       refusesAndKeeps(db, doubtful);
     }

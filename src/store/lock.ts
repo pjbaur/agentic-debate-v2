@@ -46,11 +46,11 @@ function readLock(lock: string): string | null {
   }
 }
 
-/** A boot and a start time, as `processMark` writes them. */
+/** A computer and a start time, as `processMark` writes them. */
 const MARK = /^([0-9A-F-]{36}) [A-Z][a-z]{2} [A-Z][a-z]{2} [ \d]\d \d\d:\d\d:\d\d \d{4}$/;
 
 /**
- * What tells a process from a later one with the same pid: the boot session and the second it started.
+ * What tells a process from a later one with the same pid: the computer (its hardware id) and the second it started.
  * Null when that is not known, which must never count as "another process". macOS only: there the start is
  * noted once, at the fork, and `ps` prints it as it is (time zone and language pinned, as both change the text).
  */
@@ -59,7 +59,8 @@ function processMark(pid: number): string | null {
   const ask = (file: string, args: string[]): string =>
     execFileSync(file, args, { encoding: 'utf-8', env: { TZ: 'UTC', LC_ALL: 'C' }, stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000 }).trim();
   try {
-    const mark = `${ask('/usr/sbin/sysctl', ['-n', 'kern.bootsessionuuid'])} ${ask('/bin/ps', ['-o', 'lstart=', '-p', String(pid)])}`;
+    const computer = /"IOPlatformUUID" = "([^"]+)"/.exec(ask('/usr/sbin/ioreg', ['-rd1', '-c', 'IOPlatformExpertDevice']))?.[1];
+    const mark = `${computer} ${ask('/bin/ps', ['-o', 'lstart=', '-p', String(pid)])}`;
     return MARK.test(mark) ? mark : null;
   } catch {
     return null;
@@ -67,14 +68,14 @@ function processMark(pid: number): string | null {
 }
 
 /**
- * Whether the pid in a lock has certainly gone to another process: both marks known, the same boot, another start.
- * Another boot proves nothing, for it may be another computer that sees the same folder.
+ * Whether the pid in a lock has certainly gone to another process: both marks known, the same computer, another start.
+ * That holds after a restart too. Another computer proves nothing: it may see the same folder, with pids of its own.
  */
 function isReused(pid: number, mark: string): boolean {
-  const boot = MARK.exec(mark)?.[1];
-  if (boot === undefined) return false;
+  const computer = MARK.exec(mark)?.[1];
+  if (computer === undefined) return false;
   const now = processMark(pid);
-  return now !== null && now !== mark && MARK.exec(now)?.[1] === boot;
+  return now !== null && now !== mark && MARK.exec(now)?.[1] === computer;
 }
 
 function isAlive(pid: number, lock: string): boolean {
