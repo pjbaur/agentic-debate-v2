@@ -19,7 +19,7 @@ describe('the lock of a process that can spend money', () => {
   it('lets one holder in, names it and what to do, and frees the file on release', () => {
     const db = fresh();
     const release = lockDatabase(db);
-    expect(readFileSync(`${db}.lock`, 'utf-8').trim()).toBe(String(process.pid));
+    expect(readFileSync(`${db}.lock`, 'utf-8').split('\n')[0]).toBe(String(process.pid));
     expect(() => lockDatabase(db)).toThrow(new RegExp(`already in use .*process ${process.pid}.*--db`));
     release();
     release();
@@ -32,7 +32,7 @@ describe('the lock of a process that can spend money', () => {
       const db = fresh();
       writeFileSync(`${db}.lock`, `${pid}\n`);
       const release = lockDatabase(db);
-      expect(readFileSync(`${db}.lock`, 'utf-8').trim()).toBe(String(process.pid));
+      expect(readFileSync(`${db}.lock`, 'utf-8').split('\n')[0]).toBe(String(process.pid));
       release();
       expect(existsSync(`${db}.lock.takeover`)).toBe(false);
     }
