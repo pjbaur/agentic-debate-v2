@@ -105,6 +105,20 @@ function writable(path: string): boolean {
   }
 }
 
+/** SQLite does not wait its busy time for this one statement, so two processes opening
+ *  one new file at once would fail the second: asked again for up to five seconds. */
+function useWal(db: Database.Database): void {
+  for (let tries = 1; ; tries++) {
+    try {
+      db.pragma('journal_mode = WAL');
+      return;
+    } catch (error) {
+      if ((error as { code?: string }).code !== 'SQLITE_BUSY' || tries >= 250) throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+    }
+  }
+}
+
 /**
  * Apply the schema and the pragmas the store's guarantees depend on.
  *
@@ -126,7 +140,7 @@ export function applySchema(db: Database.Database): void {
   // Unstamped and holding other tables: somebody else's database, which must not gain ours.
   const foreign = (): boolean => db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name NOT IN ('debates', 'events') AND name NOT LIKE 'sqlite_%'").get() !== undefined;
   // First, as two processes opening one new file collide less that way, but never on a file that is not ours.
-  if (found === SCHEMA_VERSION || LEGACY_SCHEMA_VERSIONS.has(found) || (found === 0 && !foreign())) db.pragma('journal_mode = WAL');
+  if (found === SCHEMA_VERSION || LEGACY_SCHEMA_VERSIONS.has(found) || (found === 0 && !foreign())) useWal(db);
   if (LEGACY_SCHEMA_VERSIONS.has(found)) {
     // A file nobody may write cannot be upgraded. Its rows are legal as they are, so it opens for reading.
     if (!db.memory && !writable(db.name)) return;
