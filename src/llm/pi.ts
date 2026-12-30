@@ -7,6 +7,7 @@ import type {
   TextContent,
 } from '@earendil-works/pi-ai';
 import { CONFIG_DEFAULTS } from '../config/defaults.js';
+import { anthropicSignIn, type SignIn } from './anthropicSignIn.js';
 import type { CompletionChunk, CompletionRequest, CompletionResult, LlmPort } from './port.js';
 
 /** Split a "provider/model" identifier. Provider defaults to zai when absent. */
@@ -37,6 +38,8 @@ export interface PiLlmDeps {
   completeFn?: CompleteFn;
   streamFn?: StreamFn;
   modelResolver?: ModelResolver;
+  /** The `ant` sign-in, asked for when a call to Anthropic has nothing else to go by. */
+  signIn?: () => Promise<SignIn | null>;
 }
 
 let defaultModels: Models | undefined;
@@ -48,12 +51,24 @@ function getDefaultModels(): Models {
   return defaultModels;
 }
 
-/** Why `model` cannot be called from here, in a plain sentence, or null. Makes no call. */
+/** The `ant` sign-in for a call to Anthropic. What the environment holds comes first, as in pi-ai. */
+const defaultSignIn = async (): Promise<SignIn | null> =>
+  (await getDefaultModels().checkAuth('anthropic')) ? null : anthropicSignIn();
+
+/** Why `model` cannot be called from here, in a plain sentence, or null. Makes no call to a model. */
 export async function modelProblem(model: string = CONFIG_DEFAULTS.model.debater_a): Promise<string | null> {
   const { provider, modelId } = parseModelId(model);
   const models = getDefaultModels();
   if (!models.getModel(provider, modelId)) return `There is no model called ${provider}/${modelId}.`;
   if (await models.checkAuth(provider)) return null;
+  if (provider === 'anthropic') {
+    try {
+      if (await anthropicSignIn()) return null;
+    } catch (error) {
+      return `${provider}/${modelId} cannot be called. ${(error as Error).message}`;
+    }
+    return `${provider}/${modelId} needs a sign-in: run \`ant auth login\`, or set ANTHROPIC_API_KEY in the environment.`;
+  }
   // pi-ai does not list the variables a provider reads, so note what it asks for.
   const names: string[] = [];
   const ctx = { env: async (name: string) => void names.push(name), fileExists: async () => false };
@@ -75,6 +90,7 @@ export class PiLlm implements LlmPort {
   private readonly completeFn: CompleteFn;
   private readonly streamFn: StreamFn;
   private readonly modelResolver: ModelResolver;
+  private readonly signIn: () => Promise<SignIn | null>;
 
   constructor(deps: PiLlmDeps = {}) {
     // Build the default collection at most once, and only when a dep is missing
@@ -83,11 +99,12 @@ export class PiLlm implements LlmPort {
     this.completeFn = deps.completeFn ?? models!.completeSimple.bind(models);
     this.streamFn = deps.streamFn ?? models!.streamSimple.bind(models);
     this.modelResolver = deps.modelResolver ?? models!.getModel.bind(models);
+    this.signIn = deps.signIn ?? defaultSignIn;
   }
 
   async complete(req: CompletionRequest, signal?: AbortSignal): Promise<CompletionResult> {
     const { model, context } = this.resolve(req);
-    const message = await this.completeFn(model, context, { ...CALL_OPTIONS, signal, ...(req.reasoning ? { reasoning: req.reasoning } : {}) });
+    const message = await this.completeFn(model, context, await this.options(req, signal));
     return this.mapResult(message);
   }
 
@@ -101,7 +118,7 @@ export class PiLlm implements LlmPort {
    */
   async *stream(req: CompletionRequest, signal?: AbortSignal): AsyncIterable<CompletionChunk> {
     const { model, context } = this.resolve(req);
-    const events = this.streamFn(model, context, { ...CALL_OPTIONS, signal, ...(req.reasoning ? { reasoning: req.reasoning } : {}) });
+    const events = this.streamFn(model, context, await this.options(req, signal));
     for await (const event of events) {
       if (event.type === 'text_delta') {
         yield { type: 'delta', text: event.delta };
@@ -111,6 +128,11 @@ export class PiLlm implements LlmPort {
         throw new Error(streamErrorMessage(event));
       }
     }
+  }
+
+  private async options(req: CompletionRequest, signal?: AbortSignal) {
+    const signIn = parseModelId(req.model).provider === 'anthropic' ? await this.signIn() : null;
+    return { ...CALL_OPTIONS, signal, ...(req.reasoning ? { reasoning: req.reasoning } : {}), ...signIn };
   }
 
   /** Resolve the model + build the single-turn pi-ai Context for a request. */

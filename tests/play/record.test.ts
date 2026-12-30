@@ -7,7 +7,7 @@ import type { LlmPort } from '@/llm/port.js';
 import { loadRecordings } from '@/play/recordings.js';
 import { loadDilemmas, recordDilemmas } from '@/play/record.js';
 import { openStore, type SqliteStore } from '@/store/sqlite.js';
-import { FLOOR, StepLlm } from '../format/_helpers.js';
+import { DRAFT, FLOOR, StepLlm } from '../format/_helpers.js';
 import { A, B, eventCount, MOTION } from './_helpers.js';
 
 const NOVEL = { id: 'novel', motion: MOTION, a: A, b: B };
@@ -54,6 +54,13 @@ describe('debate record', () => {
     expect(readFileSync(victim, 'utf-8')).toBe('precious');
     expect(lstatSync(join(outDir, '01-novel.json')).isFile()).toBe(true);
     expect(readdirSync(outDir)).toEqual(['01-novel.json']);
+  });
+
+  it('says when the words to the loser came from another model than planned', async () => {
+    const port = new StepLlm({ draft: (req) => { if (req.model.startsWith('anthropic/')) throw new Error('no credit'); return JSON.stringify(DRAFT); } });
+    expect(await record(port)).toBe(true);
+    expect(lines).toHaveLength(5);
+    expect(lines.every((l) => l.endsWith('calls, words to the loser by zai/glm-5.4'))).toBe(true);
   });
 
   it('asks for nothing twice', async () => {

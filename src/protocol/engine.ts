@@ -1158,14 +1158,13 @@ async function runVerdict(
   const lines = roomLines(events);
   const spent = usageOf(null);
   let calls = 0;
-  const broken = new AbortController();
-  const signal = AbortSignal.any([broken.signal, ...(params.signal ? [params.signal] : [])]);
   const common = {
     topic, format: params.format!, lines, model: config.model.judge,
     extensions: [params.genreHints, flags.strictCoreText, flags.modernContext],
   };
-  /** One paid call; null when it missed its deadline. */
-  const call = async (request: CompletionRequest): Promise<CompletionResult | null> => {
+  /** One paid call; null when it missed its deadline. It ends when the debate is stopped or `broken` fires. */
+  const callUntil = (broken: AbortController) => async (request: CompletionRequest): Promise<CompletionResult | null> => {
+    const signal = AbortSignal.any([broken.signal, ...(params.signal ? [params.signal] : [])]);
     if (signal.aborted) throw new DebateStoppedError();
     calls += 1;
     let result: CompletionResult | null;
@@ -1180,6 +1179,8 @@ async function runVerdict(
     addUsage(spent, callUsage);
     return result;
   };
+  const broken = new AbortController();
+  const call = callUntil(broken);
   const ask = async (one: DebaterRoleKey, problem: string | null = null): Promise<ReturnType<typeof parseVerdictReply>> => {
     const result = await call(buildVerdictRequest({ ...common, judgeSystem: params.judgePrompt.body, one, problem }));
     return result
@@ -1199,12 +1200,31 @@ async function runVerdict(
   const failed = readings.find((r) => !r.ok);
   const reply = usable.length === 0 && failed ? failed : { ok: true as const, verdict: mergeVerdicts(usable) };
   const advice = textsOf(common.format).advice;
+  let adviceModel: { advice_model?: string } = {};
   if (reply.ok && advice && reply.verdict.epilogue.named_winner !== null) {
     const winner = reply.verdict.epilogue.named_winner;
     const loser = winner === 'debater_a' ? 'debater_b' : 'debater_a';
-    const note = await writeAdvice({ ...common, texts: advice, loser }, call, broken);
-    const text = note && noteText(note, names[winner]);
-    reply.verdict.epilogue.to_the_loser = text && text.length <= EPILOGUE_TEXT_MAX ? text : null;
+    const write = async (model: string, broken: AbortController): Promise<string | null> => {
+      const note = await writeAdvice({ ...common, model, texts: advice, loser }, callUntil(broken), broken);
+      const text = note && noteText(note, names[winner]);
+      return text && text.length <= EPILOGUE_TEXT_MAX ? text : null;
+    };
+    const { judge } = config.model;
+    let model = config.model.advice ?? judge;
+    let text: string | null = null;
+    if (model !== judge) {
+      // A verdict that is paid for must not be lost because another provider refuses
+      // the last few words of it: the judge's model writes them then.
+      text = await write(model, new AbortController()).catch((error: unknown) => {
+        if (params.signal?.aborted) throw error;
+        return null;
+      });
+      if (text === null) model = judge;
+    }
+    text ??= await write(judge, broken);
+    reply.verdict.epilogue.to_the_loser = text;
+    const planned = params.startedWith ?? config.model;
+    if (text !== null && model !== (planned.advice ?? planned.judge)) adviceModel = { advice_model: model };
   }
 
   const attempt = currentAttempt(events);
@@ -1216,7 +1236,7 @@ async function runVerdict(
     const { rfd, epilogue } = reply.verdict;
     return persist(params, state, {
       debate_id: debateId, event_type: 'final_result_recorded', actor_type: 'judge', actor_id: 'judge',
-      payload: { rfd, epilogue, ...lastFields },
+      payload: { rfd, epilogue, ...lastFields, ...adviceModel },
     });
   }
   return persist(params, state, {

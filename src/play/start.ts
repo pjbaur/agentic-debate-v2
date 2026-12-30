@@ -33,13 +33,22 @@ export const personaSlugs = (): string[] =>
 export const stanceFor = (motion: string, label: string): string =>
   `The motion: "${motion}" Your side of it: "${label}". Argue for that side, and commit in your opening to one plain rule about how people should behave that your side rests on.`;
 
-/** The models and limits every debate, challenge and pass of this program runs with. */
+/** Writes the words to the loser, the one step glm-5.4 is not good enough at. */
+export const ADVICE_MODEL = 'anthropic/claude-opus-5-5';
+
+/** The models and limits every debate, challenge and pass of this program runs with. A `model` given does everything. */
 export const lastWordConfig = (model?: string): ConfigSnapshot =>
   validateConfig({
     max_rounds: LAST_WORD_ROUNDS,
     turn_timeout_ms: TURN_TIMEOUT_MS,
-    ...(model ? { model: { debater_a: model, debater_b: model, judge: model, moderator: model } } : {}),
+    model: model ? { debater_a: model, debater_b: model, judge: model, moderator: model } : { advice: ADVICE_MODEL },
   });
+
+/** What to tell the owner when the words to the loser will come from the judge's model instead, or null. */
+export async function adviceNotice(modelProblem: (model?: string) => Promise<string | null>, model?: string): Promise<string | null> {
+  const problem = model ? null : await modelProblem(ADVICE_MODEL);
+  return problem && `NOTE: ${problem} Until then ${lastWordConfig().model.judge} writes the words to the loser.`;
+}
 
 /** The version new debates run under. */
 const FORMAT_ID = 'last_word_v2';

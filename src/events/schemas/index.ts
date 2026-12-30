@@ -266,7 +266,11 @@ const EpilogueSchema = Type.Object(
 /** `usage` and `calls` here and in `judge_evaluation_failed`: what the judge of a
  *  `last_word_v1` debate used, so that a resume can count it. Omitted for a classic one. */
 export const FinalResultRecordedSchema = Type.Object(
-  { rfd: RfdSchema, epilogue: Type.Optional(EpilogueSchema), usage: Type.Optional(UsageSchema), calls: CallsField, attempt: AttemptField },
+  {
+    rfd: RfdSchema, epilogue: Type.Optional(EpilogueSchema), usage: Type.Optional(UsageSchema), calls: CallsField, attempt: AttemptField,
+    /** Who wrote the words to the loser, when it is not the model `debate_started.config` has for them. */
+    advice_model: ModelField,
+  },
   closed,
 );
 

@@ -133,6 +133,8 @@ export const ConfigSnapshotSchema = Type.Object(
         debater_b: Type.String({ minLength: 1 }),
         judge: Type.String({ minLength: 1 }),
         moderator: Type.String({ minLength: 1 }),
+        /** Writes the words to the loser of `last_word_v2`; left out, the judge's model does. */
+        advice: Type.Optional(Type.String({ minLength: 1 })),
       },
       { additionalProperties: false },
     ),

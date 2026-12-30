@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { validateConfig } from '@/config/validate.js';
 import type { FinalResultRecordedPayload } from '@/events/types.js';
 import { textsOf } from '@/format/lastWord.js';
 import { PiLlm } from '@/llm/pi.js';
@@ -74,6 +75,46 @@ describe('the words to the loser of last_word_v2', () => {
     expect(stateThen).toBe('running');
     expect(port.steps.slice(-2)).toEqual([step, step]);
     expect(store.readState('root')).toBe('failed');
+  });
+
+  describe('with a model of their own', () => {
+    const own = async (port: StepLlm, over = {}) => {
+      const config = validateConfig({ max_rounds: 4, turn_timeout_ms: 5_000, model: { judge: 'zai/judge', advice: 'other/writer' } });
+      await runDebate(params(store, port, { format: PLAIN, config, ...over }));
+      return payloadOf<FinalResultRecordedPayload & { calls: number }>(store, 'root', 'final_result_recorded');
+    };
+    const writers = (port: StepLlm) => asked(port).map((c) => c.model);
+    const refuse = (reply: string) => (req: { model: string }) => { if (req.model === 'other/writer') throw new Error('Your credit balance is too low'); return reply; };
+
+    it('are written by it, and nothing else is', async () => {
+      const port = new StepLlm();
+      const result = await own(port);
+      expect(result).toMatchObject({ calls: 7, epilogue: { to_the_loser: NOTE } });
+      expect(result).not.toHaveProperty('advice_model');
+      expect(writers(port)).toEqual(Array(5).fill('other/writer'));
+      expect(port.calls.filter((c) => c.model === 'other/writer')).toHaveLength(5);
+    });
+
+    it.each([
+      ['refuses at once', { draft: refuse(JSON.stringify(DRAFT)) }, 2],
+      ['refuses halfway', { choose: refuse(JSON.stringify(CHOICE)) }, 4],
+      ['says nothing usable', { draft: ['nonsense', 'nonsense', JSON.stringify(DRAFT)] }, 2],
+    ])('are written by the judge\u2019s model when it %s', async (_name, replies, lost) => {
+      const port = new StepLlm(replies);
+      const result = await own(port);
+      expect(result).toMatchObject({ epilogue: { to_the_loser: NOTE }, advice_model: 'zai/judge' });
+      expect(writers(port).slice(lost)).toEqual(Array(5).fill('zai/judge'));
+      expect(store.readState('root')).toBe('completed');
+      expect(JSON.stringify(store.readStream('root'))).not.toContain('credit balance');
+    });
+
+    it('are not started again when the debate is stopped meanwhile', async () => {
+      const stop = new AbortController();
+      const port = new StepLlm({ draft: () => { stop.abort(); throw new Error('cut off'); } });
+      await own(port, { signal: stop.signal });
+      expect(writers(port)).not.toContain('zai/judge');
+      expect(store.readState('root')).toBe('running');
+    });
   });
 
   it('do not exist in v1', () => {
