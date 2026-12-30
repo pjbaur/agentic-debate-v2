@@ -8,3 +8,4 @@ when. This is the design's §9 deviation, recorded as a known compromise.
 - A recording imported before imports were marked still counts in `debate stats` and persona memory.
 - `live` checks for a second name of the database (hard link) when it starts, not when the first browser connects.
 - `npm audit` reports 3 findings in the test tooling only (vitest); fixing them needs a major upgrade.
+- `play --live` is slow with `last_word_v2`: the speakers think before they speak, so a speech takes about 30 s instead of 5. `thinking` in `src/format/plain.ts` turns it off.
