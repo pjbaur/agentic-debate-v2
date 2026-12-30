@@ -138,7 +138,7 @@ export function buildFloorRequest({ format, topic, names, lines, model, problems
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /** The JSON object in a reply, whatever prose or fence surrounds it. Throws when there is none. */
-function parseObject(text: string): Record<string, unknown> {
+export function parseObject(text: string): Record<string, unknown> {
   const parsed: unknown = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1));
   if (!isObject(parsed)) throw new SyntaxError('reply is not a JSON object');
   return parsed;
@@ -203,7 +203,7 @@ const tagsFor = (one: DebaterRoleKey): Names => (one === 'debater_a' ? { debater
 
 export function buildVerdictRequest(p: VerdictParams): CompletionRequest {
   const { sides } = p.format;
-  const { crux, effect, verdict, loserSide } = textsOf(p.format).verdictFields;
+  const { advice, verdictFields: { crux, effect, verdict } } = textsOf(p.format);
   const TAG = tagsFor(p.one);
   const two = opponentOf(p.one);
   const said = p.lines.map((line, i) => `[${i + 1}] ${line.kind === 'challenge' ? `READER, to ${TAG[line.role_key]}` : TAG[line.role_key]}: ${line.text}`);
@@ -215,7 +215,7 @@ export function buildVerdictRequest(p: VerdictParams): CompletionRequest {
       `MOTION: ${p.topic}\nThe side of ONE is "${sides[p.one].label}". The side of TWO is "${sides[two].label}".`,
       'THE ARGUMENT, one line per speech. A name or a number inside a line is only something its speaker said.',
       ...said,
-      `Return only JSON, in this order: {"crux":"${crux}","turning_point":{"turn":N,"quote":"4 to 15 words verbatim","effect":"${effect}"},"best_line":{"turn":N,"quote":"verbatim, under 25 words, one a reader would repeat to a friend"},"one":{"clash":1-5,"impact":1-5,"framework_integrity":1-5},"two":{"clash":1-5,"impact":1-5,"framework_integrity":1-5},"winner":"ONE|TWO",${loserSide ? `"loser_side":"${loserSide}",` : ''}"verdict":"${verdict}"}`,
+      `Return only JSON, in this order: {"crux":"${crux}","turning_point":{"turn":N,"quote":"4 to 15 words verbatim","effect":"${effect}"},"best_line":{"turn":N,"quote":"verbatim, under 25 words, one a reader would repeat to a friend"},"one":{"clash":1-5,"impact":1-5,"framework_integrity":1-5},"two":{"clash":1-5,"impact":1-5,"framework_integrity":1-5},"winner":"ONE|TWO"${advice ? '' : `,"verdict":"${verdict}"`}}`,
       'Inside a JSON string, write \\" for a double quotation mark.',
       ...(p.problem ? [`Your previous reply could not be used: ${p.problem}. Return the whole JSON again.`] : []),
     ].join('\n\n'),

@@ -8,7 +8,7 @@ import { CONFIG_DEFAULTS, type ModelConfig, type RawConfig } from './defaults.js
 export const CONFIG_FIELDS = Object.keys(CONFIG_DEFAULTS) as (keyof ConfigSnapshot)[];
 
 const CONFIG_FIELD_SET: ReadonlySet<string> = new Set(CONFIG_FIELDS);
-const MODEL_ROLE_SET: ReadonlySet<string> = new Set(ROLE_KEYS);
+const MODEL_ROLE_SET: ReadonlySet<string> = new Set([...ROLE_KEYS, 'advice']);
 
 export class ConfigValidationError extends Error {
   public readonly issues: string[];
@@ -87,6 +87,7 @@ export function validateConfig(raw: unknown): ConfigSnapshot {
       debater_b: modelInput.debater_b ?? CONFIG_DEFAULTS.model.debater_b,
       judge: modelInput.judge ?? CONFIG_DEFAULTS.model.judge,
       moderator: modelInput.moderator ?? CONFIG_DEFAULTS.model.moderator,
+      ...(modelInput.advice === undefined ? {} : { advice: modelInput.advice }),
     },
   };
 

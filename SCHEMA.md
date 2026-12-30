@@ -227,6 +227,10 @@ schema before it can be persisted.
             "moderator": {
               "minLength": 1,
               "type": "string"
+            },
+            "advice": {
+              "minLength": 1,
+              "type": "string"
             }
           }
         }
@@ -1311,6 +1315,14 @@ schema before it can be persisted.
     "attempt": {
       "minimum": 2,
       "type": "integer"
+    },
+    "advice_model": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "advice_error": {
+      "minLength": 1,
+      "type": "string"
     }
   }
 }

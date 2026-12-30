@@ -11,6 +11,8 @@ export interface CompletionRequest {
   model: string;
   system: string;
   prompt: string;
+  /** Let the model think before it answers, where it can. Left out: the provider decides. */
+  reasoning?: 'low' | 'high';
 }
 
 /**

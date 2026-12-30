@@ -219,7 +219,7 @@ only; a resolved item is deleted, not annotated).
   with 9b2a771 the default model and the retry feedback changed on purpose). Texts are versioned
   constants read through `textsOf` (v1 in `src/format/lastWord.ts`, v2 in `src/format/plain.ts`;
   never edit v1, `tests/format/v1-prompts.test.ts` pins it), builders/parsers are pure in
-  `src/roles/lastWord.ts`, viewer output goes through `src/format/projection.ts` only.
+  `src/roles/lastWord.ts` and `src/roles/advice.ts` (v2's words to the loser; written by `config.model.advice`, else or on its failure by the judge's model), viewer output goes through `src/format/projection.ts` only.
   A challenge is a FORK (`src/protocol/fork.ts`): the parent is never written, and
   stats + persona memory ignore forks and imported recordings (the optional
   `debate_started.imported`, set by `importStream`): both ask `countsAsDebate`.

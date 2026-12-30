@@ -13,6 +13,11 @@ describe('model', () => {
     expect(model.debater_b).toBe(CONFIG_DEFAULTS.model.debater_b);
     expect(model.judge).toBe(CONFIG_DEFAULTS.model.judge);
   });
+  it('has a model for the words to the loser only when one is given', () => {
+    expect(validateConfig({}).model).not.toHaveProperty('advice');
+    expect(validateConfig({ model: { advice: 'x/y' } }).model).toEqual({ ...CONFIG_DEFAULTS.model, advice: 'x/y' });
+    expect(() => validateConfig({ model: { advice: '' } })).toThrow(ConfigValidationError);
+  });
   it('rejects an empty model identifier', () => {
     expect(() => validateConfig({ model: { judge: '' } })).toThrow(ConfigValidationError);
   });

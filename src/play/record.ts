@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { Type, type Static } from '@sinclair/typebox';
 import { Value } from '@sinclair/typebox/value';
-import type { DebateCompletedPayload, DebateFailedPayload, DebateStartedPayload, FloorPreparedPayload, JudgeEvaluationFailedPayload } from '../events/types.js';
+import type { DebateCompletedPayload, DebateFailedPayload, DebateStartedPayload, FinalResultRecordedPayload, FloorPreparedPayload, JudgeEvaluationFailedPayload } from '../events/types.js';
 import { formatOf, isFork, sameCase } from '../format/lastWord.js';
 import { projectPublic, type PublicDebate } from '../format/projection.js';
 import type { LlmPort } from '../llm/port.js';
@@ -64,6 +64,10 @@ export async function recordDilemmas(o: RecordOptions): Promise<boolean> {
  *  provider or a model wrote, which is not for the public; the database keeps it. */
 function forExport(e: StoredEvent): StoredEvent {
   if (e.event_type === 'debate_failed') return { ...e, payload: { ...(e.payload as DebateFailedPayload), reason: 'A call to a model failed.' } };
+  if (e.event_type === 'final_result_recorded') {
+    const { advice_error: _error, ...payload } = e.payload as FinalResultRecordedPayload;
+    return { ...e, payload };
+  }
   if (e.event_type === 'judge_evaluation_failed') {
     return { ...e, payload: { ...(e.payload as JudgeEvaluationFailedPayload), error_message: 'The judge gave no usable verdict.' } };
   }
@@ -139,8 +143,10 @@ async function recordOne({ store, port, model, log, outDir }: RecordOptions, dil
     if (!isFinished(now)) return log(`${name}: NOT finished: ${problem ?? now.failure}`);
     const stance = now.turns.find((t) => t.beat === 'held')?.stance ?? 'no stance';
     const winner = now.verdict!.winner ? now.cast[now.verdict!.winner].name : 'nobody';
-    const { usage_summary } = store.readStream(id).at(-1)!.payload as DebateCompletedPayload;
-    log(`${name}: ${stance}, winner ${winner}, ${Math.round((Date.now() - start) / 1000)} s, ${usage_summary.llm_call_count} calls`);
+    const events = store.readStream(id);
+    const { usage_summary } = events.at(-1)!.payload as DebateCompletedPayload;
+    const { advice_model: other, advice_error: why } = (events.filter((e) => e.event_type === 'final_result_recorded').at(-1)!.payload as FinalResultRecordedPayload);
+    log(`${name}: ${stance}, winner ${winner}, ${Math.round((Date.now() - start) / 1000)} s, ${usage_summary.llm_call_count} calls${other ? `, words to the loser by ${other}${why ? `, because: ${why}` : ''}` : ''}`);
   };
   const queue = [...timelines.keys()];
   await Promise.all(Array.from({ length: MAX_CALLS_IN_FLIGHT }, async () => {

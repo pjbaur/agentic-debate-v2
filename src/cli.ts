@@ -42,6 +42,7 @@ import { JsonlObs, NOOP_OBS, RedactingObs, type ObsPort } from './obs/port.js';
 import { NOOP_FEED, SseFeed, type FeedPort } from './obs/feed.js';
 import { openBrowser, startPlay } from './play/play.js';
 import { loadDilemmas, recordDilemmas } from './play/record.js';
+import { adviceNotice } from './play/start.js';
 import { serveFeed } from './server/feed-server.js';
 import { lockDatabase, refuseSecondName } from './store/lock.js';
 import { openStore, type SqliteStore } from './store/sqlite.js';
@@ -1058,6 +1059,8 @@ function buildCli() {
           { port: Number(opts.port), db: opts.db as string, live, model: opts.model as string | undefined },
           { createPort: () => new PiLlm(), modelProblem },
         );
+        const notice = live ? await adviceNotice(modelProblem, opts.model as string | undefined) : null;
+        if (notice) console.error(notice);
         console.log(`Last Word: ${server.url} (live writing is ${live ? 'on and spends money' : 'off'}; Ctrl-C stops)`);
         // Exit at once: a call still in flight would keep the process alive for minutes.
         const stop = () => void server.close().then(() => process.exit(0));
@@ -1083,6 +1086,8 @@ function buildCli() {
         if (problem) throw new Error(problem);
         const store = openStore(String(opts.db), { exclusive: true });
         console.error('WARNING: `record` calls a real LLM and spends money.');
+        const notice = await adviceNotice(modelProblem, model);
+        if (notice) console.error(notice);
         try {
           const complete = await recordDilemmas({
             dilemmas, only: opts.only === undefined ? undefined : String(opts.only).split(','), outDir: String(opts.out),

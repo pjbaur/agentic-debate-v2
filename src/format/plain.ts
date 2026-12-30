@@ -1,4 +1,4 @@
-import type { LastWordTexts } from './lastWord.js';
+import type { AdviceTexts, LastWordTexts } from './lastWord.js';
 
 /**
  * The words of `last_word_v2`: the shape of v1, spoken plainly. What "plain"
@@ -74,17 +74,60 @@ Everything you write is read aloud to people who may have missed half the evenin
 - Whole, short sentences about the people in the example and what happens to them. One thing per sentence, at most 18 words each.
 - Never use a word or picture from the debate as a name for an argument, and never point to a turn or its number.
 - No words about debating: no "point", "ground", "case", "rule", "claim", "argument", "motion", "debate", "concede", "narrow", "never answered".
-Your words to the loser have two parts, together about 40 words.
-1. The trouble: what happens to a person from tonight's examples when somebody does what the loser's side wants. Tell it as a plain fact, in one or two sentences, with the same people and the same ending as in the example. It is something that happens to a person, never something the loser promised or gave up. Choose the trouble that the loser had no good reply to.
-2. "You could have said:" and the reply, as "I": what I would do, and what then happens to that same person. Its first words do what the loser's side wants, even if you think that side is wrong: "I would lend" or "I would not lend". It must deal with exactly that trouble, the loser must not have said it already, and the winner must not be able to say "so you agree with me". No comparison, no picture, no general wisdom.
-Never say who told a story or who said what: no "you said", no ONE or TWO, no "your guest". People are "the guest", "a friend", "a woman whose husband lies".
-Two examples, from an evening about lending money to a brother.
-The loser was for lending: "A man lends his brother money. The brother comes to dinner in new shoes, and the man is angry all evening. You could have said: I would lend only what I can do without, and tell him so. Then he can wear new shoes, and I enjoy my dinner."
-The loser was against lending: "A man refuses his brother a loan. The brother loses his flat and does not call again. You could have said: I would not lend him money, but he can sleep in my spare room until he finds work. Then he has a roof, and he still talks to me."
 Scores, each from 1 to 5:
 - clash: answered the exact thing the other had just said.
 - impact: said something that would move a fair reader.
 - framework_integrity: kept to their own stated rule, or openly owned the change.`;
+
+const adviceShared = `Two people argued on a stage about an everyday question, for an evening's entertainment. LOSER lost. Now the judge repeats one thing that WINNER said and gives LOSER the answer that would have turned the evening. It is read aloud. Everybody hears each sentence once, and some came late.
+
+This is what good answers are like. They are from other evenings.
+- LOSER was for always letting a child win at cards. WINNER had said: "At school he loses for the first time and throws the cards at his friend. Who taught him that?" The answer: "He has watched somebody lose every evening of his life. I lose with a smile, and then I shuffle for the next game."
+- LOSER was against telling a guest that it is time to go. WINNER had said: "It is two in the morning, you work at six, and he opens another bottle. What do you do?" The answer: "I wash the glasses, and I ask him for his. No guest of mine has ever stayed to watch me dry them."
+- LOSER was for lending a brother money. WINNER had said: "He comes to dinner in new shoes and has not paid you back. What do you feel?" The answer: "Nothing, because I only lend what I could have given him. If his shoes make me angry, I lent too much."
+- LOSER was against lending a brother money. WINNER had said: "In March he loses his flat. Do you still sleep well in your warm bed?" The answer: "He sleeps in my spare room from the first of March. My money would have paid his landlord until April, and then he needs the bed anyway."
+- LOSER was for always saying what you think of a new haircut. WINNER had said: "Your sister is crying in the bathroom, and her party starts in an hour. Are you proud?" The answer: "I say it with four hairpins in my hand. She goes in with her hair up, and when people tell her she looks lovely, they mean it."
+
+What they have in common:
+- They meet the hard thing head on, just as WINNER told it. They do not change the story, and they do not hope that it turns out differently.
+- LOSER stays completely on the side they had. Nothing in the answer is what WINNER wanted.
+- They bring in one thing that nobody had thought of: something small that I do, something that is plainly true about the people in the story, or a price that I name and that is worth paying. It is never proof by a made-up relative or a made-up event ("my sister did it, and she is happy"): the audience does not believe it.
+- WINNER has no quick answer. The audience laughs, or thinks: of course.
+- Short, whole, everyday sentences about people and what they do. Two of them, or three very short ones: at most 26 words. No comparison, no picture, no saying, nothing about what truth, trust, debt or freedom "is". It is always clear who "he", "she" and "it" are.
+- It is a real answer to the very words of WINNER: put directly after them, it makes sense. "I" is LOSER. WINNER is not called "you".`;
+
+const advice: AdviceTexts = {
+  draft: {
+    system: `${adviceShared}
+
+You prepare it. LOSER may be on the side you like less. Help them all the same. Work in this order.
+1. "act": what the side of LOSER does, in a few words, with every condition of the motion. If the motion says that nobody will find out, then nobody finds out, and LOSER tells nobody.
+2. "used_up": every way out that LOSER already offered, and everything that LOSER refused to do or gave up. None of it may come back.
+3. "blows": the three things WINNER said that hurt the side of LOSER most and that LOSER never really answered. Go backwards from the end: the last blow that LOSER could not get past comes first, and nothing comes from the first speech of WINNER. Copy each one word for word: one or two whole sentences that follow each other, 6 to 20 words, never more. Whole sentences only, and none that begins with "But", "So" or "And". Somebody who came late must understand it without the rest: who the people are and what the trouble is. No sentence that is about what LOSER said, and none with a "he", "she", "it" or "that" whose meaning is in an earlier sentence.
+4. For each blow, four answers, as different from each other as you can make them.`,
+    ask: 'Return only JSON, in this order: {"act":"...","used_up":["..."],"blows":[{"quote":"...","answers":["...","...","...","..."]}, three of them]}. Inside a JSON string, write \\" for a double quotation mark.',
+  },
+  choose: {
+    system: `${adviceShared}
+
+You get several blows, each with several answers. You are WINNER's sharpest friend, and nobody fools you. For each answer:
+- "fault": what is wrong with it, in a few words, or "none". Look for these, in this order: LOSER already said it or nearly said it (compare every line of LOSER); it does what WINNER wanted, wholly or partly, or drops a condition of the motion; it changes the story or needs luck; it is not an answer to exactly those words of WINNER; it is not true of real people, or it proves itself with a made-up relative or event; it is a riddle, a saying or a play on words that takes a second hearing; somebody who came late does not know who is meant.
+- "back": what WINNER says back at once.
+- "score": 0 to 10. 10 means that WINNER has to laugh and give up. With a fault it is below 4.
+Then take the best one and finish it. If a small change takes away what WINNER says back, make it. The best last sentence is the one that a warm, sensible person would say with a shrug: plain, true and a little unexpected. Cut every word that is not needed, and everything that only sounds clever. Read it aloud directly after the blow: somebody who came late must understand every word.`,
+    ask: 'Return only JSON, in this order: {"checks":[{"id":"1a","fault":"...","back":"...","score":N}, one for each answer],"best":"1a","answer":"the final text"}. Inside a JSON string, write \\" for a double quotation mark.',
+  },
+  pick: {
+    system: `Two people argued on a stage about an everyday question, for an evening's entertainment. LOSER lost. Afterwards the judge repeats something WINNER said and gives LOSER the answer that would have turned the evening. You get two such notes, X and Y. The audience hears one of them. You decide which.
+Ask of each, in this order:
+1. Did it already come from LOSER, or does it do what WINNER wanted? Then it is out.
+2. WINNER hears it and gets one more turn. What does WINNER say, in one short sentence? Is the audience then with WINNER again?
+3. Somebody comes in at the door at this moment and hears only the note. Do they know who is meant, what the trouble is and why the answer is good?
+4. Is it plainly true about people, or does it only sound clever?
+5. Which one will people repeat on the way home?`,
+    ask: 'Return only JSON, in this order: {"x":{"out":"yes or no, and why","winner_says":"...","newcomer":"..."},"y":{"out":"...","winner_says":"...","newcomer":"..."},"better":"X|Y"}.',
+  },
+};
 
 export const PLAIN_TEXTS: LastWordTexts = {
   beats,
@@ -96,7 +139,7 @@ export const PLAIN_TEXTS: LastWordTexts = {
   verdictFields: {
     crux: 'the choice they really disagreed about by the end, as one plain question of at most 18 words that somebody who heard none of it would understand, without a hint of who won',
     effect: 'one whole sentence of at most 18 words: what this made the other speaker say or do. Call the speakers ONE and TWO, never he or she',
-    loserSide: 'the side of the speaker you did not name as winner, copied from the top of this page',
-    verdict: 'the words to the loser, about 40 words and never more than 60, in exactly the shape of the two examples: the trouble, then \\"You could have said:\\" and the reply. In the reply, \\"I\\" does what loser_side says',
+    verdict: '', // written in a call of its own, see `advice`
   },
+  advice,
 };

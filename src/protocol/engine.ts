@@ -5,7 +5,7 @@ import { NOOP_FEED, type FeedPort } from '../obs/feed.js';
 import { isolateFeed, isolateObs } from '../obs/isolate.js';
 import { NOOP_OBS, type ObsPort } from '../obs/port.js';
 import { assertFormatConfig, countWords, FINAL_LINE_ATTEMPTS, FINAL_LINE_WORDS, FLOOR_AFTER_ROUND, FLOOR_ATTEMPTS, isFork, oneLine, textsOf, wordCap } from '../format/lastWord.js';
-import { FINAL_LINE_MAX } from '../events/schemas/common.js';
+import { EPILOGUE_TEXT_MAX, FINAL_LINE_MAX } from '../events/schemas/common.js';
 import { StreamMovedError, type SqliteStore, type StoredEvent } from '../store/sqlite.js';
 import { buildDebaterContext, buildJudgeContext, roomLines } from '../visibility/contexts.js';
 import { buildDebaterRequest, resolvePromptFlags, type RetryReason } from '../roles/debater.js';
@@ -21,6 +21,10 @@ import {
   parseVerdictReply,
   type SpeakerParams,
 } from '../roles/lastWord.js';
+import {
+  buildChoiceRequest, buildDraftRequest, buildPickRequest, joinDrafts, noteText, parseChoice, parseDraft, parsePick,
+  type AdviceParams, type Note,
+} from '../roles/advice.js';
 import { aggregateRfd, buildJudgeRequest, parseJudgeResponse } from '../roles/judge.js';
 import {
   buildCurveballRequest,
@@ -1096,6 +1100,48 @@ async function runFinalLine(
   return next;
 }
 
+/** All of these results. When one throws, the others are cut off and waited for, so that no call outlives its failure. */
+async function together<T>(running: Promise<T>[], broken: AbortController): Promise<T[]> {
+  let failure: { error: unknown } | null = null;
+  const settled = await Promise.all(running.map((one) => one.catch((error: unknown) => {
+    // The first one counts; what another throws after it is only its being cut off.
+    failure ??= { error };
+    broken.abort();
+    return null;
+  })));
+  if (failure) throw (failure as { error: unknown }).error;
+  return settled as T[];
+}
+
+/**
+ * The words to the loser, or null when no usable ones came. A step that fails is
+ * done without, because the verdict never waits for good advice: one draft, one
+ * choice or no pick is enough. When a call throws, the debate fails as with any other.
+ */
+async function writeAdvice(
+  p: AdviceParams,
+  call: (request: CompletionRequest) => Promise<CompletionResult | null>,
+  broken: AbortController,
+): Promise<Note | null> {
+  const ask = async <T>(request: CompletionRequest, parse: (text: string) => T | null): Promise<T | null> => {
+    const result = await call(request);
+    try {
+      return result && parse(result.text);
+    } catch {
+      return null; // not JSON
+    }
+  };
+  const twice = async <T>(request: CompletionRequest, parse: (text: string) => T | null): Promise<T[]> =>
+    (await together([ask(request, parse), ask(request, parse)], broken)).flatMap((x) => (x === null ? [] : [x]));
+
+  const drafts = await twice(buildDraftRequest(p), (text) => parseDraft(text, p));
+  if (drafts.length === 0) return null;
+  const draft = joinDrafts(drafts);
+  const [x, y] = await twice(buildChoiceRequest(p, draft), (text) => parseChoice(text, draft));
+  if (!x || !y) return x ?? null;
+  return (await ask(buildPickRequest(p, [x, y]), parsePick)) === 'Y' ? y : x;
+}
+
 /**
  * `last_word_v1`: the judge, who also writes the epilogue. The judge reads the
  * debate twice, each speaker being called ONE once and TWO once, and the readings
@@ -1117,13 +1163,13 @@ async function runVerdict(
   const lines = roomLines(events);
   const spent = usageOf(null);
   let calls = 0;
-  const broken = new AbortController();
-  const signal = AbortSignal.any([broken.signal, ...(params.signal ? [params.signal] : [])]);
-  const ask = async (one: DebaterRoleKey, problem: string | null = null): Promise<ReturnType<typeof parseVerdictReply>> => {
-    const request = buildVerdictRequest({
-      judgeSystem: params.judgePrompt.body, topic, format: params.format!, lines, model: config.model.judge,
-      extensions: [params.genreHints, flags.strictCoreText, flags.modernContext], one, problem,
-    });
+  const common = {
+    topic, format: params.format!, lines, model: config.model.judge,
+    extensions: [params.genreHints, flags.strictCoreText, flags.modernContext],
+  };
+  /** One paid call; null when it missed its deadline. It ends when the debate is stopped or `broken` fires. */
+  const callUntil = (broken: AbortController) => async (request: CompletionRequest): Promise<CompletionResult | null> => {
+    const signal = AbortSignal.any([broken.signal, ...(params.signal ? [params.signal] : [])]);
     if (signal.aborted) throw new DebateStoppedError();
     calls += 1;
     let result: CompletionResult | null;
@@ -1136,6 +1182,12 @@ async function runVerdict(
     const callUsage = usageOf(result);
     usage.record('judge', callUsage);
     addUsage(spent, callUsage);
+    return result;
+  };
+  const broken = new AbortController();
+  const call = callUntil(broken);
+  const ask = async (one: DebaterRoleKey, problem: string | null = null): Promise<ReturnType<typeof parseVerdictReply>> => {
+    const result = await call(buildVerdictRequest({ ...common, judgeSystem: params.judgePrompt.body, one, problem }));
     return result
       ? parseVerdictReply(result.text, lines, names, one)
       : { ok: false, error_kind: 'timeout', error_message: `judge call exceeded turn_timeout_ms=${config.turn_timeout_ms}` };
@@ -1148,18 +1200,38 @@ async function runVerdict(
     // A long argument should not end without a verdict over one stray quotation mark.
     return first.ok || first.error_kind === 'timeout' ? first : ask(one, first.error_message);
   };
-  let failure: { error: unknown } | null = null;
-  const settled = await Promise.all(DEBATER_ROLE_KEYS.map((one) => read(one).catch((error: unknown) => {
-    // The first one counts; what the other throws after it is only its being cut off.
-    failure ??= { error };
-    broken.abort();
-    return null;
-  })));
-  if (failure) throw (failure as { error: unknown }).error;
-  const readings = settled.flatMap((r) => r ?? []);
+  const readings = await together(DEBATER_ROLE_KEYS.map(read), broken);
   const usable = readings.flatMap((r) => (r.ok ? [r.verdict] : []));
   const failed = readings.find((r) => !r.ok);
   const reply = usable.length === 0 && failed ? failed : { ok: true as const, verdict: mergeVerdicts(usable) };
+  const advice = textsOf(common.format).advice;
+  const adviceFields: { advice_model?: string; advice_error?: string } = {};
+  if (reply.ok && advice && reply.verdict.epilogue.named_winner !== null) {
+    const winner = reply.verdict.epilogue.named_winner;
+    const loser = winner === 'debater_a' ? 'debater_b' : 'debater_a';
+    const write = async (model: string, broken: AbortController): Promise<string | null> => {
+      const note = await writeAdvice({ ...common, model, texts: advice, loser }, callUntil(broken), broken);
+      const text = note && noteText(note, names[winner]);
+      return text && text.length <= EPILOGUE_TEXT_MAX ? text : null;
+    };
+    const { judge } = config.model;
+    let model = config.model.advice ?? judge;
+    let text: string | null = null;
+    if (model !== judge) {
+      // A verdict that is paid for must not be lost because another provider refuses
+      // the last few words of it: the judge's model writes them then.
+      text = await write(model, new AbortController()).catch((error: unknown) => {
+        if (params.signal?.aborted) throw error;
+        adviceFields.advice_error = (error instanceof Error && error.message) || String(error);
+        return null;
+      });
+      if (text === null) model = judge;
+    }
+    text ??= await write(judge, broken);
+    reply.verdict.epilogue.to_the_loser = text;
+    const planned = params.startedWith ?? config.model;
+    if (text !== null && model !== (planned.advice ?? planned.judge)) adviceFields.advice_model = model;
+  }
 
   const attempt = currentAttempt(events);
   const lastFields = { usage: spent, ...(calls > 1 ? { calls } : {}), ...(attempt > 1 ? { attempt } : {}) };
@@ -1170,7 +1242,7 @@ async function runVerdict(
     const { rfd, epilogue } = reply.verdict;
     return persist(params, state, {
       debate_id: debateId, event_type: 'final_result_recorded', actor_type: 'judge', actor_id: 'judge',
-      payload: { rfd, epilogue, ...lastFields },
+      payload: { rfd, epilogue, ...lastFields, ...adviceFields },
     });
   }
   return persist(params, state, {

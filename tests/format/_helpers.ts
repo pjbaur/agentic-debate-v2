@@ -40,10 +40,21 @@ export const VERDICT = {
   verdict: 'You needed a better answer than ONE had.',
 };
 
+/** Socrates wins VERDICT, so these are his words and what Nietzsche could have answered. */
+export const DRAFT = { act: 'says nothing', used_up: ['B answers'], blows: [
+  { quote: 'A presses', answers: ['I press back.', 'I wait.'] },
+  { quote: 'A closes', answers: ['I open again.'] },
+] };
+export const CHOICE = { checks: [], best: '1b', answer: 'I wait for him with two cups.' };
+export const NOTE = 'When Socrates said, \u201cA presses\u201d, you could have answered: \u201cI wait for him with two cups.\u201d';
+
 /** Which call a request is, read from the request alone. */
 export function stepOf(req: CompletionRequest): string {
   if (req.role === 'moderator') return 'floor';
-  if (req.role === 'judge') return 'judge';
+  if (req.role === 'judge') {
+    if (!req.prompt.includes('The side of LOSER is')) return 'judge';
+    return req.prompt.includes('\n\nY. ') ? 'pick' : req.prompt.includes('BLOW 1:') ? 'choose' : 'draft';
+  }
   const side = req.role === 'debater_a' ? 'a' : 'b';
   const title = /YOUR TURN NOW: (?:turn \d of 8, )?([A-Z ]+)/.exec(req.prompt)?.[1]?.trim();
   return `${side}:${title}`;
@@ -64,6 +75,9 @@ export const REPLIES: Record<string, string> = {
   'a:FIVE WORDS': 'SEALED-A one two three four',
   'b:FIVE WORDS': 'SEALED-B one two three four',
   judge: JSON.stringify(VERDICT),
+  draft: JSON.stringify(DRAFT),
+  choose: JSON.stringify(CHOICE),
+  pick: JSON.stringify({ better: 'X' }),
 };
 
 /** Judge replies here are written with Socrates as ONE. In the reading where he is TWO, the names change places. */

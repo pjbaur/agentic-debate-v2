@@ -7,6 +7,7 @@ import type {
   TextContent,
 } from '@earendil-works/pi-ai';
 import { CONFIG_DEFAULTS } from '../config/defaults.js';
+import { anthropicSignIn, type SignIn } from './anthropicSignIn.js';
 import type { CompletionChunk, CompletionRequest, CompletionResult, LlmPort } from './port.js';
 
 /** Split a "provider/model" identifier. Provider defaults to zai when absent. */
@@ -33,10 +34,37 @@ type ModelResolver = Models['getModel'];
 // whole debate. Five retries wait about 15 s in all, inside the turn deadline.
 const CALL_OPTIONS = { maxRetries: 5 };
 
+/** What support needs to look into a failed call, and pi-ai leaves out of its error. */
+interface CallTrace {
+  requestId?: string;
+  /** The category of a refusal, or 'none given'. */
+  refusal?: string;
+}
+
+/** Fills `trace` while a call to Anthropic runs, and asks for no summary of the thinking, which nobody here reads. */
+const anthropicHooks = (trace: CallTrace) => ({
+  onPayload: (payload: unknown): unknown => {
+    const { thinking } = payload as { thinking?: { type: string } };
+    return thinking && thinking.type !== 'disabled' ? { ...(payload as object), thinking: { ...thinking, display: 'omitted' } } : undefined;
+  },
+  onResponse: ({ headers }: { headers: Record<string, string> }): void => { trace.requestId = headers['request-id']; },
+  onProviderStreamEvent: (event: unknown): void => {
+    const { delta } = event as { delta?: { stop_reason?: string; stop_details?: { category?: string | null } | null } };
+    if (delta?.stop_reason === 'refusal') trace.refusal = delta.stop_details?.category ?? 'none given';
+  },
+});
+
+const traceText = ({ requestId, refusal }: CallTrace): string => {
+  const parts = [...(refusal ? [`refusal category: ${refusal}`] : []), ...(requestId ? [`request: ${requestId}`] : [])];
+  return parts.length > 0 ? ` (${parts.join(', ')})` : '';
+};
+
 export interface PiLlmDeps {
   completeFn?: CompleteFn;
   streamFn?: StreamFn;
   modelResolver?: ModelResolver;
+  /** The `ant` sign-in, asked for when a call to Anthropic has nothing else to go by. */
+  signIn?: () => Promise<SignIn | null>;
 }
 
 let defaultModels: Models | undefined;
@@ -48,12 +76,24 @@ function getDefaultModels(): Models {
   return defaultModels;
 }
 
-/** Why `model` cannot be called from here, in a plain sentence, or null. Makes no call. */
+/** The `ant` sign-in for a call to Anthropic. What the environment holds comes first, as in pi-ai. */
+const defaultSignIn = async (): Promise<SignIn | null> =>
+  (await getDefaultModels().checkAuth('anthropic')) ? null : anthropicSignIn();
+
+/** Why `model` cannot be called from here, in a plain sentence, or null. Makes no call to a model. */
 export async function modelProblem(model: string = CONFIG_DEFAULTS.model.debater_a): Promise<string | null> {
   const { provider, modelId } = parseModelId(model);
   const models = getDefaultModels();
   if (!models.getModel(provider, modelId)) return `There is no model called ${provider}/${modelId}.`;
   if (await models.checkAuth(provider)) return null;
+  if (provider === 'anthropic') {
+    try {
+      if (await anthropicSignIn()) return null;
+    } catch (error) {
+      return `${provider}/${modelId} cannot be called. ${(error as Error).message}`;
+    }
+    return `${provider}/${modelId} needs a sign-in: run \`ant auth login\`, or set ANTHROPIC_API_KEY in the environment.`;
+  }
   // pi-ai does not list the variables a provider reads, so note what it asks for.
   const names: string[] = [];
   const ctx = { env: async (name: string) => void names.push(name), fileExists: async () => false };
@@ -75,6 +115,7 @@ export class PiLlm implements LlmPort {
   private readonly completeFn: CompleteFn;
   private readonly streamFn: StreamFn;
   private readonly modelResolver: ModelResolver;
+  private readonly signIn: () => Promise<SignIn | null>;
 
   constructor(deps: PiLlmDeps = {}) {
     // Build the default collection at most once, and only when a dep is missing
@@ -83,12 +124,14 @@ export class PiLlm implements LlmPort {
     this.completeFn = deps.completeFn ?? models!.completeSimple.bind(models);
     this.streamFn = deps.streamFn ?? models!.streamSimple.bind(models);
     this.modelResolver = deps.modelResolver ?? models!.getModel.bind(models);
+    this.signIn = deps.signIn ?? defaultSignIn;
   }
 
   async complete(req: CompletionRequest, signal?: AbortSignal): Promise<CompletionResult> {
     const { model, context } = this.resolve(req);
-    const message = await this.completeFn(model, context, { ...CALL_OPTIONS, signal });
-    return this.mapResult(message);
+    const trace: CallTrace = {};
+    const message = await this.completeFn(model, context, await this.options(req, trace, signal));
+    return this.mapResult(message, trace);
   }
 
   /**
@@ -101,16 +144,22 @@ export class PiLlm implements LlmPort {
    */
   async *stream(req: CompletionRequest, signal?: AbortSignal): AsyncIterable<CompletionChunk> {
     const { model, context } = this.resolve(req);
-    const events = this.streamFn(model, context, { ...CALL_OPTIONS, signal });
+    const trace: CallTrace = {};
+    const events = this.streamFn(model, context, await this.options(req, trace, signal));
     for await (const event of events) {
       if (event.type === 'text_delta') {
         yield { type: 'delta', text: event.delta };
       } else if (event.type === 'done') {
-        yield { type: 'done', result: this.mapResult(event.message) };
+        yield { type: 'done', result: this.mapResult(event.message, trace) };
       } else if (event.type === 'error') {
-        throw new Error(streamErrorMessage(event));
+        throw new Error(streamErrorMessage(event) + traceText(trace));
       }
     }
+  }
+
+  private async options(req: CompletionRequest, trace: CallTrace, signal?: AbortSignal) {
+    const anthropic = parseModelId(req.model).provider === 'anthropic' ? { ...anthropicHooks(trace), ...(await this.signIn()) } : {};
+    return { ...CALL_OPTIONS, signal, ...(req.reasoning ? { reasoning: req.reasoning } : {}), ...anthropic };
   }
 
   /** Resolve the model + build the single-turn pi-ai Context for a request. */
@@ -134,11 +183,11 @@ export class PiLlm implements LlmPort {
    * computed cost (Phase 2) are surfaced verbatim. Throws on an `error` or
    * `aborted` stop reason; a `length` stop sets `truncated`.
    */
-  private mapResult(message: AssistantMessage): CompletionResult {
+  private mapResult(message: AssistantMessage, trace: CallTrace): CompletionResult {
     // The batch path returns a failed call as a message, not a throw; surface it
     // so partial or empty text is never taken for the model's reply.
     if (message.stopReason === 'error' || message.stopReason === 'aborted') {
-      throw new Error(`pi-ai completion error: ${message.errorMessage || message.stopReason}`);
+      throw new Error(`pi-ai completion error: ${message.errorMessage || message.stopReason}${traceText(trace)}`);
     }
     const text = message.content
       .filter((block): block is TextContent => block.type === 'text')

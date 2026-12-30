@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { modelProblem } from '@/llm/pi.js';
+import { ADVICE_MODEL, adviceNotice, lastWordConfig } from '@/play/start.js';
 import { startPlay } from '@/play/play.js';
 import { StepLlm } from '../format/_helpers.js';
 import { recording, send } from './_helpers.js';
@@ -88,6 +89,19 @@ describe('modelProblem', () => {
     vi.stubEnv('ZAI_API_KEY', 'not a real key');
     expect(await modelProblem()).toBeNull();
     vi.unstubAllEnvs();
+  });
+});
+
+describe('the model of the words to the loser', () => {
+  it('is Opus, unless one model is to do everything', () => {
+    expect(lastWordConfig().model).toMatchObject({ judge: 'zai/glm-5.4', advice: ADVICE_MODEL });
+    expect(lastWordConfig('zai/m').model).toEqual({ debater_a: 'zai/m', debater_b: 'zai/m', judge: 'zai/m', moderator: 'zai/m' });
+  });
+
+  it('is missed aloud, and only when it is wanted', async () => {
+    expect(await adviceNotice(async () => 'No sign-in.')).toBe('NOTE: No sign-in. Until then zai/glm-5.4 writes the words to the loser.');
+    expect(await adviceNotice(async () => null)).toBeNull();
+    expect(await adviceNotice(never, 'zai/m')).toBeNull();
   });
 });
 
