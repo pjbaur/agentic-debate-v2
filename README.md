@@ -73,7 +73,7 @@ export, or resume it later.
 mise exec -- npm run debate -- run --topic "Is the examined life worth living?" --db ./debates.db
 mise exec -- npm run debate -- resume <debate-id> --db ./debates.db   # continue a stopped debate
 mise exec -- npm run debate -- replay <debate-id> --db ./debates.db   # reconstruct and print
-mise exec -- npm run debate -- export <debate-id> --db ./debates.db > debate.json
+mise exec -- npm run --silent debate -- export <debate-id> --db ./debates.db > debate.json
 ```
 
 A short smoke debate against the real port (it needs a provider key and spends money):
@@ -106,6 +106,7 @@ dormant knobs).
 mise exec -- npm run debate -- list --db ./debates.db      # one line per stored debate (read-only)
 mise exec -- npm run debate -- stats --db ./debates.db     # cross-debate rollup (read-only)
 mise exec -- npm run debate -- prune --db ./debates.db --max-age-ms <n>   # retention: delete aged-out whole streams
+mise exec -- npm run debate -- rejudge <debate-id> --db ./debates.db      # ask a failed judge again (spends money)
 ```
 
 ## Regenerate SCHEMA.md

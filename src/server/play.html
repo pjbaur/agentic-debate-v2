@@ -199,6 +199,10 @@ table { border-collapse: collapse; font-variant-numeric: tabular-nums; } th, td 
   .floorplan { grid-template-columns: minmax(0, 1fr) clamp(15rem, 27vw, 27rem); } #room.b .floorplan { grid-template-columns: clamp(15rem, 27vw, 27rem) minmax(0, 1fr); }
   .floorplan .exhibit { order: 1; } #room.b .floorplan .exhibit { order: 0; }
 }
+/* a tablet held upright: the foot has no room for one row */
+@media (min-width: 761px) and (max-width: 1000px) and (min-height: 600px) {
+  .foot { grid-template-columns: 1fr auto; } .foot .mark { grid-column: 2; } .foot .tally { grid-column: 1; grid-row: 1; } .foot .moves { grid-column: 1 / -1; }
+}
 @media (max-width: 760px) {
   :root { --gut: 1.25rem; } html { scroll-padding-bottom: 8rem; }
   .big { font-size: 2.2rem; }
@@ -227,7 +231,7 @@ table { border-collapse: collapse; font-variant-numeric: tabular-nums; } th, td 
   table { font-size: .9375rem; } th, td { padding-right: .8rem; }
 }
 @media (max-width: 760px) and (max-height: 720px) {
-  .reckon .body { padding-bottom: .4rem; gap: .7rem; } .reckon .full { padding-block: .5rem; } .reckon .full span { -webkit-line-clamp: 1 !important; }
+  .reckon .body { padding-bottom: .4rem; gap: .7rem; } .reckon .full { padding-block: .5rem; } .reckon .full span { -webkit-line-clamp: 2 !important; }
   .big { font-size: 1.95rem; } #before { display: none; } .stage { grid-template-rows: auto 1fr; } .whole #now { --fs: 1.09rem; line-height: 1.36; } #now.long { --fs: 1.4rem; } #now.vast { --fs: 1.15rem; } #now { --fs: 1.8rem; } .half .say { --fs: 2.2rem; }
   .opt blockquote, .one .opt blockquote { --fs: 1.35rem; } .move:not(.one) .opt h2 { display: none; } .own > .card { padding-block: .55rem; } .cards { gap: .35rem; } .card .do { padding: .22rem .6rem .28rem; } .card, .one .card:not(.bet) { font-size: 1.0625rem; line-height: 1.18; padding: .5rem .8rem .6rem; gap: .4rem; } .opt { padding-block: .5rem; gap: .45rem; } .stage { min-height: 14rem; } .seal { padding-block: .8rem; }
 }
@@ -254,7 +258,7 @@ table { border-collapse: collapse; font-variant-numeric: tabular-nums; } th, td 
   .rally .exhibit > div, .rally .exhibit > div:first-child { padding: 4.6rem var(--gut) 2.5vh; align-content: start; grid-template-rows: auto minmax(0, 26%) auto; gap: 1.4rem; } .rally .exhibit h2 > :first-child { display: block; font-weight: 400; font-size: calc(clamp(1.5rem, 2.2vw, 2rem) * var(--k)); line-height: 1.1; min-height: 2.4rem; } .rally .exhibit .said { grid-row: 3; --fs: clamp(1.35rem, 2.1vw, 2.1rem); opacity: .78; }
 }
 @media (max-width: 760px) {
-  .rally .floorplan { grid-template-rows: minmax(9.5rem, 32%) 1fr; } #room.rally.b .exhibit { order: 0; } #room.rally.a .floorplan { grid-template-rows: 1fr minmax(9.5rem, 32%); } #room.rally.a .exhibit { order: 1; }
+  .rally .floorplan { grid-template-rows: minmax(min-content, 32%) 1fr; } .rally .exhibit { min-height: 9.5rem; } #room.rally.b .exhibit { order: 0; } #room.rally.a .floorplan { grid-template-rows: 1fr minmax(min-content, 32%); } #room.rally.a .exhibit { order: 1; }
   .rally .exhibit > div, .rally .exhibit > div:first-child { align-content: center; } .rally .exhibit .said { --fs: 1.25rem; } .rally .exhibit h2 > :first-child { display: block; font-weight: 400; font-size: calc(1.2rem * var(--k)); }
   .trio .dil + .dil { display: none; } .verdict > section { margin-top: 5vh; } .verdict .two { margin-top: 3vh; gap: 1.2rem; } .take > div > p, .take .sofar { display: none; } .take > div { gap: .6rem; } .take { gap: 1rem; } .best p { --fs: 1.6rem; }
   .peek .one, .peek b { display: none; } .take { grid-template-columns: minmax(0, 1fr); } .trio .dil + .dil { border-left: 0; border-top: 2px solid var(--ink); } .trio .dil header, .trio .dil .half, .trio .dil:first-child header, .trio .dil:first-child .half:first-of-type { padding-inline: var(--gut); }
@@ -264,6 +268,10 @@ table { border-collapse: collapse; font-variant-numeric: tabular-nums; } th, td 
 @media (max-width: 760px) { #room.solo .bar:has(.jump) .motion { display: none; } #room .bar:has(.jump) { gap: .8rem; } #room .bar .jump { margin-right: .4rem; } }
 @media (max-width: 380px) { #room .bar:has(.jump) { font-size: .9375rem; gap: .5rem; } table { font-size: .8125rem; } th, td { padding-right: .5rem; } #room.solo:not(.close) .bar .motion { display: none; } }
 @media (max-width: 370px) { .foot .moves { gap: 0 .7rem; justify-content: space-between; } .foot .moves button { font-size: .8125rem; min-width: 0; padding-inline: 0; } }
+/* The smallest phone: the question stays in sight and the line being spoken still clears the controls */
+@media (max-width: 370px) and (max-height: 620px) { html { scroll-padding-bottom: 9.5rem; } .held .stage, .rally .stage { min-height: 0; } #room.held:not(.whole) #now { --fs: 1.4rem; } #room.held:not(.whole) #now.long, #room.rally:not(.whole) #now.long { --fs: 1.25rem; } #room.held:not(.whole) #now.vast { --fs: 1.1rem; } .rally .exhibit .said { --fs: 1.0625rem; } }
+/* An answer may be longer than the screen. Until its end is in sight an arrow stands on the bar at the foot, in the margin, where it covers no words */
+.unread::before { content: '\2193'; content: '\2193' / ''; position: absolute; right: 0; bottom: 100%; width: var(--gut); min-width: 1.25rem; background: var(--ink); color: #fff; font: 700 1.125rem/1 var(--house); text-align: center; padding: .5rem 0 .35rem; pointer-events: none; }
 /* A phone on its side: one line has the floor, everything around it steps back */
 @media (min-width: 600px) and (max-height: 480px) {
   .tally, #room .bar .motion, #room:has(#now.vow) #before, #room:has(#now.vast) #before, .reckon .full span, #room .exhibit h2 span:last-child:not(:first-child) { display: none !important; } .foot { grid-template-columns: auto 1fr; padding-block: .15rem; gap: 0 2rem; } .foot .btn { padding-block: .3rem; }
@@ -379,6 +387,8 @@ const stroke = t => h('span', { class: 'stroke' }, t);
 let cold = true, token = 0, timers = [], keys = null, wake = null, clock = 0;
 const later = (f, ms) => { timers.push(setTimeout(f, ms / SPEED)); };
 const hush = () => { timers.forEach(clearTimeout); timers = []; };
+const unread = () => { const bar = app.querySelector('.reckon .pair, .foot'), text = app.querySelector('.answer, #now'); if (bar && text) bar.classList.toggle('unread', text.getBoundingClientRect().bottom - bar.getBoundingClientRect().top > 4); };
+addEventListener('scroll', unread, { passive: true }); addEventListener('resize', unread);
 function put(node, focus = true) { app.inert = false; screen++; born = performance.now(); app.replaceChildren(node); scrollTo(0, 0); if (focus) app.querySelector('[data-focus]')?.focus({ preventScroll: true }); }
 let screen = 0, pressed = 0, born = 0;
 document.addEventListener('click', e => { // detail 0 is the keyboard. Phones may not count taps, hence the clock
@@ -431,6 +441,7 @@ async function show() {
     let item = lib.find(i => i.id === at.base);
     if (!item && live) item = (await library(true)).find(i => i.id === at.base);
     if (!item || !SCREENS[at.step]) { S.at = null; save(); if (now()) front(); return; }
+    if (at) enter(); // also when opened at a saved place: Back goes to the front page, not out of the app
     const d = await debate(at.id).catch(e => { if (e.status === 404 && at.id !== at.base) return null; throw e; }); if (!now()) return;
     if (!d) return go({ id: at.base, step: 'floor', pos: 0 }); // that run is gone, the question is not
     if (at.id !== at.base && (d.parentId !== at.base || at.step === 'floor' || at.step === 'bet')) return go({ id: at.base, step: at.step === 'bet' && d.parentId === at.base ? 'bet' : 'floor', pos: 0 }); // a run of another debate, or a move that belongs to the debate it left
@@ -494,7 +505,7 @@ const mine = i => S.log[i.id]?.mine ? log(i.id).when || 1 : 0;
 const allHeard = i => i.timelines.every(t => log(i.id).ended[t.id]);
 const endedCount = i => i.timelines.filter(t => log(i.id).ended[t.id]).length;
 const unfinished = () => lib.filter(i => halted.has(i.id) || (log(i.id).at && (live || !broke(i)))).sort((x, y) => log(y.id).when - log(x.id).when);
-const halves = (motion, cast, on, big) => ['a', 'b'].map(w => h('button', { class: `half ${w}`, 'aria-label': curl(`${motion} ${cast[w].name}: ${cast[w].label} I’m with ${short(cast[w])}`), onclick: () => on(w) },
+const halves = (motion, cast, on, big) => ['a', 'b'].map(w => h('button', { class: `half ${w}`, 'aria-label': curl(`${motion} ${cast[w].name}: ${big && KNOWN[cast[w].slug] ? `${KNOWN[cast[w].slug]} ` : ''}${cast[w].label} I’m with ${short(cast[w])}`), onclick: () => on(w) },
   big && h('span', {}, h('span', { class: `who ${face(cast[w])}` }, cast[w].name), intro(cast[w])), h('span', { class: `say ${face(cast[w])}` }, cast[w].label), h('span', { class: 'go' }, `I’m with ${short(cast[w])}`)));
 const NUM = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
 function tallyOf(i) { // one square for each way it can go, filled when you have heard it
@@ -503,7 +514,7 @@ function tallyOf(i) { // one square for each way it can go, filled when you have
 }
 function dilemma(i, tag = 'h3') {
   const d = halted.get(i.id), side = log(i.id).side;
-  if (d) return h('section', { class: 'dil' }, h('header', {}, h(tag, { class: 'mid' }, i.motion), h('p', { class: 'broke' }, h('b', {}, 'This one broke off.'), ` What was said is kept. ${ahead(d)}`)),
+  if (d) return h('section', { class: 'dil', id: `d-${i.id}` }, h('header', {}, h(tag, { class: 'mid' }, i.motion), h('p', { class: 'broke' }, h('b', {}, 'This one broke off.'), ` What was said is kept. ${ahead(d)}`)),
     h('button', { class: 'full you', onclick: () => { enter(); pickUp(place(i.id), d); } }, h('b', {}, 'Pick it up'), h('span', {}, `You are with ${short(i.cast[side])}. ${whereWas(i)}`)), d.id !== i.id && halves(i.motion, i.cast, w => start(i.id, w)));
   return h('section', { class: 'dil', id: `d-${i.id}` }, h('header', {}, h(tag, { class: 'mid' }, i.motion),
     log(i.id).at ? h('button', { class: 'link', onclick: () => resume(i.id) }, 'Continue where you left off') : tallyOf(i)), halves(i.motion, i.cast, w => start(i.id, w)));
@@ -530,7 +541,7 @@ function front() {
   const open = lib.filter(i => live ? !broke(i) || S.log[i.id]?.side : i.status === 'completed'); // somebody else's broken run is nobody's business
   if (!open.length && !live) return put(h('div', { class: 'plain' }, h('div', {}), h('div', {}, heading({ class: 'big' }, 'No arguments yet.'), h('p', {}, 'The library is empty.'))));
   const on = unfinished().filter(i => open.includes(i))[0], sound = open.filter(i => !halted.has(i.id) && !broke(i)), rest = sound.filter(i => i !== on), first = rest.find(i => !endedCount(i) && !log(i.id).at) || rest[0] || sound[0], more = open.filter(i => i !== first).sort((x, y) => mine(y) - mine(x) || allHeard(x) - allHeard(y)); // what you wrote yourself comes first, what you know by heart last
-  const cut = on && halted.get(on.id), to = id => document.getElementById(id).scrollIntoView({ behavior: CALM ? 'auto' : 'smooth' });
+  const cut = on && halted.get(on.id), to = id => { const d = document.getElementById(id); d.scrollIntoView({ behavior: CALM ? 'auto' : 'smooth' }); d.querySelector('button')?.focus({ preventScroll: true }); }; // the keyboard goes where the eyes go
   put(h('div', {},
     !first && h('div', { class: 'bar', style: 'padding-inline:var(--gut)' }, heading({ class: 'brand' }, 'Last Word')),
     first && h('section', { class: 'door' },
@@ -597,7 +608,7 @@ function room(d, at, L, item) {
   const back = h('button', { onclick: () => prev() }, 'Back'), pause = h('button', { onclick: () => { paused = !paused; arm(); } }), nextB = h('button', { onclick: () => next() }, 'Next');
   const past = skip(() => nextB), cue = h('i', { class: 'cue', 'aria-hidden': 'true' }), slower = h('button', { onclick: () => { S.slow = !S.slow; save(); paused = false; arm(); } }); let run = null;
   const known = step === 'open' && whole(d, step) && h('button', { class: 'jump', onclick: done }, 'To your move');
-  const mode = h('button', { onclick: () => { S.whole = !S.whole; save(); paused = false; paint(true); arm(); } });
+  const mode = h('button', { onclick: () => { S.whole = !S.whole; save(); paused = false; paint(true); arm(); unread(); } });
   const root = h('div', { id: 'room' }, bar(turn, h('p', { class: 'motion' }, d.motion), known),
     h('div', { class: 'floorplan' }, side, h('div', { class: 'stage' }, name, before, past, now)),
     h('footer', { class: 'foot', onclick: e => { if (e.detail) document.activeElement?.closest('.foot') && document.activeElement.blur(); } }, cue, tally, h('div', { class: 'mark' }, land, hint), h('div', { class: 'moves' }, back, pause, nextB, slower, mode)));
@@ -651,7 +662,7 @@ function room(d, at, L, item) {
     const b = beats[pos]; const ms = blank ? 1300 : ((words(b.text).length * 255 + (b.text.length <= 24 ? 1050 : 800)) * (S.slow ? 1.6 : 1) + (b.last ? 1300 : 0) + (now.classList.contains('vow') ? 1800 : 0));
     later(next, ms); if (!CALM && !blank) run = cue.animate([{ transform: 'none' }, { transform: 'scaleX(0)' }], { duration: ms / SPEED, fill: 'forwards' });
   }
-  function to(p) { pos = p; blank = wait = false; paint(true); arm(); if (S.whole) scrollTo(0, 0); }
+  function to(p) { pos = p; blank = wait = false; paint(true); arm(); if (S.whole) scrollTo(0, 0); unread(); }
   function next() {
     if (wait) return; if (blank) return to(pos);
     const end = S.whole ? beats.findLastIndex(b => b.ti === beats[pos].ti) : pos;
@@ -677,7 +688,7 @@ function room(d, at, L, item) {
     });
   }
   blank = step === 'held' && !S.whole && !pos && !cold && !wait; // let the question hang
-  wake = arm; paint(true); put(root); arm();
+  wake = arm; paint(true); put(root); unread(); arm();
 }
 
 /* ---------- 3. your move ---------- */
@@ -755,6 +766,7 @@ function reckon(d, at, L, item) {
       h('button', { class: 'full you', onclick: () => on('dodge') }, h('b', {}, 'That was a dodge'), h('span', {}, 'Noted for your vote.')))));
   const box = app.querySelector('.claim span'), rg = document.createRange(); rg.selectNodeContents(box); // the walls hug the words
   if (did !== 'withdraw') { const cs = getComputedStyle(box), em = parseFloat(cs.fontSize); box.style.width = `${(Math.max(...[...rg.getClientRects()].map(x => x.width)) + (did === 'narrow' ? 1.18 * em : 0) + 2) / em}em`; box.style.maxWidth = '100%'; }
+  unread();
 }
 
 const journey = (d, L, vote) => { // came in, went home

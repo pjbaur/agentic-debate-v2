@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 
@@ -10,13 +11,19 @@ import { basename, dirname, join } from 'node:path';
 /** The lock files this process holds: its own pid in any other one is a leftover. */
 const held = new Set<string>();
 
+/** SQLite keeps its log beside the name it was given, so two names for one file (hard links) lose rows.
+ *  Also asked on its own, by a command that spends money but takes no lock. */
+export function refuseSecondName(dbPath: string): void {
+  const path = dbPath.trim(); // as the driver does
+  if (existsSync(path) && statSync(path).nlink > 1) {
+    throw new Error(`The database ${path} has a second name (a hard link), and using both would lose data: copy it to a file of its own first.`);
+  }
+}
+
 /** One file, whatever name or link the database is opened by. */
 function lockPath(dbPath: string): string {
+  refuseSecondName(dbPath);
   if (existsSync(dbPath)) {
-    // SQLite keeps its log beside the name it was given, so two names for one file (hard links) lose rows.
-    if (statSync(dbPath).nlink > 1) {
-      throw new Error(`The database ${dbPath} has a second name (a hard link), and using both would lose data: copy it to a file of its own first.`);
-    }
     return `${realpathSync.native(dbPath)}.lock`;
   }
   const dir = dirname(dbPath);
@@ -25,9 +32,9 @@ function lockPath(dbPath: string): string {
 }
 
 /** Create a file that must not exist yet. False when it does. */
-function createNew(path: string): boolean {
+function createNew(path: string, text = `${process.pid}\n`): boolean {
   try {
-    writeFileSync(path, `${process.pid}\n`, { flag: 'wx' });
+    writeFileSync(path, text, { flag: 'wx' });
     return true;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'EEXIST') return false;
@@ -35,15 +42,46 @@ function createNew(path: string): boolean {
   }
 }
 
-/** The pid in a lock; null when it was released meanwhile, NaN when it cannot be read. */
-function holderOf(lock: string): number | null {
+/** What a lock says; null when it was released meanwhile. */
+function readLock(lock: string): string | null {
   try {
-    const text = readFileSync(lock, 'utf-8').trim();
-    return /^[1-9]\d*$/.test(text) ? Number(text) : NaN;
+    return readFileSync(lock, 'utf-8').trim();
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
     throw error;
   }
+}
+
+/** A computer and a start time, as `processMark` writes them. */
+const MARK = /^([0-9A-F-]{36}) [A-Z][a-z]{2} [A-Z][a-z]{2} [ \d]\d \d\d:\d\d:\d\d \d{4}$/;
+
+/**
+ * What tells a process from a later one with the same pid: the computer (its hardware id) and the second it started.
+ * Null when that is not known, which must never count as "another process". macOS only: there the start is
+ * noted once, at the fork, and `ps` prints it as it is (time zone and language pinned, as both change the text).
+ */
+function processMark(pid: number): string | null {
+  if (process.platform !== 'darwin') return null;
+  const ask = (file: string, args: string[]): string =>
+    execFileSync(file, args, { encoding: 'utf-8', env: { TZ: 'UTC', LC_ALL: 'C' }, stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000 }).trim();
+  try {
+    const computer = /"IOPlatformUUID" = "([^"]+)"/.exec(ask('/usr/sbin/ioreg', ['-rd1', '-c', 'IOPlatformExpertDevice']))?.[1];
+    const mark = `${computer} ${ask('/bin/ps', ['-o', 'lstart=', '-p', String(pid)])}`;
+    return MARK.test(mark) ? mark : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Whether the pid in a lock has certainly gone to another process: both marks known, the same computer, another start.
+ * That holds after a restart too. Another computer proves nothing: it may see the same folder, with pids of its own.
+ */
+function isReused(pid: number, mark: string): boolean {
+  const computer = MARK.exec(mark)?.[1];
+  if (computer === undefined) return false;
+  const now = processMark(pid);
+  return now !== null && now !== mark && MARK.exec(now)?.[1] === computer;
 }
 
 function isAlive(pid: number, lock: string): boolean {
@@ -58,13 +96,19 @@ function isAlive(pid: number, lock: string): boolean {
 }
 
 function take(dbPath: string, lock: string): void {
-  if (createNew(lock)) return;
-  const holder = holderOf(lock);
-  if (Number.isNaN(holder)) {
-    throw new Error(`It is not clear who is using the database ${dbPath}: if nothing else is, delete ${lock} and start again.`);
-  }
-  if (holder !== null && isAlive(holder, lock)) {
-    throw new Error(`The database ${dbPath} is already in use by another command that spends money (process ${holder}, see ${lock}): stop that one first, or choose another file with --db.`);
+  const mark = processMark(process.pid);
+  const own = mark === null ? `${process.pid}\n` : `${process.pid}\n${mark}\n`;
+  if (createNew(lock, own)) return;
+  const found = readLock(lock);
+  if (found !== null) {
+    // The pid, and on a second line the mark of its process where that was known.
+    const [, pid, itsMark = ''] = /^([1-9]\d*)(?:\n(.*))?$/.exec(found) ?? [];
+    if (pid === undefined) {
+      throw new Error(`It is not clear who is using the database ${dbPath}: if nothing else is, delete ${lock} and start again.`);
+    }
+    if (isAlive(Number(pid), lock) && !isReused(Number(pid), itsMark)) {
+      throw new Error(`The database ${dbPath} is already in use by another command that spends money (process ${pid}, see ${lock}): stop that one first, or choose another file with --db. If process ${pid} is something else, a killed command left this behind: delete ${lock} and start again.`);
+    }
   }
   // Left behind (or given back since we looked). Only one process may clear it away, or the second would clear away
   // the new lock of the first.
@@ -73,11 +117,12 @@ function take(dbPath: string, lock: string): void {
     throw new Error(`Another command is just taking over the database ${dbPath}: if nothing else is running, delete ${guard} and start again.`);
   }
   try {
-    if (holder !== null && holderOf(lock) === holder) rmSync(lock, { force: true });
+    // All of it, not the pid alone: the process that has the pid now may have taken the lock itself since.
+    if (found !== null && readLock(lock) === found) rmSync(lock, { force: true });
   } finally {
     rmSync(guard, { force: true });
   }
-  if (!createNew(lock)) {
+  if (!createNew(lock, own)) {
     throw new Error(`The database ${dbPath} has just been taken by another command that spends money: stop that one first, or choose another file with --db.`);
   }
 }

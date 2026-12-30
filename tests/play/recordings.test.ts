@@ -11,9 +11,13 @@ import { Value } from '@sinclair/typebox/value';
 import { lastWordRun, personaSlugs, stanceFor } from '@/play/start.js';
 import { textsOf } from '@/format/lastWord.js';
 import { projectPublic } from '@/format/projection.js';
-import { runDebate } from '@/protocol/engine.js';
-import { StepLlm } from '../format/_helpers.js';
-import { eventCount, recording } from './_helpers.js';
+import { buildPersonaDigest } from '@/memory/digest.js';
+import { resumeDebate, runDebate } from '@/protocol/engine.js';
+import { forkWithChallenge } from '@/protocol/fork.js';
+import { prune } from '@/protocol/retention.js';
+import { aggregate, rollup } from '@/protocol/stats.js';
+import { CASE, RULE_B, StepLlm } from '../format/_helpers.js';
+import { A, B, eventCount, MOTION, recording } from './_helpers.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'recordings-'));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -72,13 +76,46 @@ describe('recordings', () => {
     expect(warnings).toEqual([]);
   });
 
-  it('imports a stream once, unchanged', () => {
+  it('imports a stream once, unchanged but for the mark that it is a copy', () => {
     const store = openStore(':memory:');
     importStream(store, good[0]!);
     importStream(store, good[0]!);
     expect(store.readState('rec')).toBe('completed');
     expect(eventCount(store)).toBe(good[0]!.length);
-    expect(store.readStream('rec').map((e) => [e.event_type, e.actor_type, e.payload])).toEqual(good[0]!.map((e) => [e.event_type, e.actor_type, e.payload]));
+    const [start, ...rest] = good[0]!.map((e) => [e.event_type, e.actor_type, e.payload]);
+    expect(store.readStream('rec').map((e) => [e.event_type, e.actor_type, e.payload]))
+      .toEqual([[start![0], start![1], { ...(start![2] as object), imported: true }], ...rest]);
+    expect(good[0]![0]!.payload).not.toHaveProperty('imported');
+    store.close();
+  });
+
+  it('is no debate of this operator: stats and persona memory pass over the copy and its forks', async () => {
+    const store = openStore(':memory:');
+    importStream(store, good[0]!);
+    const ask = (parent: string, id: string) => forkWithChallenge(store, parent, { role_key: 'debater_b', turn_seq: 4, quote: RULE_B, text: CASE }, id);
+    ask('rec', 'asked');
+    await resumeDebate({ store, port: new StepLlm(), debateId: 'asked' });
+    expect(rollup(store)).toEqual(aggregate([]));
+    expect(buildPersonaDigest(store, A.slug)).toBeNull();
+
+    // The same motion argued here counts, once.
+    await runDebate({ ...lastWordRun(MOTION, A, B), store, port: new StepLlm(), debateId: 'own' });
+    expect(store.readStream('own')[0]!.payload).not.toHaveProperty('imported');
+    expect(rollup(store)).toMatchObject({ debates: 1, adjudicated: 1 });
+    expect(buildPersonaDigest(store, A.slug)!.split('\n')).toHaveLength(2);
+    store.close();
+  });
+
+  it('is pruned with its forks, as old as the newest of them', async () => {
+    const store = openStore(':memory:');
+    importStream(store, good[0]!);
+    const wait = () => new Promise((r) => setTimeout(r, 5));
+    await wait();
+    await runDebate({ ...lastWordRun(MOTION, A, B), store, port: new StepLlm(), debateId: 'own' });
+    await wait();
+    forkWithChallenge(store, 'rec', { role_key: 'debater_b', turn_seq: 4, quote: RULE_B, text: CASE }, 'asked');
+    expect(prune(store, { max_count: 1 }, Date.now())).toEqual(['own']);
+    expect(prune(store, { max_count: 0 }, Date.now())).toEqual(['rec', 'asked']);
     store.close();
   });
 });

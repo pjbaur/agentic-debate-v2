@@ -1,3 +1,4 @@
+import { RedactingObs, type TraceEvent } from '@/obs/port.js';
 import { describe, it, expect } from 'vitest';
 import {
   parseRedactionPolicy,
@@ -188,5 +189,14 @@ describe('parseRedactionPolicy', () => {
       expect(error).toBeInstanceOf(RedactionPolicyError);
       expect((error as RedactionPolicyError).issues).toEqual(expected);
     }
+  });
+});
+
+describe('RedactingObs: the reason of a failure', () => {
+  it.each(['debate_failed', 'debate_aborted'] as const)('masks it in %s, as a provider may echo the prompt', (kind) => {
+    const seen: TraceEvent[] = [];
+    const obs = new RedactingObs({ enabled: true, trace: (e) => { seen.push(e); } }, { patterns: [{ match: 'SECRET' }] });
+    obs.trace({ kind, debate_id: 'd', reason: 'provider said: SECRET plan' });
+    expect(JSON.stringify(seen)).not.toContain('SECRET');
   });
 });

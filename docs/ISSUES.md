@@ -4,9 +4,7 @@ Open items only. This repo is local-only (no issue tracker); a resolved item is
 DELETED here, not annotated — git history already records what was fixed and
 when. This is the design's §9 deviation, recorded as a known compromise.
 
-- `rejudgeDebate` takes no `signal`, so a shutdown cannot cancel a judge it has started.
-- Asking a new question of a recorded debate imports that debate, which then counts in `debate stats` and persona memory.
-- `debate export` and `debate stats` create the database file when it does not exist.
-- A lock left by a killed process stays if its pid has since gone to another process; the message says which file to delete.
-- Only `play --live` and `record` refuse a database with a second name (hard link); `run` and `live` do not.
-- On a phone of 375x667 or less the longest answers scroll, and a word of 200 characters breaks anywhere.
+- A lock left by a killed process whose pid now belongs to another process still has to be deleted by hand (the message names the file) when: it is not on macOS; an older version or another computer wrote the lock; `ps` or `ioreg` gives no answer; or the new process started in the same second as the old one. An unreadable lock and a leftover `.takeover` file have to be deleted by hand too.
+- A recording imported before imports were marked still counts in `debate stats` and persona memory.
+- `live` checks for a second name of the database (hard link) when it starts, not when the first browser connects.
+- `npm audit` reports 3 findings in the test tooling only (vitest); fixing them needs a major upgrade.
