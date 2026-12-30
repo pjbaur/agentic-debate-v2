@@ -82,3 +82,26 @@ The owner chose what ships: 32 new debates and 9 old ones, 41 in all.
 
 Still weak: the judge's advice gives in to the winner in two shipped debates (recline 1, publish 1). In five dilemmas the same side wins every time
 (novel, slice, matchmaker, parents, recline), and in phone every speaker who is asked stands by the rule, so one bet always wins there.
+
+## All nine again with the combined texts, 30 December 2026
+
+Three changes were combined: Nietzsche's new card with speakers that think first, the last reason about somebody already in the argument, and the words to the
+loser in one call by Opus 5.5. All nine dilemmas were recorded once with the texts of eb630e2: 45 debates, 577 calls, about three hours, none repeated. Ten speeches
+ran into the 120 s limit and came at the second try. The recordings are not shipped; the owner decides.
+
+One AI read all of them. No debate ends in agreement or thanks, no speaker drops their side, and none of the 43 notes to the loser gives in to the winner (7 of 42 the day before).
+
+**The speeches are not plainer.** Three blind Claude readers marked two debates per dilemma from each day, shuffled in one packet; a sentence counts when two of them call it hard.
+They are stricter than glm-5.4 was, so compare only within this table.
+
+| Hard sentences in the speeches | 29 December | 30 December |
+|---|---|---|
+| All nine | 109 of 725 | 105 of 702 |
+| Socrates | 39 of 191 | 20 of 193 |
+| Curie | 20 of 175 | 23 of 187 |
+| Darwin | 21 of 136 | 20 of 135 |
+| Nietzsche | 29 of 223 | 42 of 187 |
+
+- **Better:** slice (15 to 5), matchmaker (13 to 8), memory (19 to 14). **Worse:** parents (8 to 18), mammoth (9 to 16).
+- **The bet:** 29 of 36 answers now stand by the rule, 15 of 36 the day before. In matchmaker, parents, memory and publish all four do.
+- **The winner:** the same side wins all five in novel, matchmaker, memory, mammoth and recline.
