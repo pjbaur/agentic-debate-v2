@@ -92,6 +92,8 @@ export const PLAIN_TEXTS: LastWordTexts = {
   heldWords: 65,
   heldTask,
   finalLineTask,
+  // Without it glm-5.4 writes a speech in one go and never notices that a sentence is a riddle. It makes a speech take about 30 s instead of 5.
+  thinking: 'high',
   judgePrompt: { path: 'src/format/plain.ts', body: judgeBody },
   verdictFields: {
     crux: 'the choice they really disagreed about by the end, as one plain question of at most 18 words that somebody who heard none of it would understand, without a hint of who won',

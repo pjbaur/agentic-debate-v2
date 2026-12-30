@@ -11,6 +11,8 @@ export interface CompletionRequest {
   model: string;
   system: string;
   prompt: string;
+  /** Let the model reason before it replies. The reasoning costs tokens and time, and is never part of `text`. */
+  thinking?: 'high';
 }
 
 /**

@@ -155,6 +155,8 @@ export interface LastWordTexts {
   heldWords: number;
   heldTask: string;
   finalLineTask: string;
+  /** Set when the speakers reason before they speak. */
+  thinking?: 'high';
   judgePrompt: { path: string; body: string };
   /** What the judge is asked to write, inside a JSON string. */
   verdictFields: { crux: string; effect: string; verdict: string; /** Asked just before the verdict to keep it on the loser's side; the reply is not read. */ loserSide?: string };

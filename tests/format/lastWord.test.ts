@@ -3,7 +3,8 @@ import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { BEATS, countWords, findVerbatim, FLOOR_GUIDE, HOUSE_RULES, oneLine, wordCap } from '@/format/lastWord.js';
 import { loadCard } from '@/personas/loader.js';
-import { parseHeldReply } from '@/roles/lastWord.js';
+import { buildBeatRequest, buildFinalLineRequest, buildFloorRequest, buildHeldRequest, parseHeldReply } from '@/roles/lastWord.js';
+import { FORMAT } from './_helpers.js';
 
 const PERSONAS = fileURLToPath(new URL('../../personas', import.meta.url));
 
@@ -21,6 +22,28 @@ describe('last_word_v1 helpers', () => {
     expect(FLOOR_GUIDE).toContain('at most 20 words');
     expect(HOUSE_RULES).not.toMatch(/STAND|NARROW|WITHDRAW/);
     expect([wordCap(60), wordCap(35)]).toEqual([90, 53]);
+  });
+
+  it('lets the speakers of v2 think before they speak, and nobody in v1', () => {
+    const ask = (id: 'last_word_v1' | 'last_word_v2') => {
+      const base = { format: { ...FORMAT, id }, topic: 't', names: { debater_a: 'A', debater_b: 'B' }, model: 'm' };
+      const speaker = { ...base, roleKey: 'debater_a' as const, extensions: [] };
+      const lines = [{ kind: 'challenge' as const, seq: 1, role_key: 'debater_a' as const, quote: 'q', case: 'c', text: 'x' }];
+      return [
+        buildBeatRequest({ ...speaker, lines: [], round: 1 }), buildHeldRequest({ ...speaker, lines }), buildFinalLineRequest({ ...speaker, lines: [] }),
+        buildFloorRequest({ ...base, lines: [] }),
+      ].map((request) => request.thinking);
+    };
+    expect(ask('last_word_v2')).toEqual(['high', 'high', 'high', undefined]);
+    expect(ask('last_word_v1')).toEqual([undefined, undefined, undefined, undefined]);
+  });
+
+  it('answers a retry without thinking, so that two slow calls in a row cannot end a debate', () => {
+    // Seen live: reasoning ran past the limiter's deadline twice, and the debate was aborted in its second speech.
+    const speaker = { format: { ...FORMAT, id: 'last_word_v2' as const }, topic: 't', names: { debater_a: 'A', debater_b: 'B' }, model: 'm', roleKey: 'debater_a' as const, extensions: [], lines: [] };
+    const retryReason = { kind: 'too_slow' as const, timeoutMs: 1 };
+    expect(buildBeatRequest({ ...speaker, round: 1, retryReason })).not.toHaveProperty('thinking');
+    expect(buildFinalLineRequest({ ...speaker, retryReason })).not.toHaveProperty('thinking');
   });
 
   it('finds a quote whatever its quotation marks, and returns the original', () => {

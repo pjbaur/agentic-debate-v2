@@ -33,6 +33,8 @@ type ModelResolver = Models['getModel'];
 // whole debate. Five retries wait about 15 s in all, inside the turn deadline.
 const CALL_OPTIONS = { maxRetries: 5 };
 
+const reasoningOf = ({ thinking }: CompletionRequest): { reasoning?: 'high' } => (thinking ? { reasoning: thinking } : {});
+
 export interface PiLlmDeps {
   completeFn?: CompleteFn;
   streamFn?: StreamFn;
@@ -87,7 +89,7 @@ export class PiLlm implements LlmPort {
 
   async complete(req: CompletionRequest, signal?: AbortSignal): Promise<CompletionResult> {
     const { model, context } = this.resolve(req);
-    const message = await this.completeFn(model, context, { ...CALL_OPTIONS, signal });
+    const message = await this.completeFn(model, context, { ...CALL_OPTIONS, ...reasoningOf(req), signal });
     return this.mapResult(message);
   }
 
@@ -101,7 +103,7 @@ export class PiLlm implements LlmPort {
    */
   async *stream(req: CompletionRequest, signal?: AbortSignal): AsyncIterable<CompletionChunk> {
     const { model, context } = this.resolve(req);
-    const events = this.streamFn(model, context, { ...CALL_OPTIONS, signal });
+    const events = this.streamFn(model, context, { ...CALL_OPTIONS, ...reasoningOf(req), signal });
     for await (const event of events) {
       if (event.type === 'text_delta') {
         yield { type: 'delta', text: event.delta };
