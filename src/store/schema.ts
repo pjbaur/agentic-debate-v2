@@ -123,6 +123,10 @@ export function applySchema(db: Database.Database): void {
   // one reading, and that reading is checked again under the write lock.
   const version = (): number => db.pragma('user_version', { simple: true }) as number;
   const found = version();
+  // Unstamped and holding other tables: somebody else's database, which must not gain ours.
+  const foreign = (): boolean => db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name NOT IN ('debates', 'events') AND name NOT LIKE 'sqlite_%'").get() !== undefined;
+  // First, as two processes opening one new file collide less that way, but never on a file that is not ours.
+  if (found === SCHEMA_VERSION || LEGACY_SCHEMA_VERSIONS.has(found) || (found === 0 && !foreign())) db.pragma('journal_mode = WAL');
   if (LEGACY_SCHEMA_VERSIONS.has(found)) {
     // A file nobody may write cannot be upgraded. Its rows are legal as they are, so it opens for reading.
     if (!db.memory && !writable(db.name)) return;
@@ -130,9 +134,7 @@ export function applySchema(db: Database.Database): void {
   } else if (found === 0) {
     db.transaction(() => {
       if (version() !== 0) return;
-      // Unstamped and holding other tables: somebody else's database, which must not gain ours.
-      const foreign = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name NOT IN ('debates', 'events') AND name NOT LIKE 'sqlite_%'").get();
-      if (foreign) throw new Error(`${db.name} is not a debate database: it holds other tables. Choose another file with --db.`);
+      if (foreign()) throw new Error(`${db.name} is not a debate database: it holds other tables. Choose another file with --db.`);
       db.exec(SCHEMA_DDL);
       db.pragma(`user_version = ${SCHEMA_VERSION}`);
     }).immediate();
@@ -142,6 +144,5 @@ export function applySchema(db: Database.Database): void {
   if (now !== SCHEMA_VERSION) {
     throw new SchemaDriftError(SCHEMA_VERSION, now);
   }
-  db.pragma('journal_mode = WAL'); // only now known to be ours to change
   db.exec(SCHEMA_DDL);
 }
