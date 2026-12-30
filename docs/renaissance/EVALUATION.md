@@ -165,6 +165,7 @@ A reviewer then noticed that every question in the novel and last-slice dilemmas
 won. Both were recorded twice more (20 timelines, 253 calls) and one recording of each was chosen, by reading, for its
 examples and for having both outcomes. Across the shipped library the thinkers now stand by the rule 16 times and give
 ground 16 times. In four of the nine dilemmas one side still wins every time (slice, matchmaker, parents, recline).
+Seven dilemmas were recorded again later, in plainer words; the current numbers are in PLAIN.md.
 
 ## Loop 4: when things go wrong, and coming back
 

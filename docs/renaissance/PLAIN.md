@@ -4,7 +4,7 @@ Item 1 after loop 5. Format `last_word_v2` (`src/format/plain.ts`) is `last_word
 
 ## The worst lines of the recorded library
 
-All from `recordings/`, word for word.
+All from `recordings/` as it was at 2e25811, word for word. Most of those debates have been replaced since (see "The library, recorded again").
 
 | Line | Who, where | Why it is hard |
 |---|---|---|
@@ -62,3 +62,23 @@ Between the first trial and the final one, three faults were fixed, found by rea
 Still weak: the judge's reply sometimes gives in to the winner (both slice rulings of the final trial tell Darwin to eat openly). Speakers invent small facts about their lives.
 
 This is one model marking its own writing, and single readings differ by half, so read the direction and not the decimals. The other judgements are the reading of one AI. None of it is user research.
+
+## The library, recorded again, 29 December 2026
+
+All nine dilemmas were recorded once with the texts of 6d64640: 45 debates, 597 calls, none repeated. One AI read all of them. glm-5.4 marked two debates
+per dilemma, one without a question and one with, as in the trials; the questions differ between old and new.
+
+| | Old library | New recordings, all nine |
+|---|---|---|
+| Hard sentences in the speeches | 125 of 728 | 61 of 725 |
+| Of these, Nietzsche's | 58 | 23 |
+
+The owner chose what ships: 32 new debates and 9 old ones, 41 in all.
+
+- **New:** novel, phone, matchmaker, memory, mammoth, recline, publish.
+- **Left out of these:** novel 5 (Nietzsche gives in), phone 4 (the question hints at a daughter who poisoned herself), recline 5 (Darwin reclines too).
+- **Old recordings kept:** slice (in the new one, all four rulings against Darwin advise the side of Socrates) and parents (an abusive father in two debates, a wrong
+  fact about Darwin's mother in a third). These two still speak in the old, harder words.
+
+Still weak: the judge's advice gives in to the winner in two shipped debates (recline 1, publish 1). In five dilemmas the same side wins every time
+(novel, slice, matchmaker, parents, recline), and in phone every speaker who is asked stands by the rule, so one bet always wins there.
