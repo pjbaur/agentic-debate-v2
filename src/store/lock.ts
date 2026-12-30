@@ -11,13 +11,19 @@ import { basename, dirname, join } from 'node:path';
 /** The lock files this process holds: its own pid in any other one is a leftover. */
 const held = new Set<string>();
 
+/** SQLite keeps its log beside the name it was given, so two names for one file (hard links) lose rows.
+ *  Also asked on its own, by a command that spends money but takes no lock. */
+export function refuseSecondName(dbPath: string): void {
+  const path = dbPath.trim(); // as the driver does
+  if (existsSync(path) && statSync(path).nlink > 1) {
+    throw new Error(`The database ${path} has a second name (a hard link), and using both would lose data: copy it to a file of its own first.`);
+  }
+}
+
 /** One file, whatever name or link the database is opened by. */
 function lockPath(dbPath: string): string {
+  refuseSecondName(dbPath);
   if (existsSync(dbPath)) {
-    // SQLite keeps its log beside the name it was given, so two names for one file (hard links) lose rows.
-    if (statSync(dbPath).nlink > 1) {
-      throw new Error(`The database ${dbPath} has a second name (a hard link), and using both would lose data: copy it to a file of its own first.`);
-    }
     return `${realpathSync.native(dbPath)}.lock`;
   }
   const dir = dirname(dbPath);

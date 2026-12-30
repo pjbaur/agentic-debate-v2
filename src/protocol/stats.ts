@@ -249,7 +249,8 @@ export function rollup(store: SqliteStore): Stats {
   const items = store
     .listDebates()
     .map((row) => store.readStream(row.id))
-    .filter((events) => countsAsDebate(events))
+    // Empty when another process pruned it since the list was read.
+    .filter((events) => events.length > 0 && countsAsDebate(events))
     .map(computeDebateStats);
   return aggregate(items);
 }

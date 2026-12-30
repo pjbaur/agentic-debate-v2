@@ -167,7 +167,7 @@ export async function servePlay({ port, html, recordings, store, live }: PlaySer
 
   /** Recorded debates in file order, then stored ones, newest first. */
   function library(): LibraryItem[] {
-    const stored = (store?.listDebates() ?? []).filter((row) => !recorded.has(row.id)).map((row) => store!.readStream(row.id));
+    const stored = (store?.listDebates() ?? []).filter((row) => !recorded.has(row.id)).map((row) => store!.readStream(row.id)).filter((events) => events.length > 0); // empty: pruned meanwhile
     const items = projectLibrary([...recordings, ...stored]).map((item) => honest({ ...item, recorded: recorded.has(item.id) }));
     return [...items.filter((i) => i.recorded), ...items.filter((i) => !i.recorded).reverse()];
   }

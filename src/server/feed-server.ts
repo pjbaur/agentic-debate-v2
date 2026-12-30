@@ -20,7 +20,8 @@
  * (the CLI passes `runDebate` with a real `PiLlm`; tests pass a scripted fake), so
  * the server itself is fully unit-testable without an LLM or money.
  */
-import { createServer, type Server } from 'node:http';
+import { createServer, type Server, type IncomingMessage } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { feedFrame, type FeedEvent, type FeedPort } from '../obs/feed.js';
 
 /**
@@ -164,6 +165,11 @@ export function createFeedServer(opts: FeedServerOptions): FeedServer {
       res.end(opts.html);
       return;
     }
+    if (!fromHere(req)) {
+      res.writeHead(403, { 'Content-Type': 'text/plain' });
+      res.end('This server only answers this computer.');
+      return;
+    }
     if (path === '/feed') {
       res.writeHead(200, {
         'Content-Type': 'text/event-stream',
@@ -184,11 +190,19 @@ export function createFeedServer(opts: FeedServerOptions): FeedServer {
   });
 
   const hostname = opts.hostname ?? '127.0.0.1';
+  const port = (): number => (server.address() as AddressInfo | null)?.port ?? opts.port;
+  /** A page elsewhere could start the paid run or read it: it cannot fake either header. */
+  function fromHere(req: IncomingMessage): boolean {
+    const host = (req.headers.host ?? '').toLowerCase();
+    const site = req.headers['sec-fetch-site'];
+    return [hostname, '127.0.0.1', 'localhost'].some((name) => host === `${name}:${port()}`)
+      && (site === undefined || site === 'same-origin' || site === 'none');
+  }
   return {
     server,
     feed,
     get url() {
-      return `http://${hostname}:${opts.port}/`;
+      return `http://${hostname}:${port()}/`;
     },
     done,
     close: () =>
@@ -207,6 +221,10 @@ export function createFeedServer(opts: FeedServerOptions): FeedServer {
 export async function serveFeed(opts: FeedServerOptions): Promise<FeedServer> {
   const s = createFeedServer(opts);
   const hostname = opts.hostname ?? '127.0.0.1';
-  await new Promise<void>((resolve) => s.server.listen(opts.port, hostname, resolve));
+  await new Promise<void>((resolve, reject) => {
+    s.server.once('error', (error: NodeJS.ErrnoException) =>
+      reject(error.code === 'EADDRINUSE' ? new Error(`Port ${opts.port} is already in use: choose another with --port.`) : error));
+    s.server.listen(opts.port, hostname, resolve);
+  });
   return s;
 }

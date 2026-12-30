@@ -1,3 +1,4 @@
+import { get } from 'node:http';
 import { describe, it, expect } from 'vitest';
 import { get as httpGet, type IncomingMessage } from 'node:http';
 import { feedFrame, type FeedEvent } from '@/obs/feed.js';
@@ -269,5 +270,38 @@ describe('serveFeed end-to-end (loopback, port 0)', () => {
     } finally {
       await server.close();
     }
+  });
+});
+
+describe('serveFeed only answers this computer', () => {
+  const start = async () => {
+    let runs = 0;
+    const server = await serveFeed({ port: 0, html: 'x', run: async () => { runs++; return { debate_id: 'd', state: 'completed' }; } });
+    return { server, runs: () => runs };
+  };
+  const status = (url: string, headers: Record<string, string>) =>
+    new Promise<number>((resolve, reject) => { get(url, { headers }, (res) => { res.resume(); resolve(res.statusCode!); }).on('error', reject); });
+
+  it('prints the port it really has', async () => {
+    const { server } = await start();
+    expect(server.url).not.toContain(':0/');
+    await server.close();
+  });
+
+  it.each([
+    { host: 'evil.example' },
+    { 'sec-fetch-site': 'cross-site' },
+  ] as Record<string, string>[])('refuses %o without starting the run', async (headers) => {
+    const { server, runs } = await start();
+    expect(await status(`${server.url}feed`, headers)).toBe(403);
+    expect(runs()).toBe(0);
+    await server.close();
+  });
+
+  it('rejects, rather than crashes, on a busy port', async () => {
+    const { server } = await start();
+    const port = Number(new URL(server.url).port);
+    await expect(serveFeed({ port, html: 'x', run: async () => ({ debate_id: 'd', state: 'completed' }) })).rejects.toThrow(`Port ${port} is already in use`);
+    await server.close();
   });
 });
