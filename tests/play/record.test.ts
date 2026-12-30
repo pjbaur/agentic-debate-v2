@@ -7,12 +7,12 @@ import type { LlmPort } from '@/llm/port.js';
 import { loadRecordings } from '@/play/recordings.js';
 import { loadDilemmas, recordDilemmas } from '@/play/record.js';
 import { openStore, type SqliteStore } from '@/store/sqlite.js';
-import { DRAFT, FLOOR, StepLlm } from '../format/_helpers.js';
+import { ADVICE, FLOOR, StepLlm } from '../format/_helpers.js';
 import { A, B, eventCount, MOTION } from './_helpers.js';
 
 const NOVEL = { id: 'novel', motion: MOTION, a: A, b: B };
 const PHONE = { id: 'phone', motion: 'Check their phone.', a: { ...A, slug: 'curie' }, b: B };
-const CALLS = 3 + 15 + 4 * 16;
+const CALLS = 3 + 11 + 4 * 12;
 
 const root = mkdtempSync(join(tmpdir(), 'record-'));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -41,8 +41,8 @@ describe('debate record', () => {
     expect(cases).toEqual([...FLOOR.a.cases, ...FLOOR.b.cases]);
     expect(port.calls).toHaveLength(CALLS);
     expect(lines).toHaveLength(5);
-    expect(lines).toContainEqual(expect.stringMatching(/^novel, no question: no stance, winner Socrates, \d+ s, 18 calls$/));
-    expect(lines).toContainEqual(expect.stringMatching(/^novel, question b2: narrow, winner Socrates, \d+ s, 16 calls$/));
+    expect(lines).toContainEqual(expect.stringMatching(/^novel, no question: no stance, winner Socrates, \d+ s, 14 calls$/));
+    expect(lines).toContainEqual(expect.stringMatching(/^novel, question b2: narrow, winner Socrates, \d+ s, 12 calls$/));
   });
 
   it('replaces a link at the name of a recording, and leaves alone what it points to', async () => {
@@ -57,7 +57,7 @@ describe('debate record', () => {
   });
 
   it('says when the words to the loser came from another model than planned', async () => {
-    const port = new StepLlm({ draft: (req) => { if (req.model.startsWith('anthropic/')) throw new Error('no credit'); return JSON.stringify(DRAFT); } });
+    const port = new StepLlm({ advice: (req) => { if (req.model.startsWith('anthropic/')) throw new Error('no credit'); return JSON.stringify(ADVICE); } });
     expect(await record(port)).toBe(true);
     expect(lines).toHaveLength(5);
     expect(lines.every((l) => l.endsWith('calls, words to the loser by zai/glm-5.4, because: no credit'))).toBe(true);
@@ -81,7 +81,7 @@ describe('debate record', () => {
     expect(loadRecordings(outDir)).toHaveLength(4);
     const again = new StepLlm();
     expect(await record(again)).toBe(true);
-    expect(again.calls).toHaveLength(16);
+    expect(again.calls).toHaveLength(12);
     expect(loadRecordings(outDir)).toHaveLength(5);
     expect(store.listDebates()).toHaveLength(5);
   });
@@ -110,14 +110,14 @@ describe('debate record', () => {
     expect(existsSync(outDir)).toBe(false);
     const again = new StepLlm();
     expect(await record(again)).toBe(true);
-    expect(new Set(again.steps)).toEqual(new Set(['judge', 'draft', 'choose', 'pick']));
+    expect(new Set(again.steps)).toEqual(new Set(['judge', 'advice']));
   });
 
   it('puts a case that is there twice, but for capitals and spacing, only once', async () => {
     const [first] = FLOOR.a.cases;
     const port = new StepLlm({ floor: JSON.stringify({ ...FLOOR, a: { ...FLOOR.a, cases: [first, first!.toUpperCase().replace(' ', '  ')] } }) });
     expect(await record(port)).toBe(true);
-    expect(port.calls).toHaveLength(CALLS - 16);
+    expect(port.calls).toHaveLength(CALLS - 12);
     expect(loadRecordings(outDir)).toHaveLength(4);
     const idle = new StepLlm();
     expect(await record(idle)).toBe(true);

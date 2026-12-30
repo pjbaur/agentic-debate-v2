@@ -147,8 +147,8 @@ Scores, each from 1 to 5:
 - framework_integrity: kept to their own stated rule, or openly owned the change.`,
 };
 
-/** The three steps of the words to the loser: think of answers, choose one and finish it, pick between two finished ones. */
-export type AdviceTexts = Record<'draft' | 'choose' | 'pick', { system: string; ask: string }>;
+/** What the writer of the words to the loser is told, and the reply it is asked for. */
+export interface AdviceTexts { system: string; ask: string }
 
 /** Everything a version says to a model, except the floor guide, which they share. */
 export interface LastWordTexts {

@@ -21,10 +21,7 @@ import {
   parseVerdictReply,
   type SpeakerParams,
 } from '../roles/lastWord.js';
-import {
-  buildChoiceRequest, buildDraftRequest, buildPickRequest, joinDrafts, noteText, parseChoice, parseDraft, parsePick,
-  type AdviceParams, type Note,
-} from '../roles/advice.js';
+import { buildAdviceRequest, noteText, parseAdvice, soundest, type AdviceParams, type Note } from '../roles/advice.js';
 import { aggregateRfd, buildJudgeRequest, parseJudgeResponse } from '../roles/judge.js';
 import {
   buildCurveballRequest,
@@ -1113,33 +1110,29 @@ async function together<T>(running: Promise<T>[], broken: AbortController): Prom
   return settled as T[];
 }
 
-/**
- * The words to the loser, or null when no usable ones came. A step that fails is
- * done without, because the verdict never waits for good advice: one draft, one
- * choice or no pick is enough. When a call throws, the debate fails as with any other.
- */
-async function writeAdvice(
-  p: AdviceParams,
-  call: (request: CompletionRequest) => Promise<CompletionResult | null>,
-  broken: AbortController,
-): Promise<Note | null> {
-  const ask = async <T>(request: CompletionRequest, parse: (text: string) => T | null): Promise<T | null> => {
-    const result = await call(request);
-    try {
-      return result && parse(result.text);
-    } catch {
-      return null; // not JSON
-    }
-  };
-  const twice = async <T>(request: CompletionRequest, parse: (text: string) => T | null): Promise<T[]> =>
-    (await together([ask(request, parse), ask(request, parse)], broken)).flatMap((x) => (x === null ? [] : [x]));
+/** How often the words to the loser are asked for, when nothing usable came back. */
+const ADVICE_ATTEMPTS = 2;
 
-  const drafts = await twice(buildDraftRequest(p), (text) => parseDraft(text, p));
-  if (drafts.length === 0) return null;
-  const draft = joinDrafts(drafts);
-  const [x, y] = await twice(buildChoiceRequest(p, draft), (text) => parseChoice(text, draft));
-  if (!x || !y) return x ?? null;
-  return (await ask(buildPickRequest(p, [x, y]), parsePick)) === 'Y' ? y : x;
+/**
+ * The words to the loser, or null when no usable ones came: the verdict never waits
+ * for good advice. One call is the rule. A reply without a note that can be shown,
+ * or none within the deadline, is asked for once more. When a call throws, the
+ * debate fails as with any other.
+ */
+async function writeAdvice(p: AdviceParams, call: (request: CompletionRequest) => Promise<CompletionResult | null>): Promise<Note | null> {
+  const request = buildAdviceRequest(p);
+  for (let attempt = 0; attempt < ADVICE_ATTEMPTS; attempt++) {
+    const result = await call(request);
+    let notes: Note[] = [];
+    try {
+      notes = result ? parseAdvice(result.text, p) : [];
+    } catch {
+      // not JSON
+    }
+    const note = soundest(notes, p);
+    if (note) return note;
+  }
+  return null;
 }
 
 /**
@@ -1210,7 +1203,8 @@ async function runVerdict(
     const winner = reply.verdict.epilogue.named_winner;
     const loser = winner === 'debater_a' ? 'debater_b' : 'debater_a';
     const write = async (model: string, broken: AbortController): Promise<string | null> => {
-      const note = await writeAdvice({ ...common, model, texts: advice, loser }, callUntil(broken), broken);
+      const reasoning = model === config.model.judge ? 'low' : 'medium';
+      const note = await writeAdvice({ ...common, model, texts: advice, loser, winner: names[winner], reasoning }, callUntil(broken));
       const text = note && noteText(note, names[winner]);
       return text && text.length <= EPILOGUE_TEXT_MAX ? text : null;
     };

@@ -145,9 +145,9 @@ describe('a new last_word_v1 debate', () => {
     expect(sent('debater_b').at(-1)!.prompt).toContain(texts.finalLineTask);
     const [one, two, ...advice] = sent('judge');
     expect([one, two].every((c) => c!.system === texts.judgePrompt.body && !c!.prompt.includes('"verdict"'))).toBe(true);
-    const { draft, choose, pick } = texts.advice!;
-    expect(advice.map((c) => c.system)).toEqual([draft, draft, choose, choose, pick].map((step) => step.system));
-    expect(advice.every((c) => c.reasoning === 'low')).toBe(true);
+    expect(advice.map((c) => c.system)).toEqual([texts.advice!.system]);
+    expect(advice[0]!.prompt.endsWith(texts.advice!.ask)).toBe(true);
+    expect(advice.every((c) => c.reasoning === 'medium')).toBe(true);
     expect(projectPublic(store.readStream('new')).verdict).toMatchObject({ winner: 'a', toTheLoser: NOTE });
     store.close();
   });
