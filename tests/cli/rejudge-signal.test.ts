@@ -11,6 +11,7 @@ import type { ConfigSnapshot, PersonaSnapshot } from '@/events/types.js';
 // The command builds its own PiLlm: replaced by a judge that only an abort ends.
 const judge = vi.hoisted(() => ({ signal: undefined as AbortSignal | undefined, onCall: () => {} }));
 vi.mock('@/llm/pi.js', () => ({
+  modelProblem: async () => null,
   PiLlm: class {
     complete(_req: unknown, signal?: AbortSignal) {
       return new Promise((_resolve, reject) => {

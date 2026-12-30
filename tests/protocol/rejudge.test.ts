@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { openStore, type SqliteStore } from '@/store/sqlite.js';
 import { CannedLlm } from '@/llm/canned.js';
 import { runDebate, resumeDebate, rejudgeDebate, RejudgeError, type RunDebateParams } from '@/protocol/engine.js';
-import { reconstruct } from '@/replay/reconstruct.js';
+import { deriveState, reconstruct } from '@/replay/reconstruct.js';
 import { computeDebateStats } from '@/protocol/stats.js';
 import { buildDebaterContext, buildJudgeContext } from '@/visibility/contexts.js';
 import type { ConfigSnapshot, PersonaSnapshot, FinalResultRecordedPayload, JudgeResultRecordedPayload } from '@/events/types.js';
@@ -237,5 +237,18 @@ describe('rejudgeDebate with a signal (shutdown)', () => {
 
     expect(outcome).toEqual({ debate_id: 'd1', state: 'completed', stopped: true });
     expect(store.readStream('d1')).toHaveLength(before);
+  });
+});
+
+describe('the state of a reopened debate, as replay derives it', () => {
+  it('is running after debate_rejudged, as the store says', async () => {
+    const store = openStore(':memory:');
+    await runFailedJudge(store);
+    const stop = new AbortController();
+    const port: LlmPort = { complete: async () => { stop.abort(); return { text: RFD, usage: { input_tokens: 0, output_tokens: 0 } }; }, stream: () => { throw new Error('unused'); } };
+    await rejudgeDebate({ store, port, debateId: 'd1', signal: stop.signal });
+    expect(store.readState('d1')).toBe('running');
+    expect(deriveState(store.readStream('d1'))).toBe('running');
+    store.close();
   });
 });

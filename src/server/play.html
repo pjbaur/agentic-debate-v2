@@ -199,6 +199,10 @@ table { border-collapse: collapse; font-variant-numeric: tabular-nums; } th, td 
   .floorplan { grid-template-columns: minmax(0, 1fr) clamp(15rem, 27vw, 27rem); } #room.b .floorplan { grid-template-columns: clamp(15rem, 27vw, 27rem) minmax(0, 1fr); }
   .floorplan .exhibit { order: 1; } #room.b .floorplan .exhibit { order: 0; }
 }
+/* a tablet held upright: the foot has no room for one row */
+@media (min-width: 761px) and (max-width: 1000px) and (min-height: 600px) {
+  .foot { grid-template-columns: 1fr auto; } .foot .mark { grid-column: 2; } .foot .tally { grid-column: 1; grid-row: 1; } .foot .moves { grid-column: 1 / -1; }
+}
 @media (max-width: 760px) {
   :root { --gut: 1.25rem; } html { scroll-padding-bottom: 8rem; }
   .big { font-size: 2.2rem; }
@@ -227,7 +231,7 @@ table { border-collapse: collapse; font-variant-numeric: tabular-nums; } th, td 
   table { font-size: .9375rem; } th, td { padding-right: .8rem; }
 }
 @media (max-width: 760px) and (max-height: 720px) {
-  .reckon .body { padding-bottom: .4rem; gap: .7rem; } .reckon .full { padding-block: .5rem; } .reckon .full span { -webkit-line-clamp: 1 !important; }
+  .reckon .body { padding-bottom: .4rem; gap: .7rem; } .reckon .full { padding-block: .5rem; } .reckon .full span { -webkit-line-clamp: 2 !important; }
   .big { font-size: 1.95rem; } #before { display: none; } .stage { grid-template-rows: auto 1fr; } .whole #now { --fs: 1.09rem; line-height: 1.36; } #now.long { --fs: 1.4rem; } #now.vast { --fs: 1.15rem; } #now { --fs: 1.8rem; } .half .say { --fs: 2.2rem; }
   .opt blockquote, .one .opt blockquote { --fs: 1.35rem; } .move:not(.one) .opt h2 { display: none; } .own > .card { padding-block: .55rem; } .cards { gap: .35rem; } .card .do { padding: .22rem .6rem .28rem; } .card, .one .card:not(.bet) { font-size: 1.0625rem; line-height: 1.18; padding: .5rem .8rem .6rem; gap: .4rem; } .opt { padding-block: .5rem; gap: .45rem; } .stage { min-height: 14rem; } .seal { padding-block: .8rem; }
 }
@@ -500,7 +504,7 @@ const mine = i => S.log[i.id]?.mine ? log(i.id).when || 1 : 0;
 const allHeard = i => i.timelines.every(t => log(i.id).ended[t.id]);
 const endedCount = i => i.timelines.filter(t => log(i.id).ended[t.id]).length;
 const unfinished = () => lib.filter(i => halted.has(i.id) || (log(i.id).at && (live || !broke(i)))).sort((x, y) => log(y.id).when - log(x.id).when);
-const halves = (motion, cast, on, big) => ['a', 'b'].map(w => h('button', { class: `half ${w}`, 'aria-label': curl(`${motion} ${cast[w].name}: ${cast[w].label} I’m with ${short(cast[w])}`), onclick: () => on(w) },
+const halves = (motion, cast, on, big) => ['a', 'b'].map(w => h('button', { class: `half ${w}`, 'aria-label': curl(`${motion} ${cast[w].name}: ${big && KNOWN[cast[w].slug] ? `${KNOWN[cast[w].slug]} ` : ''}${cast[w].label} I’m with ${short(cast[w])}`), onclick: () => on(w) },
   big && h('span', {}, h('span', { class: `who ${face(cast[w])}` }, cast[w].name), intro(cast[w])), h('span', { class: `say ${face(cast[w])}` }, cast[w].label), h('span', { class: 'go' }, `I’m with ${short(cast[w])}`)));
 const NUM = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
 function tallyOf(i) { // one square for each way it can go, filled when you have heard it
@@ -536,7 +540,7 @@ function front() {
   const open = lib.filter(i => live ? !broke(i) || S.log[i.id]?.side : i.status === 'completed'); // somebody else's broken run is nobody's business
   if (!open.length && !live) return put(h('div', { class: 'plain' }, h('div', {}), h('div', {}, heading({ class: 'big' }, 'No arguments yet.'), h('p', {}, 'The library is empty.'))));
   const on = unfinished().filter(i => open.includes(i))[0], sound = open.filter(i => !halted.has(i.id) && !broke(i)), rest = sound.filter(i => i !== on), first = rest.find(i => !endedCount(i) && !log(i.id).at) || rest[0] || sound[0], more = open.filter(i => i !== first).sort((x, y) => mine(y) - mine(x) || allHeard(x) - allHeard(y)); // what you wrote yourself comes first, what you know by heart last
-  const cut = on && halted.get(on.id), to = id => document.getElementById(id).scrollIntoView({ behavior: CALM ? 'auto' : 'smooth' });
+  const cut = on && halted.get(on.id), to = id => { const d = document.getElementById(id); d.scrollIntoView({ behavior: CALM ? 'auto' : 'smooth' }); d.querySelector('button')?.focus({ preventScroll: true }); }; // the keyboard goes where the eyes go
   put(h('div', {},
     !first && h('div', { class: 'bar', style: 'padding-inline:var(--gut)' }, heading({ class: 'brand' }, 'Last Word')),
     first && h('section', { class: 'door' },
@@ -877,6 +881,7 @@ function verdict(d, at, L, item) {
 const SCREENS = { open: room, held: room, rest: room, floor, bet, reckon, sway: five /* a place saved by an older page */, five, reveal, ballot, verdict };
 document.addEventListener('keydown', e => { if (!keys || e.metaKey || e.ctrlKey || e.altKey || e.target.matches('input, textarea, select')) return; if (keys(e) !== false) e.preventDefault(); });
 document.addEventListener('visibilitychange', () => document.hidden ? hush() : wake?.());
+if (S.at) enter(); // opened at a saved place: Back goes to the front page, not out of the app
 show();
 </script>
 </body>

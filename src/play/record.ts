@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { Type, type Static } from '@sinclair/typebox';
@@ -48,6 +48,8 @@ export interface RecordOptions {
 export async function recordDilemmas(o: RecordOptions): Promise<boolean> {
   const unknown = o.only?.filter((id) => !o.dilemmas.some((d) => d.id === id)) ?? [];
   if (unknown.length > 0) throw new Error(`no dilemma called ${unknown.join(', ')}`);
+  // Found before anything is paid for, not when the first file is written.
+  if (existsSync(o.outDir) && !statSync(o.outDir).isDirectory()) throw new Error(`--out ${o.outDir} is a file, not a folder`);
   const job = { ...o, port: new LimitedLlm(o.port) };
   let complete = true;
   for (const [i, dilemma] of o.dilemmas.entries()) {
@@ -66,6 +68,15 @@ function forExport(e: StoredEvent): StoredEvent {
     return { ...e, payload: { ...(e.payload as JudgeEvaluationFailedPayload), error_message: 'The judge gave no usable verdict.' } };
   }
   return e;
+}
+
+/** How many debates a recording file holds; 0 when there is none to keep. */
+function streamsIn(file: string): number {
+  try {
+    return (JSON.parse(readFileSync(file, 'utf-8')) as { streams: unknown[] }).streams.length;
+  } catch {
+    return 0;
+  }
 }
 
 async function recordOne({ store, port, model, log, outDir }: RecordOptions, dilemma: Dilemma, file: string): Promise<boolean> {
@@ -135,7 +146,8 @@ async function recordOne({ store, port, model, log, outDir }: RecordOptions, dil
 
   // The debate without a question comes first and carries the rest.
   const done: StoredEvent[][] = [...timelines.keys()].filter((id) => isFinished(view(id))).map((id) => store.readStream(id));
-  if (done[0]?.[0]!.debate_id === root) {
+  // A run on a new database can finish less than the file holds: that was paid for too.
+  if (done[0]?.[0]!.debate_id === root && done.length >= streamsIn(file)) {
     mkdirSync(outDir, { recursive: true });
     // Written beside it and moved into place, so a half-written file is never read and a link is replaced, not followed.
     const next = `${file}.${randomUUID()}.tmp`;

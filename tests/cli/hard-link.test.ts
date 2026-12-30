@@ -9,7 +9,7 @@ import { openStore } from '@/store/sqlite.js';
 // No command here may reach a provider: a PiLlm is a CannedLlm with nothing to say.
 vi.mock('@/llm/pi.js', async () => {
   const { CannedLlm } = await import('@/llm/canned.js');
-  return { PiLlm: class extends CannedLlm { constructor() { super({}); } } };
+  return { modelProblem: async () => null, PiLlm: class extends CannedLlm { constructor() { super({}); } } };
 });
 // `live` would listen and wait for a browser; refusing has to happen before that.
 vi.mock('@/server/feed-server.js', () => ({

@@ -34,6 +34,7 @@ import { parseDebatePreset, type DebatePreset } from './config/preset.js';
 import type { ConfigSnapshot, DebateForkedPayload, DebateStartedPayload, PersonaSnapshot } from './events/types.js';
 import { loadPersona } from './personas/loader.js';
 import { runDebate, resumeDebate, rejudgeDebate } from './protocol/engine.js';
+import type { RoleKey } from './events/enums.js';
 import { currentAttempt } from './protocol/resume.js';
 import { buildPersonaDigest } from './memory/digest.js';
 import { modelProblem, PiLlm } from './llm/pi.js';
@@ -523,9 +524,64 @@ export interface PruneFlags {
 /** Parse the retention knobs from string CLI flags into a policy (or throw). */
 export function pruneFlagsToPolicy(f: PruneFlags): RetentionPolicy {
   const policy: RetentionPolicy = {};
-  if (f.maxAgeMs !== undefined) policy.max_age_ms = Number(f.maxAgeMs);
-  if (f.maxCount !== undefined) policy.max_count = Number(f.maxCount);
+  if (f.maxAgeMs !== undefined) policy.max_age_ms = wholeNumber('--max-age-ms', f.maxAgeMs);
+  if (f.maxCount !== undefined) policy.max_count = wholeNumber('--max-count', f.maxCount);
   return policy;
+}
+
+/** A bound that decides what gets deleted: digits only. `Number('')` is 0, which is "everything". */
+function wholeNumber(flag: string, value: string): number {
+  if (!/^\d+$/.test(String(value))) throw new Error(`${flag} must be a whole number, 0 or more; got "${value}"`);
+  return Number(value);
+}
+
+/** The text of an option as typed: the parser turns `007` into 7. The last one wins. */
+export function textOption(argv: readonly string[], name: string): string | undefined {
+  let value: string | undefined;
+  for (const [i, arg] of argv.entries()) {
+    if (arg === name) value = argv[i + 1] ?? '';
+    else if (arg.startsWith(`${name}=`)) value = arg.slice(name.length + 1);
+  }
+  if (value?.trim() === '') throw new Error(`${name} needs a value`);
+  return value;
+}
+
+/** A sentence before anything is created or paid for, when a model or its key is missing. */
+async function requireModels(config: ConfigSnapshot, roles: readonly RoleKey[]): Promise<void> {
+  for (const model of new Set(roles.map((role) => config.model[role]))) {
+    const problem = await modelProblem(model);
+    if (problem) throw new Error(problem);
+  }
+}
+
+const rolesOf = (config: ConfigSnapshot): RoleKey[] => [
+  'debater_a', 'debater_b',
+  ...(config.judge_enabled ? ['judge' as const] : []),
+  ...(config.moderator_enabled ? ['moderator' as const] : []),
+];
+
+/** `resume` and `rejudge` work on a stored debate: a mistyped path creates nothing,
+ *  and its models are checked first. An unknown id is left to the engine to refuse. */
+async function openStored(dbPath: string, id: string, roles: (config: ConfigSnapshot) => RoleKey[]): Promise<{ store: SqliteStore; release: () => void }> {
+  // A lock beside a missing file is somebody about to create it: that refusal is the better answer.
+  if (!hasDatabase(dbPath) && !existsSync(`${dbPath.trim()}.lock`)) throw unknownDebate(id, dbPath);
+  // Held until the command ends, so that two commands never pay for the same turn.
+  const release = lockDatabase(dbPath.trim());
+  let store: SqliteStore | undefined;
+  try {
+    if (!hasDatabase(dbPath)) throw unknownDebate(id, dbPath);
+    store = openStore(dbPath);
+    const started = store.readStream(id).find((e) => e.event_type === 'debate_started');
+    if (started) {
+      const { config } = started.payload as DebateStartedPayload;
+      await requireModels(config, roles(config));
+    }
+    return { store, release };
+  } catch (error) {
+    store?.close();
+    release();
+    throw error;
+  }
 }
 
 /**
@@ -611,16 +667,20 @@ export async function runDebateCommand(
   const eff = resolveRun(opts, preset);
   const judgeBody = readFileSync(fileURLToPath(new URL(`../prompts/${eff.genre}/judge.md`, import.meta.url)), 'utf-8');
   refuseSecondName(dbPath);
+  await requireModels(eff.config, rolesOf(eff.config));
   const store = openStore(dbPath);
   try {
     const personaA = loadPersona(eff.personaA);
     const personaB = loadPersona(eff.personaB);
+    const debateId = randomUUID();
+    // Said before the first paid call: after a failure or Ctrl-C this is how to go on.
+    console.error(`debate ${debateId}; if it stops: npm run debate -- resume ${debateId} --db ${dbPath}`);
     const outcome = await runDebate({
       store,
       port: new PiLlm(),
       obs: buildObs(opts),
       feed: buildFeed(opts),
-      debateId: randomUUID(),
+      debateId,
       topic: eff.topic,
       genre: eff.genre,
       config: eff.config,
@@ -646,12 +706,12 @@ export async function resumeDebateCommand(
   opts: { id: string; db?: string; trace?: boolean; traceFile?: string; redactFile?: string; feed?: boolean; feedFile?: string },
 ): Promise<{ debate_id: string; state: string }> {
   const dbPath = opts.db ?? DEFAULT_DB;
-  lockDatabase(dbPath.trim())(); // refuse while `play --live` or `record` may be paying for this debate
-  const store = openStore(dbPath);
+  const { store, release } = await openStored(dbPath, opts.id, rolesOf);
   try {
     return await resumeDebate({ store, port: new PiLlm(), obs: buildObs(opts), feed: buildFeed(opts), debateId: opts.id });
   } finally {
     store.close();
+    release();
   }
 }
 
@@ -668,8 +728,7 @@ export async function rejudgeDebateCommand(
   opts: { id: string; db?: string; trace?: boolean; traceFile?: string; redactFile?: string; feed?: boolean; feedFile?: string },
 ): Promise<{ debate_id: string; state: string; attempt: number; stopped?: true; interrupted?: 'SIGINT' | 'SIGTERM' }> {
   const dbPath = opts.db ?? DEFAULT_DB;
-  lockDatabase(dbPath.trim())(); // refuse while `play --live` or `record` may be paying for this debate
-  const store = openStore(dbPath);
+  const { store, release } = await openStored(dbPath, opts.id, () => ['judge']);
   // Listened for only after the lock is taken: the lock's own handler exits the
   // process unless it still sees another listener when the signal arrives.
   const stopping = new AbortController();
@@ -685,6 +744,7 @@ export async function rejudgeDebateCommand(
   } finally {
     process.off('SIGINT', stop).off('SIGTERM', stop);
     store.close();
+    release();
   }
 }
 
@@ -715,6 +775,7 @@ export async function runLiveCommand(
   const html = loadFeedPage();
   const port = Number(opts.port ?? '8787');
   refuseSecondName(dbPath);
+  await requireModels(eff.config, rolesOf(eff.config));
   const server = await serveFeed({
     port,
     html,
@@ -785,7 +846,14 @@ function buildCli() {
     .option('--feed', 'Emit the live client feed (SSE) of engine transitions + accepted-turn deltas to stderr')
     .option('--feed-file <path>', 'Write the live client feed (SSE) to a file instead of stderr')
     .action(async (opts: Record<string, unknown>) => {
-      const topic = opts.topic === undefined || opts.topic === null ? undefined : String(opts.topic);
+      let topic: string | undefined;
+      try {
+        topic = textOption(cli.rawArgs, '--topic');
+      } catch (error) {
+        console.error(error instanceof Error ? error.message : String(error));
+        process.exitCode = 1;
+        return;
+      }
       if (topic === undefined && opts.config === undefined) {
         console.error('error: --topic is required (or pass a --config preset with a topic)');
         process.exitCode = 1;
@@ -796,7 +864,7 @@ function buildCli() {
         const outcome = await runDebateCommand({
           topic,
           config: opts.config as string | undefined,
-          db: opts.db as string | undefined,
+          db: textOption(cli.rawArgs, '--db'),
           genre: opts.genre as string | undefined,
           personaA: opts.personaA as string | undefined,
           personaB: opts.personaB as string | undefined,
@@ -823,7 +891,7 @@ function buildCli() {
           feedFile: opts.feedFile as string | undefined,
         });
         console.log(`debate ${outcome.debate_id} — ${outcome.state}`);
-        console.log(`replay it: npm run debate -- replay ${outcome.debate_id} --db ${opts.db as string}`);
+        console.log(`replay it: npm run debate -- replay ${outcome.debate_id} --db ${textOption(cli.rawArgs, '--db') ?? DEFAULT_DB}`);
       } catch (error) {
         console.error(error instanceof Error ? error.message : String(error));
         process.exitCode = 1;
@@ -843,7 +911,7 @@ function buildCli() {
         console.error('WARNING: `resume` calls a real LLM and spends money.');
         const outcome = await resumeDebateCommand({
           id,
-          db: opts.db as string | undefined,
+          db: textOption(cli.rawArgs, '--db'),
           trace: opts.trace as boolean | undefined,
           traceFile: opts.traceFile as string | undefined,
           redactFile: opts.redactFile as string | undefined,
@@ -851,7 +919,7 @@ function buildCli() {
           feedFile: opts.feedFile as string | undefined,
         });
         console.log(`debate ${outcome.debate_id} — ${outcome.state}`);
-        console.log(`replay it: npm run debate -- replay ${outcome.debate_id} --db ${opts.db as string}`);
+        console.log(`replay it: npm run debate -- replay ${outcome.debate_id} --db ${textOption(cli.rawArgs, '--db') ?? DEFAULT_DB}`);
       } catch (error) {
         console.error(error instanceof Error ? error.message : String(error));
         process.exitCode = 1;
@@ -871,7 +939,7 @@ function buildCli() {
         console.error('WARNING: `rejudge` calls a real LLM and spends money.');
         const outcome = await rejudgeDebateCommand({
           id,
-          db: opts.db as string | undefined,
+          db: textOption(cli.rawArgs, '--db'),
           trace: opts.trace as boolean | undefined,
           traceFile: opts.traceFile as string | undefined,
           redactFile: opts.redactFile as string | undefined,
@@ -880,11 +948,11 @@ function buildCli() {
         });
         console.log(`debate ${outcome.debate_id} — ${outcome.state} (judge attempt ${outcome.attempt})`);
         if (outcome.stopped) {
-          console.log(`stopped by ${outcome.interrupted!}; finish it: npm run debate -- resume ${outcome.debate_id} --db ${opts.db as string}`);
+          console.log(`stopped by ${outcome.interrupted!}; finish it: npm run debate -- resume ${outcome.debate_id} --db ${textOption(cli.rawArgs, '--db') ?? DEFAULT_DB}`);
           // Exit at once, as `play` does: an abandoned call must not keep the process alive.
           process.exit(outcome.interrupted === 'SIGINT' ? 130 : 143);
         }
-        console.log(`replay it: npm run debate -- replay ${outcome.debate_id} --db ${opts.db as string}`);
+        console.log(`replay it: npm run debate -- replay ${outcome.debate_id} --db ${textOption(cli.rawArgs, '--db') ?? DEFAULT_DB}`);
       } catch (error) {
         console.error(error instanceof Error ? error.message : String(error));
         process.exitCode = 1;
@@ -929,7 +997,7 @@ function buildCli() {
         const outcome = await runLiveCommand({
           topic: t,
           config: opts.config as string | undefined,
-          db: opts.db as string | undefined,
+          db: textOption(cli.rawArgs, '--db'),
           genre: opts.genre as string | undefined,
           personaA: opts.personaA as string | undefined,
           personaB: opts.personaB as string | undefined,
@@ -956,7 +1024,7 @@ function buildCli() {
         });
         console.log(`debate ${outcome.debate_id} — ${outcome.state}`);
         if (outcome.debate_id) {
-          console.log(`replay it: npm run debate -- replay ${outcome.debate_id} --db ${opts.db as string}`);
+          console.log(`replay it: npm run debate -- replay ${outcome.debate_id} --db ${textOption(cli.rawArgs, '--db') ?? DEFAULT_DB}`);
         }
       } catch (error) {
         console.error(error instanceof Error ? error.message : String(error));
@@ -975,7 +1043,7 @@ function buildCli() {
       try {
         const live = opts.live === true;
         const server = await startPlay(
-          { port: Number(opts.port), db: String(opts.db), live, model: opts.model as string | undefined },
+          { port: Number(opts.port), db: textOption(cli.rawArgs, '--db') ?? DEFAULT_DB, live, model: opts.model as string | undefined },
           { createPort: () => new PiLlm(), modelProblem },
         );
         console.log(`Last Word: ${server.url} (live writing is ${live ? 'on and spends money' : 'off'}; Ctrl-C stops)`);
@@ -1001,7 +1069,7 @@ function buildCli() {
         const model = opts.model as string | undefined;
         const problem = await modelProblem(model);
         if (problem) throw new Error(problem);
-        const store = openStore(String(opts.db), { exclusive: true });
+        const store = openStore(textOption(cli.rawArgs, '--db') ?? './recordings.db', { exclusive: true });
         console.error('WARNING: `record` calls a real LLM and spends money.');
         try {
           const complete = await recordDilemmas({
@@ -1023,7 +1091,7 @@ function buildCli() {
     .option('--db <path>', 'SQLite file to read from', { default: DEFAULT_DB })
     .action((id: string, opts: Record<string, unknown>) => {
       try {
-        console.log(runReplay(opts.db as string, id));
+        console.log(runReplay(textOption(cli.rawArgs, '--db') ?? DEFAULT_DB, id));
       } catch (error) {
         console.error(error instanceof Error ? error.message : String(error));
         process.exitCode = 1;
@@ -1035,7 +1103,7 @@ function buildCli() {
     .option('--db <path>', 'SQLite file to read from', { default: DEFAULT_DB })
     .action((opts: Record<string, unknown>) => {
       try {
-        console.log(runList(opts.db as string));
+        console.log(runList(textOption(cli.rawArgs, '--db') ?? DEFAULT_DB));
       } catch (error) {
         console.error(error instanceof Error ? error.message : String(error));
         process.exitCode = 1;
@@ -1048,7 +1116,7 @@ function buildCli() {
     .option('--redact-file <path>', 'Mask sensitive content in the exported events via a RedactionPolicy JSON file')
     .action((id: string, opts: Record<string, unknown>) => {
       try {
-        console.log(runExport(opts.db as string, id, opts.redactFile as string | undefined));
+        console.log(runExport(textOption(cli.rawArgs, '--db') ?? DEFAULT_DB, id, opts.redactFile as string | undefined));
       } catch (error) {
         console.error(error instanceof Error ? error.message : String(error));
         process.exitCode = 1;
@@ -1069,7 +1137,7 @@ function buildCli() {
         });
         const dryRun = opts.dryRun === true;
         const { planned, pruned } = runPrune(
-          opts.db as string,
+          textOption(cli.rawArgs, '--db') ?? DEFAULT_DB,
           policy,
           Date.now(),
           dryRun,
@@ -1090,7 +1158,7 @@ function buildCli() {
     .option('--json', 'Emit the structured rollup as JSON instead of a human summary')
     .action((opts: Record<string, unknown>) => {
       try {
-        console.log(runStats(opts.db as string, { json: opts.json === true }));
+        console.log(runStats(textOption(cli.rawArgs, '--db') ?? DEFAULT_DB, { json: opts.json === true }));
       } catch (error) {
         console.error(error instanceof Error ? error.message : String(error));
         process.exitCode = 1;

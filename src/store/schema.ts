@@ -117,7 +117,6 @@ function writable(path: string): boolean {
  * than silently run against stale CHECK constraints — see SchemaDriftError.
  */
 export function applySchema(db: Database.Database): void {
-  db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');
 
   // Another process may change the file at any moment. So what to do is decided on
@@ -131,10 +130,15 @@ export function applySchema(db: Database.Database): void {
   } else if (found === 0) {
     db.transaction(() => {
       if (version() !== 0) return;
+      // Unstamped and holding other tables: somebody else's database, which must not gain ours.
+      const foreign = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name NOT IN ('debates', 'events') AND name NOT LIKE 'sqlite_%'").get();
+      if (foreign) throw new Error(`${db.name} is not a debate database: it holds other tables. Choose another file with --db.`);
       db.exec(SCHEMA_DDL);
       db.pragma(`user_version = ${SCHEMA_VERSION}`);
     }).immediate();
   }
+
+  db.pragma('journal_mode = WAL');
 
   const now = version();
   if (now !== SCHEMA_VERSION) {
