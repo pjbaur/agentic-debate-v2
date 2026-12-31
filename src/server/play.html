@@ -270,6 +270,9 @@ table { border-collapse: collapse; font-variant-numeric: tabular-nums; } th, td 
 @media (max-width: 370px) { .foot .moves { gap: 0 .7rem; justify-content: space-between; } .foot .moves button { font-size: .8125rem; min-width: 0; padding-inline: 0; } }
 /* The smallest phone: the question stays in sight and the line being spoken still clears the controls */
 @media (max-width: 370px) and (max-height: 620px) { html { scroll-padding-bottom: 9.5rem; } .held .stage, .rally .stage { min-height: 0; } #room.held:not(.whole) #now { --fs: 1.4rem; } #room.held:not(.whole) #now.long, #room.rally:not(.whole) #now.long { --fs: 1.25rem; } #room.held:not(.whole) #now.vast { --fs: 1.1rem; } .rally .exhibit .said { --fs: 1.0625rem; } }
+/* A bet or a vote that would not fit its screen (see fit) */
+.betting.snug > header { padding-block: .1rem .4rem; gap: .2rem; } .betting.snug > header p.lead { font-size: 1rem; line-height: 1.22; } .betting.snug .mid { font-size: 1.45rem; } .betting.snug .opt { padding-block: .4rem; gap: .4rem; } .betting.snug .opt blockquote { --fs: 1.2rem; } .betting.snug .form { margin-top: .1rem; } .betting.snug .card.bet { padding-block: .4rem; }
+.vote.snug .ask { padding-block: .1rem .6rem; gap: .3rem 4vw; } .vote.snug .big { font-size: 1.6rem; } .vote.snug .half { padding-block: .6rem .7rem; gap: .35rem; } .vote.snug .who { --fs: 1.25rem; } .vote.snug .kept { --fs: 1.125rem; gap: .5rem; } .vote.snug .kept .none { font-size: 1rem; } @media (max-width: 760px) { .vote.snug { grid-template-rows: min-content auto auto; } }
 /* An answer may be longer than the screen. Until its end is in sight an arrow stands on the bar at the foot, in the margin, where it covers no words */
 .unread::before { content: '\2193'; content: '\2193' / ''; position: absolute; right: 0; bottom: 100%; width: var(--gut); min-width: 1.25rem; background: var(--ink); color: #fff; font: 700 1.125rem/1 var(--house); text-align: center; padding: .5rem 0 .35rem; pointer-events: none; }
 /* A phone on its side: one line has the floor, everything around it steps back */
@@ -389,6 +392,19 @@ const later = (f, ms) => { timers.push(setTimeout(f, ms / SPEED)); };
 const hush = () => { timers.forEach(clearTimeout); timers = []; };
 const unread = () => { const bar = app.querySelector('.reckon .pair, .foot'), text = app.querySelector('.answer, #now'); if (bar && text) bar.classList.toggle('unread', text.getBoundingClientRect().bottom - bar.getBoundingClientRect().top > 4); };
 addEventListener('scroll', unread, { passive: true }); addEventListener('resize', unread);
+// The bet and the vote stay on one screen whatever was said: first everything moves closer, then a vote shows fewer of the marked lines and counts the rest.
+function fit() {
+  const box = app.querySelector('.move.betting, .door.vote'); if (!box) return;
+  const tall = () => document.documentElement.scrollHeight > innerHeight, halves = [...box.querySelectorAll('.kept')].map(k => ({ lines: [...k.querySelectorAll('.landed')], rest: k.querySelector('.rest') }));
+  const count = ({ lines, rest }) => { if (!rest) return; const n = +rest.dataset.more + lines.filter(x => x.hidden).length; rest.hidden = !n; rest.textContent = `And ${NUM[n] || n} more.`; };
+  box.classList.remove('snug'); halves.forEach(x => { x.lines.forEach(l => { l.hidden = false; }); count(x); });
+  if (tall()) box.classList.add('snug');
+  while (tall()) { // the longer side gives up its older line first; one line each always stays
+    const size = x => x.lines.reduce((n, l) => n + (l.hidden ? 0 : l.offsetHeight), 0), x = halves.filter(x => x.lines.filter(l => !l.hidden).length > 1).sort((a, b) => size(b) - size(a))[0]; if (!x) break;
+    x.lines.find(l => !l.hidden).hidden = true; count(x);
+  }
+}
+addEventListener('resize', fit); document.fonts.addEventListener('loadingdone', fit);
 function put(node, focus = true) { app.inert = false; screen++; born = performance.now(); app.replaceChildren(node); scrollTo(0, 0); if (focus) app.querySelector('[data-focus]')?.focus({ preventScroll: true }); }
 let screen = 0, pressed = 0, born = 0;
 document.addEventListener('click', e => { // detail 0 is the keyboard. Phones may not count taps, hence the clock
@@ -746,9 +762,9 @@ function bet(d, at, L, item) {
     }
     if (b) L.bet[t.id] = b; else delete L.bet[t.id]; delete L.ruling[t.id]; delete L.five[t.id]; go({ id: t.id, step: 'held', pos: 0 });
   }
-  put(h('div', { class: 'move one' }, h('header', {}, bar(h('p', {}, 'Your bet')), heading({ class: 'mid' }, `What will ${who} do?`), h('p', { class: 'lead' }, 'You ask: ', h('b', {}, at.text))), h('div', {}),
+  put(h('div', { class: 'move one betting' }, h('header', {}, bar(h('p', {}, 'Your bet')), heading({ class: 'mid' }, `What will ${who} do?`), h('p', { class: 'lead' }, 'You ask: ', h('b', {}, at.text))), h('div', {}),
     h('div', { class: 'opts' }, h('section', { class: `opt ${o.who}` }, h('div', { class: 'rule' }, ...ruleOf(d, o).childNodes, form(d.cast[o.who], item) || ''), h('div', { class: 'cards' }, Object.entries(BET).map(([k, [v, gloss]]) => h('button', { class: 'card bet', onclick: () => ask(k) }, h('span', {}, v), h('small', {}, gloss)))))),
-    h('div', { class: 'after' }, h('button', { class: 'link', onclick: () => ask(null) }, 'No bet. Just ask.'), h('button', { class: 'link', onclick: () => go({ step: 'floor' }) }, 'Ask something else'))));
+    h('div', { class: 'after' }, h('button', { class: 'link', onclick: () => ask(null) }, 'No bet. Just ask.'), h('button', { class: 'link', onclick: () => go({ step: 'floor' }) }, 'Ask something else')))); fit();
 }
 
 /* ---------- 4. the reckoning ---------- */
@@ -811,10 +827,10 @@ const kept = (d, L, w) => d.turns.filter(t => t.who === w).flatMap(t => sentence
 function ballot(d, at, L) {
   title('Who won?');
   const few = innerWidth < 760 ? 2 : 3, any = kept(d, L, 'a').length + kept(d, L, 'b').length;
-  put(h('div', { class: 'door' }, h('div', { class: 'ask you' }, bar(h('p', {}, 'Your vote')), heading({ class: 'big' }, d.verdict ? 'The judge has decided.' : 'The judge is deciding.', h('br'), 'You first: who won?'), h('p', {}, `You came in with ${short(d.cast[L.side || 'a'])}. ${any ? 'These are the lines that landed on you.' : 'These were their last words.'}`)),
+  put(h('div', { class: 'door vote' }, h('div', { class: 'ask you' }, bar(h('p', {}, 'Your vote')), heading({ class: 'big' }, d.verdict ? 'The judge has decided.' : 'The judge is deciding.', h('br'), 'You first: who won?'), h('p', {}, `You came in with ${short(d.cast[L.side || 'a'])}. ${any ? 'These are the lines that landed on you.' : 'These were their last words.'}`)),
     ['a', 'b'].map(w => { const lines = any ? kept(d, L, w) : d.finals ? [d.finals[w]] : [];
       return h('button', { class: `half ${w}`, onclick: () => { L.vote[d.id] = w; L.from[d.id] = L.side; go({ step: 'verdict' }); } }, h('span', { class: 'who' }, h('span', { class: face(d.cast[w]) }, d.cast[w].name), yours(L, w)),
-        h('span', { class: `kept ${face(d.cast[w])}` }, lines.length ? [...lines.slice(-few).map(x => h('span', {}, x)), lines.length > few && h('span', { class: 'none' }, `And ${NUM[lines.length - few] || lines.length - few} more.`)] : h('span', { class: 'none' }, 'Nothing landed.'), L.ruling[d.id] === 'dodge' && d.challenge?.who === w && h('span', { class: 'none' }, 'You called one answer a dodge.')), h('span', { class: 'go' }, `${short(d.cast[w])} won`)); })));
+        h('span', { class: `kept ${face(d.cast[w])}` }, lines.length ? [...lines.slice(-few).map(x => h('span', { class: 'landed' }, x)), h('span', { class: 'none rest', 'data-more': Math.max(0, lines.length - few) })] : h('span', { class: 'none' }, 'Nothing landed.'), L.ruling[d.id] === 'dodge' && d.challenge?.who === w && h('span', { class: 'none' }, 'You called one answer a dodge.')), h('span', { class: 'go' }, `${short(d.cast[w])} won`)); }))); fit();
 }
 // Facts, side by side. Only runs you have heard to the end give up their winner.
 function ways(d, at, L, item) {
