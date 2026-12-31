@@ -87,7 +87,8 @@ Still weak: the judge's advice gives in to the winner in two shipped debates (re
 
 Three changes were combined: Nietzsche's new card with speakers that think first, the last reason about somebody already in the argument, and the words to the
 loser in one call by Opus 5.5. All nine dilemmas were recorded once with the texts of eb630e2: 45 debates, 577 calls, about three hours, none repeated. Ten speeches
-ran into the 120 s limit and came at the second try. The recordings are not shipped; the owner decides.
+ran into the 120 s limit and came at the second try. They replace the whole library of the day before, also the two old ones (slice and parents): 44 of the 45 ship.
+Left out: matchmaker 2 (it says Socrates "has never held a shield", but he was a soldier). The counts below are of all 45.
 
 One AI read all of them. No debate ends in agreement or thanks, no speaker drops their side, and none of the 43 notes to the loser gives in to the winner (7 of 42 the day before).
 
