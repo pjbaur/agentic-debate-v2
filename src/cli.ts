@@ -843,7 +843,7 @@ export async function runLiveCommand(
   return outcome;
 }
 
-function buildCli() {
+export function buildCli() {
   const cli = cac('debate');
 
   cli

@@ -133,6 +133,23 @@ function isAlive(pid: number, lock: string): boolean {
   }
 }
 
+/** A path as one word for the shell, whatever is in it. */
+const quoted = (path: string): string => `'${path.replaceAll("'", "'\\''")}'`;
+
+/** Refusing for a lock from another computer: whoever reads this may never have heard of the lock. */
+const fromElsewhere = (dbPath: string, lock: string, pid: string): string => `The database ${dbPath} is locked, and the lock was written on another computer.
+A command that spends money (process ${pid} on that computer) left it there. This computer cannot tell whether that command still runs.
+
+1. First make sure that no \`play --live\`, \`record\`, \`resume\` or \`rejudge\` is running on this database on the other computer. Two at once can spend money twice and damage the debate.
+2. Then delete the lock, which is the file ${lock}
+   This command deletes it:
+
+   rm ${quoted(lock)}
+
+3. Then start this command again.
+
+Or leave the lock alone and choose another database file with --db.`;
+
 function take(dbPath: string, lock: string): void {
   const mark = processMark(process.pid);
   const own = mark === null ? `${process.pid}\n` : `${process.pid}\n${mark}\n`;
@@ -143,6 +160,12 @@ function take(dbPath: string, lock: string): void {
     const [, pid, itsMark = ''] = /^([1-9]\d*)(?:\n(.*))?$/.exec(found) ?? [];
     if (pid === undefined) {
       throw new Error(`It is not clear who is using the database ${dbPath}: if nothing else is, delete ${lock} and start again.`);
+    }
+    // Its pid counts on that computer, so whether there is one here says nothing. Only on macOS: a Linux place changes
+    // with every restart (see `linuxMark`), and each kill before one would then need a deletion by hand.
+    const itsPlace = placeOf(itsMark);
+    if (process.platform === 'darwin' && mark !== null && itsPlace !== undefined && itsPlace !== placeOf(mark)) {
+      throw new Error(fromElsewhere(dbPath, lock, pid));
     }
     if (isAlive(Number(pid), lock) && !isReused(Number(pid), itsMark)) {
       throw new Error(`The database ${dbPath} is already in use by another command that spends money (process ${pid}, see ${lock}): stop that one first, or choose another file with --db. If process ${pid} is something else, a killed command left this behind: delete ${lock} and start again.`);
