@@ -106,3 +106,40 @@ They are stricter than glm-5.4 was, so compare only within this table.
 - **Better:** slice (15 to 5), matchmaker (13 to 8), memory (19 to 14). **Worse:** parents (8 to 18), mammoth (9 to 16).
 - **The bet:** 29 of 36 answers now stand by the rule, 15 of 36 the day before. In matchmaker, parents, memory and publish all four do.
 - **The winner:** the same side wins all five in novel, matchmaker, memory, mammoth and recline.
+
+## The easy bet, 31 December 2026
+
+**The cause is mostly the thinking.** The same questions, asked again with thinking on and off, with the texts of 44dba51:
+
+| Questions | Thinking off | Thinking on |
+|---|---|---|
+| 30 December: matchmaker, parents, memory, publish, all 16 | 12 of 16 stand | 16 of 16 in the recordings, 15 of 16 asked again |
+| 29 December: the same four, first kind of case, 8 | 2 of 8 in the recordings | 5 of 8 |
+
+The one who gave way with thinking on had run into the time limit and answered at the second try, which does not think. Nietzsche's new card is not the cause: the other
+three speakers, whose cards did not change, went from 11 of 26 to 22 of 26. The endings and the judge come after the answer. A speaker who thinks looks for a
+reading that saves the sentence ("My rule never said refuse comfort; it said count"), and the instruction called standing "the honest choice".
+The questions and openings also differ between the two days, and may explain a part.
+
+**The change** is in `heldTask` only: decide first what you would do, then hold it against your sentence as everybody heard it; a sentence that holds only once it is
+explained counts as narrowed; "the honest choice" is gone. Thinking stays on. No quota, and nothing about the bet.
+
+**The trial:** only the answers to the recorded questions, glm-5.4, 80 calls in all. "Stands by the rule":
+
+| | Recorded | Old text again | New text |
+|---|---|---|---|
+| Matchmaker | 4 of 4 | 4 of 4 | 1 of 4 |
+| Parents | 4 of 4 | 3 of 4 | 4 of 4 |
+| Memory | 4 of 4 | 4 of 4 | 2 of 4 |
+| Publish | 4 of 4 | 4 of 4 | 3 of 4 |
+| **These four** | **16 of 16** | **15 of 16** | **10 of 16** |
+| Novel | 3 of 4 | - | 3 of 4 |
+| Phone | 3 of 4 | - | 3 of 4 |
+| Slice | 3 of 4 | - | 1 of 4 |
+| Mammoth | 2 of 4 | - | 2 of 4 |
+
+One AI read all 32 answers of the new text: each says what the speaker would do, those who give way say what their sentence no longer covers, and nobody drops their side.
+Seven of the 32 first tries ran into the 120 s limit, against one of 16 with the old text; the thinking was about equally long.
+
+Sixteen answers show a direction and not a rate: 6 of 16 giving way fits anything from about 2 to 6 in ten, and 6 against 1 can still be chance (p = 0.08).
+Four answers say next to nothing about one dilemma. Not tested: recline, new questions, and how a debate goes on after the answer.

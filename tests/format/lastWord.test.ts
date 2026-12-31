@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { BEATS, countWords, findVerbatim, FLOOR_GUIDE, HOUSE_RULES, oneLine, wordCap } from '@/format/lastWord.js';
+import { BEATS, countWords, findVerbatim, FLOOR_GUIDE, HOUSE_RULES, oneLine, textsOf, wordCap } from '@/format/lastWord.js';
 import { loadCard } from '@/personas/loader.js';
 import { buildBeatRequest, buildFinalLineRequest, buildFloorRequest, buildHeldRequest, parseHeldReply } from '@/roles/lastWord.js';
 import { FORMAT } from './_helpers.js';
@@ -36,6 +36,19 @@ describe('last_word_v1 helpers', () => {
     };
     expect(ask('last_word_v2')).toEqual(['high', 'high', 'high', undefined]);
     expect(ask('last_word_v1')).toEqual([undefined, undefined, undefined, undefined]);
+  });
+
+  it('has a questioned speaker of v2 decide first and look at the sentence second, without a push or a word about the bet', () => {
+    // Speakers who think find a reading that saves the sentence: 29 of 36 stood by it, in four dilemmas everybody did.
+    const { heldTask } = textsOf({ id: 'last_word_v2' });
+    expect(heldTask).not.toContain('the honest choice');
+    const [decide, compare, stances] = ['decide what you would really do', 'word for word', '- STAND:'].map((s) => heldTask.indexOf(s));
+    expect(decide).toBeGreaterThan(-1);
+    expect(compare).toBeGreaterThan(decide!);
+    expect(stances).toBeGreaterThan(compare!);
+    expect(heldTask).toMatch(/- NARROW:.*what you really meant/);
+    expect(heldTask).not.toMatch(/\b(bets?|audience|guess|half|often|usually|sometimes)\b/i);
+    expect(heldTask).toContain('you still hold your side of the motion');
   });
 
   it('answers a retry without thinking, so that two slow calls in a row cannot end a debate', () => {
