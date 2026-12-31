@@ -3,6 +3,7 @@ import type { DebaterRoleKey } from '../events/enums.js';
 import type { ConfigSnapshot, DebateStartedPayload, FormatSnapshot } from '../events/types.js';
 import type { StoredEvent } from '../store/sqlite.js';
 import { PLAIN_TEXTS } from './plain.js';
+import { isUnmarkedImport } from './unmarkedImports.js';
 
 /**
  * The Last Word format: its shape, which every version shares, and the words of
@@ -196,7 +197,7 @@ export const isFork = (events: readonly StoredEvent[]): boolean => events.some((
 
 /** Copied in from a recording, so it was not run here. */
 const isImported = (events: readonly StoredEvent[]): boolean =>
-  events.some((e) => e.event_type === 'debate_started' && (e.payload as DebateStartedPayload).imported === true);
+  events.some((e) => e.event_type === 'debate_started' && (e.payload as DebateStartedPayload).imported === true) || isUnmarkedImport(events);
 
 /** Whether a stream is a debate of this operator's own, for whoever adds debates up. A
  *  fork is its parent again, and an imported debate is somebody else's. */

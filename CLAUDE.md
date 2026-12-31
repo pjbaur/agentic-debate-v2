@@ -222,7 +222,8 @@ only; a resolved item is deleted, not annotated).
   `src/roles/lastWord.ts` and `src/roles/advice.ts` (v2's words to the loser; written by `config.model.advice`, else or on its failure by the judge's model), viewer output goes through `src/format/projection.ts` only.
   A challenge is a FORK (`src/protocol/fork.ts`): the parent is never written, and
   stats + persona memory ignore forks and imported recordings (the optional
-  `debate_started.imported`, set by `importStream`): both ask `countsAsDebate`.
+  `debate_started.imported`, set by `importStream`; copies from before that mark are
+  listed in `src/format/unmarkedImports.ts`, a closed list): both ask `countsAsDebate`.
   Debaters and judge see the challenge and its answer, never the stance marker, the floor, a sealed line or the epilogue. Every
   engine append carries a `StreamCursor`, so a second driver of one debate stops with
   `StreamMovedError`. A `SCHEMA_DDL` change now needs the old fingerprint added to

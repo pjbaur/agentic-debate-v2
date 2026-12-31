@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, openSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 
 /**
@@ -33,12 +33,23 @@ function lockPath(dbPath: string): string {
 
 /** Create a file that must not exist yet. False when it does. */
 function createNew(path: string, text = `${process.pid}\n`): boolean {
+  let file: number;
   try {
-    writeFileSync(path, text, { flag: 'wx' });
-    return true;
+    file = openSync(path, 'wx');
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'EEXIST') return false;
     throw error;
+  }
+  try {
+    writeFileSync(file, text);
+    return true;
+  } catch (error) {
+    // A full disk leaves it empty, which nobody could clear but by hand. Only an empty one is certainly still ours:
+    // nobody takes over an empty lock.
+    if (existsSync(path) && statSync(path).size === 0) rmSync(path, { force: true });
+    throw error;
+  } finally {
+    closeSync(file);
   }
 }
 
@@ -52,36 +63,63 @@ function readLock(lock: string): string | null {
   }
 }
 
-/** A computer and a start time, as `processMark` writes them. */
-const MARK = /^([0-9A-F-]{36}) [A-Z][a-z]{2} [A-Z][a-z]{2} [ \d]\d \d\d:\d\d:\d\d \d{4}$/;
+/** The two kinds of mark, as `macMark` and `linuxMark` write them. One that was cut short is none. */
+const MAC_MARK = /^(?<place>[0-9A-F-]{36}) [A-Z][a-z]{2} [A-Z][a-z]{2} [ \d]\d \d\d:\d\d:\d\d \d{4}$/;
+const LINUX_MARK = /^linux \d+ (?<place>[0-9a-f-]{36} pid:\[\d+\] time:\[\d+\])$/;
+
+/** Where the pid and the start time in a mark count; undefined when it is no mark. */
+const placeOf = (mark: string): string | undefined => (MAC_MARK.exec(mark) ?? LINUX_MARK.exec(mark))?.groups?.place;
 
 /**
- * What tells a process from a later one with the same pid: the computer (its hardware id) and the second it started.
- * Null when that is not known, which must never count as "another process". macOS only: there the start is
- * noted once, at the fork, and `ps` prints it as it is (time zone and language pinned, as both change the text).
+ * The computer (its hardware id) and the second the process started. The start is noted once, at the fork, and `ps`
+ * prints it as it is (time zone and language pinned, as both change the text).
  */
-function processMark(pid: number): string | null {
-  if (process.platform !== 'darwin') return null;
+function macMark(pid: number): string {
   const ask = (file: string, args: string[]): string =>
     execFileSync(file, args, { encoding: 'utf-8', env: { TZ: 'UTC', LC_ALL: 'C' }, stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000 }).trim();
+  const computer = /"IOPlatformUUID" = "([^"]+)"/.exec(ask('/usr/sbin/ioreg', ['-rd1', '-c', 'IOPlatformExpertDevice']))?.[1];
+  return `${computer} ${ask('/bin/ps', ['-o', 'lstart=', '-p', String(pid)])}`;
+}
+
+/**
+ * The clock tick after the boot at which the process started, then what that and the pid count in: the boot, and the
+ * namespaces of pids and of time, as containers on one computer share the boot but not the pids. After a restart the
+ * boot is another one, as it is on another computer, and nothing here tells these two apart for certain (copied
+ * systems share their machine id).
+ */
+function linuxMark(pid: number): string {
+  // A /proc of other pids than ours (that of the host, seen in a container) would describe somebody else.
+  if (readlinkSync('/proc/self') !== String(process.pid)) return '';
+  // The name, in brackets, may hold anything, brackets too; the start is the 22nd field.
+  const start = new RegExp(`^${pid} \\(.*\\) [A-Za-z](?: -?\\d+){18} (\\d+) `, 's').exec(readFileSync(`/proc/${pid}/stat`, 'utf-8'))?.[1];
+  const boot = readFileSync('/proc/sys/kernel/random/boot_id', 'utf-8').trim();
+  return `linux ${start} ${boot} ${readlinkSync('/proc/self/ns/pid')} ${readlinkSync('/proc/self/ns/time')}`;
+}
+
+/**
+ * What tells a process from a later one with the same pid: where it runs and when it started.
+ * Null when that is not known, which must never count as "another process".
+ */
+function processMark(pid: number): string | null {
+  const read = process.platform === 'darwin' ? macMark : process.platform === 'linux' ? linuxMark : null;
+  if (read === null) return null;
   try {
-    const computer = /"IOPlatformUUID" = "([^"]+)"/.exec(ask('/usr/sbin/ioreg', ['-rd1', '-c', 'IOPlatformExpertDevice']))?.[1];
-    const mark = `${computer} ${ask('/bin/ps', ['-o', 'lstart=', '-p', String(pid)])}`;
-    return MARK.test(mark) ? mark : null;
+    const mark = read(pid);
+    return placeOf(mark) === undefined ? null : mark;
   } catch {
     return null;
   }
 }
 
 /**
- * Whether the pid in a lock has certainly gone to another process: both marks known, the same computer, another start.
- * That holds after a restart too. Another computer proves nothing: it may see the same folder, with pids of its own.
+ * Whether the pid in a lock has certainly gone to another process: both marks known, the same place, another start.
+ * On macOS that holds after a restart too. Another computer proves nothing: it may see the same folder, with pids of its own.
  */
 function isReused(pid: number, mark: string): boolean {
-  const computer = MARK.exec(mark)?.[1];
-  if (computer === undefined) return false;
+  const place = placeOf(mark);
+  if (place === undefined) return false;
   const now = processMark(pid);
-  return now !== null && now !== mark && MARK.exec(now)?.[1] === computer;
+  return now !== null && now !== mark && placeOf(now) === place;
 }
 
 function isAlive(pid: number, lock: string): boolean {

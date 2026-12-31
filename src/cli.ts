@@ -796,10 +796,19 @@ export async function runLiveCommand(
   const port = Number(opts.port ?? '8787');
   refuseSecondName(dbPath);
   await requireModels(eff.config, rolesOf(eff.config));
+  // Kept for after the close: thrown inside `run`, the server would report it its own way and the command would succeed.
+  let refusal: unknown;
   const server = await serveFeed({
     port,
     html,
     run: async (feed) => {
+      // Asked again: the debate starts only now, and the file may have got a second name while `live` waited.
+      try {
+        refuseSecondName(dbPath);
+      } catch (error) {
+        refusal = error;
+        return { debate_id: '', state: 'failed' };
+      }
       const store = openStore(dbPath);
       try {
         const personaA = loadPersona(eff.personaA);
@@ -830,6 +839,7 @@ export async function runLiveCommand(
   console.error('WARNING: `live` calls a real LLM and spends money; Ctrl-C to stop early.');
   const outcome = await server.done;
   await server.close();
+  if (refusal) throw refusal;
   return outcome;
 }
 

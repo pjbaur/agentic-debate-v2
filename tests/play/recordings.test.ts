@@ -1,11 +1,12 @@
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { FloorPreparedPayload } from '@/events/types.js';
+import type { DebateEvent, FloorPreparedPayload } from '@/events/types.js';
 import type { StoredEvent } from '@/store/sqlite.js';
 import { openStore } from '@/store/sqlite.js';
 import { importStream, loadRecordings, parseRecording } from '@/play/recordings.js';
+import { validateEvent } from '@/events/validate.js';
 import { FormatSnapshotSchema } from '@/events/schemas/common.js';
 import { Value } from '@sinclair/typebox/value';
 import { lastWordRun, personaSlugs, stanceFor } from '@/play/start.js';
@@ -116,6 +117,45 @@ describe('recordings', () => {
     forkWithChallenge(store, 'rec', { role_key: 'debater_b', turn_seq: 4, quote: RULE_B, text: CASE }, 'asked');
     expect(prune(store, { max_count: 1 }, Date.now())).toEqual(['own']);
     expect(prune(store, { max_count: 0 }, Date.now())).toEqual(['rec', 'asked']);
+    store.close();
+  });
+});
+
+describe('a copy imported before imports were marked', () => {
+  // The first recording of "If your friend's novel is bad, tell them.", which no longer ships.
+  const OLD = 'ac52d7dd-96af-4830-ac21-7f3e65044b44';
+  const RECORDED_AT = '2026-12-28T09:04:16.507Z';
+  afterEach(() => { vi.useRealTimers(); });
+
+  /** A store that wrote this unmarked, finished debate at that moment, as the old import did. */
+  function written(id: string, at: string) {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(at) });
+    const store = openStore(':memory:');
+    store.transact((tx) => {
+      store.createDebate(tx, id, 'pending');
+      for (const { event_type, actor_type, actor_id, payload } of good[0]!) {
+        store.appendEvent(tx, validateEvent({ debate_id: id, event_type, actor_type, actor_id, payload } as DebateEvent));
+      }
+      store.setState(tx, id, 'completed');
+    });
+    return store;
+  }
+
+  it('does not count either: it has the id of a recording, but was written later', () => {
+    const store = written(OLD, '2026-12-28T20:00:00.000Z');
+    expect(store.readStream(OLD)[0]!.payload).not.toHaveProperty('imported');
+    expect(rollup(store)).toEqual(aggregate([]));
+    expect(buildPersonaDigest(store, A.slug)).toBeNull();
+    store.close();
+  });
+
+  it.each([
+    ['the original, in the database it was recorded in', OLD, RECORDED_AT],
+    ['a debate that is no recording', '00000000-0000-4000-8000-000000000000', '2026-12-28T20:00:00.000Z'],
+  ])('is not taken for %s', (_name, id, at) => {
+    const store = written(id, at);
+    expect(rollup(store)).toMatchObject({ debates: 1, adjudicated: 1 });
+    expect(buildPersonaDigest(store, A.slug)).not.toBeNull();
     store.close();
   });
 });
