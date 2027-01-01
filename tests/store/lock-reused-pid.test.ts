@@ -86,11 +86,10 @@ describe('a lock whose pid belongs to a living process', () => {
     }
   }, 30_000);
 
-  it.runIf(process.platform === 'darwin')('is refused when the lock does not say, in full, when and on which computer its owner started', async () => {
+  it.runIf(process.platform === 'darwin')('is refused when the lock does not say, in full, when its owner started', async () => {
     const { db, lock, text } = await leftoverWithReusedPid();
-    const otherComputer = text.replace(/\n[0-9A-F]{8}/, '\n00000000');
-    // As the version before this one wrote it, cut short, from another computer, and with something unknown.
-    for (const doubtful of ['1\n', text.trimEnd().slice(0, -1), otherComputer, '1\nsomething else\n']) {
+    // As the version before this one wrote it, cut short, and with something unknown.
+    for (const doubtful of ['1\n', text.trimEnd().slice(0, -1), '1\nsomething else\n']) {
       writeFileSync(lock, doubtful);
       refusesAndKeeps(db, doubtful);
     }
