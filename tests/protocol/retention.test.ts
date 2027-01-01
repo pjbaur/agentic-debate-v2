@@ -142,7 +142,7 @@ describe('prune (atomic whole-stream delete)', () => {
   it('respects max_age_ms against real created_at timestamps', async () => {
     await seed(store, ['old', 'mid', 'new']);
     // now far in the future relative to all seed timestamps: everything is old.
-    const farFuture = Date.parse('2027-01-01T00:00:00.000Z');
+    const farFuture = Date.parse('2999-01-01T00:00:00.000Z');
     const ids = prune(store, { max_age_ms: 1 }, farFuture);
     expect(ids).toEqual(['old', 'mid', 'new']);
     expect(store.listDebates()).toEqual([]);
