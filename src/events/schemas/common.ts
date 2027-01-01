@@ -133,7 +133,7 @@ export const ConfigSnapshotSchema = Type.Object(
         debater_b: Type.String({ minLength: 1 }),
         judge: Type.String({ minLength: 1 }),
         moderator: Type.String({ minLength: 1 }),
-        /** Writes the words to the loser of `last_word_v2`; left out, the judge's model does. */
+        /** Writes the words to the loser of `last_word_v2` and later; left out, the judge's model does. */
         advice: Type.Optional(Type.String({ minLength: 1 })),
       },
       { additionalProperties: false },
@@ -166,8 +166,8 @@ const SideSchema = Type.Object(
  *  its version. `cards` are the short persona bodies, snapshotted like `genre_hints`. */
 export const FormatSnapshotSchema = Type.Object(
   {
-    /** The version of the texts. v2 is v1 in plainer words; v1 stays, for the debates that ran under it. */
-    id: Type.Union([Type.Literal('last_word_v1'), Type.Literal('last_word_v2')]),
+    /** The version of the texts. v2 is v1 in plainer words, v3 is v2 with another task for a questioned speaker; the old ones stay, for the debates that ran under them. */
+    id: Type.Union([Type.Literal('last_word_v1'), Type.Literal('last_word_v2'), Type.Literal('last_word_v3')]),
     sides: Type.Object({ debater_a: SideSchema, debater_b: SideSchema }, { additionalProperties: false }),
     cards: Type.Object(
       { debater_a: Type.String({ minLength: 1 }), debater_b: Type.String({ minLength: 1 }) },

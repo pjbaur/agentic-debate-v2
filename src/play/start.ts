@@ -51,7 +51,7 @@ export async function adviceNotice(modelProblem: (model?: string) => Promise<str
 }
 
 /** The version new debates run under. */
-const FORMAT_ID = 'last_word_v2';
+const FORMAT_ID = 'last_word_v3';
 
 /** Everything `runDebate` needs for a Last Word debate, apart from where it runs. */
 export function lastWordRun(motion: string, a: Side, b: Side, model?: string): Omit<RunDebateParams, 'store' | 'port' | 'debateId'> {

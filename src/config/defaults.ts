@@ -10,7 +10,7 @@ export interface ModelConfig {
   judge: string;
   /** Model for the optional moderator LLM judgment calls (Phase 8). */
   moderator: string;
-  /** Writes the words to the loser of `last_word_v2`. Left out: the judge's model. */
+  /** Writes the words to the loser of `last_word_v2` and later. Left out: the judge's model. */
   advice?: string;
 }
 

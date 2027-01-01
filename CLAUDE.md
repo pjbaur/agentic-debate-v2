@@ -212,14 +212,14 @@ only; a resolved item is deleted, not annotated).
   judge sees nothing new). It is the ONE wave-2 config-field add (so it satisfies the
   anti-theater config meta-test), and config + payload only: no new event/enum/
   `SCHEMA_DDL`/`user_version` change.
-- The Last Word format (`last_word_v1`, and `last_word_v2` in plainer words; SPEC §22) is an opt-in shape, not a config field: it
+- The Last Word format (`last_word_v1`, `last_word_v2` in plainer words, and `last_word_v3`, which new debates use; SPEC §22) is an opt-in shape, not a config field: it
   rides the OPTIONAL `debate_started.format` key, omitted for a classic debate, whose
   prompts and payloads must stay byte-identical (`tests/format/classic-golden.json`,
   recorded at 15d2a62, just before the format existed; never regenerate it; compared
   with 9b2a771 the default model and the retry feedback changed on purpose). Texts are versioned
-  constants read through `textsOf` (v1 in `src/format/lastWord.ts`, v2 in `src/format/plain.ts`;
-  never edit v1, `tests/format/v1-prompts.test.ts` pins it), builders/parsers are pure in
-  `src/roles/lastWord.ts` and `src/roles/advice.ts` (v2's words to the loser; written by `config.model.advice`, else or on its failure by the judge's model), viewer output goes through `src/format/projection.ts` only.
+  constants read through `textsOf` (v1 in `src/format/lastWord.ts`, v2 and v3 in `src/format/plain.ts`;
+  never edit v1 or v2, `tests/format/v1-prompts.test.ts` and a hash in `tests/format/lastWord.test.ts` pin them), builders/parsers are pure in
+  `src/roles/lastWord.ts` and `src/roles/advice.ts` (the words to the loser from v2 on; written by `config.model.advice`, else or on its failure by the judge's model), viewer output goes through `src/format/projection.ts` only.
   A challenge is a FORK (`src/protocol/fork.ts`): the parent is never written, and
   stats + persona memory ignore forks and imported recordings (the optional
   `debate_started.imported`, set by `importStream`; copies from before that mark are

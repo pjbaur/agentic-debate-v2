@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
+import { createHash } from 'node:crypto';
 import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import type { FormatSnapshot } from '@/events/types.js';
 import { BEATS, countWords, findVerbatim, FLOOR_GUIDE, HOUSE_RULES, oneLine, textsOf, wordCap } from '@/format/lastWord.js';
 import { loadCard } from '@/personas/loader.js';
 import { buildBeatRequest, buildFinalLineRequest, buildFloorRequest, buildHeldRequest, parseHeldReply } from '@/roles/lastWord.js';
@@ -24,8 +26,8 @@ describe('last_word_v1 helpers', () => {
     expect([wordCap(60), wordCap(35)]).toEqual([90, 53]);
   });
 
-  it('lets the speakers of v2 think before they speak, and nobody in v1', () => {
-    const ask = (id: 'last_word_v1' | 'last_word_v2') => {
+  it('lets the speakers of v2 and v3 think before they speak, and nobody in v1', () => {
+    const ask = (id: FormatSnapshot['id']) => {
       const base = { format: { ...FORMAT, id }, topic: 't', names: { debater_a: 'A', debater_b: 'B' }, model: 'm' };
       const speaker = { ...base, roleKey: 'debater_a' as const, extensions: [] };
       const lines = [{ kind: 'challenge' as const, seq: 1, role_key: 'debater_a' as const, quote: 'q', case: 'c', text: 'x' }];
@@ -34,13 +36,13 @@ describe('last_word_v1 helpers', () => {
         buildFloorRequest({ ...base, lines: [] }),
       ].map((request) => request.reasoning);
     };
-    expect(ask('last_word_v2')).toEqual(['high', 'high', 'high', undefined]);
+    for (const id of ['last_word_v2', 'last_word_v3'] as const) expect(ask(id)).toEqual(['high', 'high', 'high', undefined]);
     expect(ask('last_word_v1')).toEqual([undefined, undefined, undefined, undefined]);
   });
 
-  it('has a questioned speaker of v2 decide first and look at the sentence second, without a push or a word about the bet', () => {
+  it('has a questioned speaker of v3 decide first and look at the sentence second, without a push or a word about the bet', () => {
     // Speakers who think find a reading that saves the sentence: 29 of 36 stood by it, in four dilemmas everybody did.
-    const { heldTask } = textsOf({ id: 'last_word_v2' });
+    const { heldTask } = textsOf({ id: 'last_word_v3' });
     expect(heldTask).not.toContain('the honest choice');
     const [decide, compare, stances] = ['decide what you would really do', 'word for word', '- STAND:'].map((s) => heldTask.indexOf(s));
     expect(decide).toBeGreaterThan(-1);
@@ -49,6 +51,15 @@ describe('last_word_v1 helpers', () => {
     expect(heldTask).toMatch(/- NARROW:.*what you really meant/);
     expect(heldTask).not.toMatch(/\b(bets?|audience|guess|half|often|usually|sometimes)\b/i);
     expect(heldTask).toContain('you still hold your side of the motion');
+  });
+
+  it('changes nothing else in v3, and keeps v2 as its published recordings ran', () => {
+    const { heldTask: old, ...v2 } = textsOf({ id: 'last_word_v2' });
+    const { heldTask, ...v3 } = textsOf({ id: 'last_word_v3' });
+    expect(v3).toEqual(v2);
+    expect(heldTask).not.toBe(old);
+    // The texts at 44dba51. Never change this: a new text needs a new version.
+    expect(createHash('sha256').update(JSON.stringify(textsOf({ id: 'last_word_v2' }))).digest('hex')).toBe('b7ebb558aaab4f140fd7e7fc7065505a073b3b3ca7ed20cccc27142f7e1c5c7d');
   });
 
   it('answers a retry without thinking, so that two slow calls in a row cannot end a debate', () => {

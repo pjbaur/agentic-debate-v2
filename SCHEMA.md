@@ -488,6 +488,10 @@ schema before it can be persisted.
             {
               "const": "last_word_v2",
               "type": "string"
+            },
+            {
+              "const": "last_word_v3",
+              "type": "string"
             }
           ]
         },

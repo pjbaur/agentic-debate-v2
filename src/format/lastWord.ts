@@ -2,12 +2,12 @@ import { ConfigValidationError } from '../config/validate.js';
 import type { DebaterRoleKey } from '../events/enums.js';
 import type { ConfigSnapshot, DebateStartedPayload, FormatSnapshot } from '../events/types.js';
 import type { StoredEvent } from '../store/sqlite.js';
-import { PLAIN_TEXTS } from './plain.js';
+import { PLAIN_TEXTS, PLAIN_TEXTS_V3 } from './plain.js';
 import { isUnmarkedImport } from './unmarkedImports.js';
 
 /**
  * The Last Word format: its shape, which every version shares, and the words of
- * `last_word_v1`; those of `last_word_v2` are in `plain.ts`. Constants and pure
+ * `last_word_v1`; those of v2 and v3 are in `plain.ts`. Constants and pure
  * helpers only. The texts belong to the version: a stored debate names the
  * version, not the text, so a changed text needs a new format id once debates
  * exist that ran under this one. Read them through {@link textsOf}.
@@ -183,6 +183,7 @@ const TEXTS: Readonly<Record<FormatSnapshot['id'], LastWordTexts>> = {
     },
   },
   last_word_v2: PLAIN_TEXTS,
+  last_word_v3: PLAIN_TEXTS_V3,
 };
 
 export const textsOf = (format: Pick<FormatSnapshot, 'id'>): LastWordTexts => TEXTS[format.id];

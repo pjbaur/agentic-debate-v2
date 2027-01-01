@@ -1,4 +1,4 @@
-# CONTRACT - the Last Word format (`last_word_v1`; `last_word_v2` has the same shape and other texts)
+# CONTRACT - the Last Word format (`last_word_v1`; `last_word_v2` and `last_word_v3` have the same shape and other texts)
 
 Everything here is additive. A debate without `format` behaves and serialises exactly as before.
 

@@ -176,7 +176,7 @@ describe('a new last_word_v1 debate', () => {
     const port = new StepLlm();
     const side = (slug: string) => ({ slug, label: slug, stance: `FOR ${slug}` });
     const run = lastWordRun('Tell them?', side('socrates'), side('nietzsche'));
-    expect(run.format!.id).toBe('last_word_v2');
+    expect(run.format!.id).toBe('last_word_v3');
     await runDebate({ ...run, store, port, debateId: 'new' });
     const texts = textsOf(run.format!);
     const sent = (role: string) => port.calls.filter((c) => c.role === role);
