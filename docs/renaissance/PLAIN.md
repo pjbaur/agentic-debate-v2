@@ -149,7 +149,7 @@ Four answers say next to nothing about one dilemma. Not tested: recline, new que
 ## Four recorded again with last_word_v3, 31 December 2026
 
 Matchmaker, parents, memory and publish, each recorded once: 20 debates, 256 calls, 74 minutes. Four speeches ran into the 120 s limit and came at the second try.
-All 20 ship and replace the 19 of the day before. The other five dilemmas stay as recorded with v2, so a new live question to them still runs under the old text.
+19 of the 20 ship and replace the 19 of the day before. Left out: parents 4 (the question is about an uncle's beatings). The counts below are of all 20. The other five dilemmas stay as recorded with v2, so a new live question to them still runs under the old text.
 
 | Stands by the rule | 30 December (v2) | 31 December (v3) |
 |---|---|---|
@@ -163,6 +163,6 @@ All 20 ship and replace the 19 of the day before. The other five dilemmas stay a
 - **Parents is still one-sided, now the other way:** all four give way. In memory and publish the answer goes with the speaker: one stands twice, the other gives way twice.
 - **The winner:** the same side no longer wins all five in matchmaker (3 to 1, one without a winner) or memory (4 to 1). Publish 4 to 1, parents 3 to 2.
 - One AI read all 20. No debate ends in agreement, no speaker drops their side, and none of the 19 notes to the loser gives in to the winner.
-- **Flaws that ship:** in memory 5 the note has Nietzsche, who never married, say "my wife". The question of parents 4 is about an uncle's beatings. In matchmaker 2 the judge
+- **Flaws that ship:** in memory 5 the note has Nietzsche, who never married, say "my wife". In matchmaker 2 the judge
   calls Curie's rule "his". Matchmaker 5 has no winner, so it has no note to the loser.
 - Not done: the blind count of hard sentences.
