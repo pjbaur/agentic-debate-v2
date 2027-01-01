@@ -109,6 +109,8 @@ They are stricter than glm-5.4 was, so compare only within this table.
 
 ## The easy bet, 31 December 2026
 
+The new text is `last_word_v3`. v2 keeps its own, because its recordings are published.
+
 **The cause is mostly the thinking.** The same questions, asked again with thinking on and off, with the texts of 44dba51:
 
 | Questions | Thinking off | Thinking on |
@@ -143,3 +145,24 @@ Seven of the 32 first tries ran into the 120 s limit, against one of 16 with the
 
 Sixteen answers show a direction and not a rate: 6 of 16 giving way fits anything from about 2 to 6 in ten, and 6 against 1 can still be chance (p = 0.08).
 Four answers say next to nothing about one dilemma. Not tested: recline, new questions, and how a debate goes on after the answer.
+
+## Four recorded again with last_word_v3, 31 December 2026
+
+Matchmaker, parents, memory and publish, each recorded once: 20 debates, 256 calls, 74 minutes. Four speeches ran into the 120 s limit and came at the second try.
+All 20 ship and replace the 19 of the day before. The other five dilemmas stay as recorded with v2, so a new live question to them still runs under the old text.
+
+| Stands by the rule | 30 December (v2) | 31 December (v3) |
+|---|---|---|
+| Matchmaker | 4 of 4 | 1 of 4 |
+| Parents | 4 of 4 | 0 of 4 |
+| Memory | 4 of 4 | 2 of 4 |
+| Publish | 4 of 4 | 2 of 4 |
+| **These four** | **16 of 16** | **5 of 16** |
+| The whole library | 29 of 36 | 18 of 36 |
+
+- **Parents is still one-sided, now the other way:** all four give way. In memory and publish the answer goes with the speaker: one stands twice, the other gives way twice.
+- **The winner:** the same side no longer wins all five in matchmaker (3 to 1, one without a winner) or memory (4 to 1). Publish 4 to 1, parents 3 to 2.
+- One AI read all 20. No debate ends in agreement, no speaker drops their side, and none of the 19 notes to the loser gives in to the winner.
+- **Flaws that ship:** in memory 5 the note has Nietzsche, who never married, say "my wife". The question of parents 4 is about an uncle's beatings. In matchmaker 2 the judge
+  calls Curie's rule "his". Matchmaker 5 has no winner, so it has no note to the loser.
+- Not done: the blind count of hard sentences.
